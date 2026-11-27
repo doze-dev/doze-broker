@@ -1,6 +1,7 @@
-//! Request-frame buffers that are kept for the next frame instead of being handed back to the allocator.
+//! Large buffers that are kept for the next use instead of being handed back to the allocator: the frames of big requests
+//! (the server reads a produce request into one) and the reads of a fetch (the log reads a partition's records into one).
 //!
-//! A produce request is one large allocation, used once and freed. On macOS the system allocator keeps freed
+//! A produce request is one large allocation, used once and freed; so was a fetch's read of up to a megabyte a partition. On macOS the system allocator keeps freed
 //! large blocks, so a burst of big requests leaves the process holding all of it. Here a freed buffer goes back
 //! on a shelf (bounded, by count and by bytes) and the next frame of that size takes it, so the process holds
 //! about what is in flight plus the shelf, and nothing is allocated per frame once it is warm.
@@ -15,22 +16,22 @@ use std::time::Duration;
 use bytes::Bytes;
 use tokio::sync::Notify;
 use tokio::time::Instant;
-use tokio_util::sync::CancellationToken;
 
 /// Frames smaller than this are not pooled: the allocator serves them well. Bigger than `MAX`, a frame is read in
 /// chunks as it arrives, so that what a peer *claims* it will send is not allocated before it sends it.
-pub(crate) const MIN: usize = 1 << 16;
+pub const MIN: usize = 1 << 16;
 /// Size classes are the powers of two from `MIN` up to this; a bigger frame is allocated and freed as usual.
-pub(crate) const MAX: usize = 1 << 24;
+pub const MAX: usize = 1 << 24;
 const CLASSES: usize = (MAX.trailing_zeros() - MIN.trailing_zeros() + 1) as usize;
 /// The most buffers kept per class, and the most bytes kept over all of them.
 const PER_CLASS: usize = 16;
 const KEPT_BYTES: usize = 64 << 20;
 /// How long the shelf is kept with no frame taken from it or given back to it.
-pub(crate) const QUIET: Duration = Duration::from_secs(60);
+pub const QUIET: Duration = Duration::from_secs(60);
 
-/// Whether a frame of `len` bytes is read into a pooled buffer: from `MIN` to `MAX`, both included.
-pub(crate) fn pooled(len: usize) -> bool {
+/// Whether `len` bytes go in a pooled buffer: from `MIN` to `MAX`, both included.
+#[must_use]
+pub fn pooled(len: usize) -> bool {
     (MIN..=MAX).contains(&len)
 }
 
@@ -44,16 +45,25 @@ struct Shelves {
     used_at: Option<Instant>,
 }
 
-/// The pool every connection shares.
-pub(crate) struct Pool {
+/// The pool every connection and every read shares.
+pub struct Pool {
     shelves: Mutex<Shelves>,
     /// Rung when the shelves go from empty to holding something: the trimmer waits for it, with no timer, while they are
     /// empty.
     filled: Notify,
 }
 
-/// The pool every connection shares.
-pub(crate) static POOL: LazyLock<Pool> = LazyLock::new(Pool::new);
+impl std::fmt::Debug for Pool {
+    /// How much is kept, not the buffers.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pool")
+            .field("kept", &lock(&self.shelves).kept)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The pool every connection and every read shares.
+pub static POOL: LazyLock<Pool> = LazyLock::new(Pool::new);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -91,9 +101,14 @@ impl Pool {
         None
     }
 
-    /// Frees the shelves each time they have been quiet for [`QUIET`], until `stop`. Waits on nothing but the bell while they
-    /// are empty.
-    pub(crate) async fn trim_when_quiet(&'static self, quiet: Duration, stop: CancellationToken) {
+    /// Frees the shelves each time they have been quiet for [`QUIET`], until `stop` resolves. Waits on nothing but the bell
+    /// while they are empty.
+    pub async fn trim_when_quiet(
+        &'static self,
+        quiet: Duration,
+        stop: impl std::future::Future<Output = ()>,
+    ) {
+        let mut stop = std::pin::pin!(stop);
         loop {
             let next = self.trim_if_quiet(quiet);
             let wait = async {
@@ -103,14 +118,31 @@ impl Pool {
                 }
             };
             tokio::select! {
-                () = stop.cancelled() => return,
+                () = &mut stop => return,
                 () = wait => {}
             }
         }
     }
 
-    /// An empty buffer with room for `len` bytes.
-    pub(crate) fn take(&'static self, len: usize) -> Vec<u8> {
+    /// An empty buffer with room for `len` bytes (a frame is appended to it).
+    #[must_use]
+    pub fn take(&'static self, len: usize) -> Vec<u8> {
+        let mut buf = self.take_kept(len);
+        buf.clear();
+        buf
+    }
+
+    /// A buffer of `len` bytes, holding whatever it held (a read fills it): one taken from a shelf is not zeroed again, as a
+    /// new one has to be. The caller cuts it to what it filled, so nothing it held before is ever handed on.
+    #[must_use]
+    pub fn take_filled(&'static self, len: usize) -> Vec<u8> {
+        let mut buf = self.take_kept(len);
+        buf.resize(len, 0);
+        buf
+    }
+
+    /// A buffer of the class for `len`, from its shelf if one is there, as it was given back.
+    fn take_kept(&'static self, len: usize) -> Vec<u8> {
         let class = len.next_power_of_two().max(MIN);
         let kept = shelf_of(class).and_then(|s| {
             let mut shelves = lock(&self.shelves);
@@ -122,7 +154,9 @@ impl Pool {
         kept.unwrap_or_else(|| Vec::with_capacity(if class <= MAX { class } else { len }))
     }
 
-    fn give_back(&self, mut buf: Vec<u8>) {
+    /// Puts a buffer back on its shelf as it is (its bytes are not cleared: [`Pool::take`] empties it, and a read's
+    /// [`Pool::take_filled`] writes over it).
+    fn give_back(&self, buf: Vec<u8>) {
         let Some(s) = shelf_of(buf.capacity()) else {
             return;
         };
@@ -134,7 +168,6 @@ impl Pool {
         if let Some(shelf) = shelves.classes.get_mut(s)
             && shelf.len() < PER_CLASS
         {
-            buf.clear();
             shelf.push(buf);
             let was_empty = shelves.kept == 0;
             shelves.kept += capacity;
@@ -147,7 +180,8 @@ impl Pool {
     }
 
     /// The bytes of `buf` as a `Bytes` whose buffer returns to the shelf when the last copy is dropped.
-    pub(crate) fn share(&'static self, buf: Vec<u8>) -> Bytes {
+    #[must_use]
+    pub fn share(&'static self, buf: Vec<u8>) -> Bytes {
         Bytes::from_owner(Pooled { buf, pool: self })
     }
 }
@@ -210,6 +244,31 @@ mod tests {
         }
     }
 
+    /// A read's buffer comes back from the shelf as it was, not zeroed again, at the length asked for; and a frame's buffer
+    /// comes back empty whatever the read before it left in it.
+    #[test]
+    fn a_reads_buffer_is_reused_without_zeroing_and_a_frames_is_handed_out_empty() {
+        let pool = pool();
+        let mut first = pool.take_filled(100_000);
+        assert_eq!(first.len(), 100_000);
+        first.fill(7);
+        let at = first.as_ptr();
+        drop(pool.share(first));
+        let again = pool.take_filled(70_000);
+        assert_eq!(
+            (again.as_ptr(), again.len()),
+            (at, 70_000),
+            "the same buffer, cut to the length asked for"
+        );
+        drop(pool.share(again));
+        let frame = pool.take(90_000);
+        assert_eq!(
+            (frame.as_ptr(), frame.len()),
+            (at, 0),
+            "the same buffer, empty for a frame"
+        );
+    }
+
     #[test]
     fn a_frame_too_big_for_any_class_is_not_kept() {
         let pool = pool();
@@ -233,8 +292,10 @@ mod tests {
     async fn the_shelves_are_freed_after_a_quiet_minute_and_the_trimmer_waits_for_nothing_while_they_are_empty()
      {
         let pool = pool();
-        let stop = CancellationToken::new();
-        let trimmer = tokio::spawn(pool.trim_when_quiet(QUIET, stop.clone()));
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let trimmer = tokio::spawn(pool.trim_when_quiet(QUIET, async {
+            let _ = stopped.await;
+        }));
         drop(pool.share(pool.take(1 << 20)));
         assert_eq!(lock(&pool.shelves).kept, 1 << 20, "kept for the next frame");
         tokio::time::sleep(QUIET - Duration::from_secs(1)).await;
@@ -254,7 +315,7 @@ mod tests {
         drop(pool.share(pool.take(MIN)));
         tokio::time::sleep(QUIET + Duration::from_secs(1)).await;
         assert_eq!(lock(&pool.shelves).kept, 0);
-        stop.cancel();
+        let _ = stop.send(());
         trimmer.await.unwrap();
     }
 
