@@ -1,5 +1,7 @@
 # doze-broker
 
+[![ci](https://github.com/doze-dev/doze-broker/actions/workflows/ci.yml/badge.svg?event=merge_group)](https://github.com/doze-dev/doze-broker/actions/workflows/ci.yml)
+
 A Kafka-compatible broker for local development: one binary, one node, data on disk. Real Kafka clients talk to it as
 they would to Kafka; it starts in tens of milliseconds and idles at a few megabytes.
 
