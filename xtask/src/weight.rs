@@ -150,11 +150,10 @@ fn measure(limit: &Limit) -> Result<Measure, String> {
     // Where cargo put it: CARGO_TARGET_DIR when set (one target directory per agent), else the workspace's own.
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| "target".into(), std::path::PathBuf::from);
-    let binary = target.join(profile).join(format!(
-        "{}{}",
-        limit.package,
-        std::env::consts::EXE_SUFFIX
-    ));
+    let binary =
+        target
+            .join(profile)
+            .join(format!("{}{}", limit.package, std::env::consts::EXE_SUFFIX));
     let bytes = fs::metadata(&binary)
         .map_err(|e| format!("{}: {e}", binary.display()))?
         .len();
