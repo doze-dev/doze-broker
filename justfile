@@ -1,5 +1,6 @@
-# doze-rs tasks. `just` lists them. Each recipe is a name for a command this repo already runs (cargo xtask, the CI
-# scripts in .github/ci, the bun workspaces); the commands stay the source of truth, so CI and `just` cannot drift.
+# doze-broker tasks. `just` lists them. Each recipe is a name for a command this repo already runs (cargo xtask, the CI
+# scripts in .github/ci, the web console's bun scripts); the commands stay the source of truth, so CI and `just` cannot
+# drift.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -9,7 +10,7 @@ default:
 
 # ── Everyday ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The pre-push checks (fmt, clippy, codegen, themes, lint-size, fuzz-check, tests). Push only when this exits 0.
+# The pre-push checks (fmt, clippy, lint-size, fuzz-check, tests). Push only when this exits 0.
 gates *args:
     cargo xtask gates {{ args }}
 
@@ -21,47 +22,29 @@ quick:
 fmt:
     cargo fmt
 
-# Clippy as CI runs it (the desktop app has its own recipe: `just app-lint`).
+# Clippy as CI runs it.
 lint:
-    cargo clippy --workspace --exclude doze-app --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets -- -D warnings
 
-# Tests: the whole workspace (less the app), or one crate (`just test doze-fetch`), extra args passed to cargo.
+# Tests: the whole workspace, or one crate (`just test kafka-wire`), extra args passed to cargo.
 test crate="" *args:
-    if [ -z "{{ crate }}" ]; then cargo test --workspace --exclude doze-app {{ args }}; else cargo test -p {{ crate }} {{ args }}; fi
-
-# Type-check a crate (or the workspace) without building it.
-check crate="":
-    if [ -z "{{ crate }}" ]; then cargo check --workspace --exclude doze-app --all-targets; else cargo check -p {{ crate }} --all-targets; fi
+    if [ -z "{{ crate }}" ]; then cargo test --workspace {{ args }}; else cargo test -p {{ crate }} {{ args }}; fi
 
 # ── CI, locally ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# CI's `check` job: fmt, clippy, tests, the kafka feature builds, the storage simulation, codegen, themes, sizes.
+# CI's `check` job: fmt, clippy, tests, the lean and TLS builds, the storage simulation, sizes, trees, docs.
 ci-check:
     .github/ci/check.sh
 
-# CI's `os` job: doze-os and the module protocol.
-ci-os:
-    .github/ci/os.sh
+# CI's `modules` job: the module boots, and kcat through it.
+ci-modules:
+    .github/ci/modules.sh
 
-# CI's `modules` job: each module boots its published engine on this machine's target (needs GH_TOKEN).
-ci-modules target=`rustc -vV | sed -n 's/^host: //p'`:
-    .github/ci/modules.sh {{ target }}
+# Release size, package count and idle memory against xtask/weight-limits.txt.
+weight:
+    cargo xtask weight doze-kafka
 
-# Release size, package count and idle memory against xtask/weight-limits.txt (one package, or all).
-weight *packages:
-    cargo xtask weight {{ packages }}
-
-# Regenerate what is generated: the aws-model crates and the app's themes.
-generate:
-    cargo xtask codegen
-    cargo xtask themes
-
-# Fail if anything generated is stale (CI's check).
-generate-check:
-    cargo xtask codegen --check
-    cargo xtask themes --check
-
-# ── Fuzzing (nightly, cargo-fuzz) ───────────────────────────────────────────────────────────────────────────────────
+# ── Fuzzing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Every fuzz target, by crate.
 fuzz-list:
@@ -77,164 +60,55 @@ fuzz crate target seconds="30":
 fuzz-check:
     cargo xtask fuzz-check
 
-# ── Release builds ──────────────────────────────────────────────────────────────────────────────────────────────────
+# ── Builds ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# doze, the CLI alone (the size-built `release-doze` profile CI weighs).
-build-doze:
-    cargo build --locked --profile release-doze -p doze-cli
-
-# doze-kafka as the registry ships it.
-build-kafka:
+# The broker with its console (the doze module and the full build).
+build:
     cargo build --locked --release -p doze-kafka
 
-# doze-aws as the registry ships it (its own size profile; the version it prints comes from DOZE_AWS_VERSION).
-build-aws version="":
-    DOZE_AWS_VERSION="{{ version }}" cargo build --locked --profile release-aws -p doze-aws
+# The standalone download's lean build (no console, schema registry, TLS or module face).
+build-lean:
+    cargo build --locked --release -p doze-kafka --no-default-features
 
-# ── Desktop app (macOS) ─────────────────────────────────────────────────────────────────────────────────────────────
-
-# Run the app from source.
-app *args:
-    cargo run -p doze-app -- {{ args }}
-
-# Lint and test the app as CI's macos job does.
-app-lint:
-    cargo clippy -p doze-app --all-targets --features capture -- -D warnings
-    cargo clippy -p doze-app --all-targets -- -D warnings
-    cargo clippy -p doze-os --features ui --all-targets -- -D warnings
-    cargo test -p doze-app --features capture
-
-# Doze.app, signed ad hoc (or with DOZE_SIGN_ID), into target/bundle unless --out says otherwise.
-app-bundle *args:
-    cargo xtask app-bundle {{ args }}
-
-# "Doze Preview.app" (its own identity, never the installed app's place), into target/bundle unless out says otherwise.
-app-preview out="target/bundle":
-    cargo xtask app-bundle --profile release-app --out {{ out }} --id dev.doze.preview --name "Doze Preview" --no-scheme
-
-# First-frame time and idle memory (`just app-bench --real 6 --churn`); see apps/doze-app/src/cli.rs for the flags.
-app-bench *args:
-    cargo run --profile release-app -p doze-app -- bench {{ args }}
-
-# ── This machine, for real ──────────────────────────────────────────────────────────────────────────────────────────
-
-# Networking and trust on this machine (keychain, /etc/resolver, launchd; resolved and the CA bundle on Linux), in a
-# private home it cleans up after: one sudo. --dry-run runs nothing as root; --help lists the rest (tools/machine-test).
-machine-test *args:
-    bun tools/machine-test/run.ts {{ args }}
-
-# macOS: proves doze's repair helper (fixd) on this Mac, a PASS or FAIL line per piece; one password, and prints the
-# rollback. --dry-run prints every root command and runs none (tools/machine-test/fixd-check.sh).
-fixd-check *args:
-    bash tools/machine-test/fixd-check.sh {{ args }}
-
-# macOS: proves the network daemon is the preferred holder of the zone resolver: Part A in a temp home (a stack daemon
-# stands back, takes over when netd stops, hands back when it starts), Part B on the real job (KeepAlive, throttle,
-# kick-netd; one password). --part-a runs A alone; --dry-run runs nothing (tools/machine-test/netd-prefer-check.sh).
-netd-prefer-check *args:
-    bash tools/machine-test/netd-prefer-check.sh {{ args }}
-
-# macOS: how long a new /etc/resolver route takes to be used, per trigger (HUP, flush, rename, ...), on test domains of
-# its own: one sudo. --dry-run prints the root commands only (tools/route-diag).
-route-diag *args:
-    bun tools/route-diag/run.ts {{ args }}
-
-# ── Consoles (bun) ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-# Install both consoles' packages as CI does.
+# The web console's packages.
 web-install:
     cd web && bun install --frozen-lockfile
-    cd console && bun install --frozen-lockfile
 
-# The kafka console (web/): build the embedded bundle, then typecheck, lint, test.
-kafka-web:
+# Rebuild the console bundle (crates/kafka-console/web-dist), type-check, lint, unit-test.
+web:
     cd web && bun run build && bun run typecheck && bun run lint && bun test
-
-# The aws console and the shared UI (console/): build the embedded bundle, then lint and test.
-aws-web:
-    cd console && bun run build && bun run lint && bun run test
-
-# The aws console's browser tests (Firefox, WebKit, Chromium) against a debug doze-aws.
-aws-e2e:
-    cargo build -p doze-aws
-    cd console && bun run e2e
-
-# A console's dev server with hot reload: `just web-dev kafka` or `just web-dev aws`.
-web-dev which:
-    case "{{ which }}" in kafka) cd web && bun run dev ;; aws) cd console/apps/aws && bun run dev ;; *) echo "kafka or aws"; exit 2 ;; esac
 
 # ── GitHub ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# Start CI on a branch (CI is manual: main is protected and every job must be green).
 ci-run branch=`git branch --show-current`:
     gh workflow run ci --ref {{ branch }}
 
-# The newest CI runs of a branch.
 ci-status branch=`git branch --show-current`:
     gh run list --workflow ci --branch {{ branch }} --limit 5
 
-# What is in the merge queue.
-queue:
-    gh api graphql -f query='{repository(owner:"doze-dev",name:"doze-rs"){mergeQueue(branch:"main"){entries(first:20){nodes{position state pullRequest{number title}}}}}}' \
-      --jq '.data.repository.mergeQueue.entries.nodes[] | "\(.position)  #\(.pullRequest.number)  \(.state)  \(.pullRequest.title)"'
-
-# Each module's newest published tag.
+# The newest module/kafka/v* tag.
 module-tags:
     git fetch -q --tags origin
-    for m in $(git tag -l 'module/*' | cut -d/ -f2 | sort -u); do echo "$m $(git tag -l "module/$m/v*" --sort=-v:refname | head -1)"; done
+    git tag -l 'module/kafka/v*' --sort=-v:refname | head -1
 
-# ── Cleanup ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-# These delete only what git ignores: a path is deleted when `git check-ignore` says it is ignored and no tracked file
-# is inside it. Each lists what it would delete, with sizes, then asks; a last argument `yes` skips the question.
+# ── Cleaning ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# What the cleanup recipes would free, biggest first (deletes nothing).
+# What takes room: build folders, corpora, installed packages.
 clean-sizes:
-    @for p in target target-* spikes/*/target crates/*/fuzz/target crates/*/fuzz/corpus crates/*/fuzz/artifacts web/node_modules web/e2e/node_modules console/node_modules console/*/*/node_modules shots-*; do \
+    @for p in target target-* crates/*/fuzz/target crates/*/fuzz/corpus crates/*/fuzz/artifacts web/node_modules web/e2e/node_modules shots-*; do \
       if [ -e "$p" ]; then du -sh "$p" 2>/dev/null; fi; done | sort -rh | head -25
 
 # The workspace's build output (target/).
 clean yes="": (_clean yes "target")
 
-# Test leftovers: Playwright results and reports, the consoles' .tmp, screenshot folders, TypeScript build info.
-clean-tests yes="": (_clean yes "console/*test-results" "console/*playwright-report" "console/*.tmp" "console/*.tsbuildinfo" "web/*test-results" "web/*.tmp" "web/*.tsbuildinfo" "shots-*")
+# Test leftovers: Playwright results, .tmp, screenshot folders, TypeScript build info.
+clean-tests yes="": (_clean yes "web/*test-results" "web/*.tmp" "web/*.tsbuildinfo" "shots-*")
 
 # The fuzz targets' builds, grown corpora and crash artifacts (the committed seeds stay).
 clean-fuzz yes="": (_clean yes "crates/*/fuzz/target" "crates/*/fuzz/corpus" "crates/*/fuzz/artifacts")
 
-# Other build folders: the spikes' own targets and any target-<name> beside target/.
-clean-extra yes="": (_clean yes "spikes/*/target" "target-*")
-
-# The consoles' installed packages (`just web-install` brings them back).
-clean-node yes="": (_clean yes "web/*node_modules" "console/*node_modules")
-
-# Everything git ignores in this checkout, all of the above at once (`git clean -X`).
-clean-all yes="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    list=$(git clean -ndX | sed 's/^Would remove //')
-    if [ -z "$list" ]; then echo "nothing to clean"; exit 0; fi
-    echo "$list" | sed 's/^/  /'
-    if [ "{{ yes }}" != "yes" ]; then
-      read -r -p "Delete these $(echo "$list" | wc -l | tr -d ' ')? [y/N] " a
-      if [ "$a" != "y" ] && [ "$a" != "Y" ]; then echo "kept"; exit 0; fi
-    fi
-    git clean -fdX
-
-# Worktrees of this repository, each with its branch, marked when that branch is already in origin/main.
-worktrees:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    git fetch -q origin
-    git worktree list --porcelain | awk '/^worktree /{w=$2} /^branch /{b=$2; sub("refs/heads/","",b); print w" "b} /^detached/{print w" (detached)"}' |
-      while read -r w b; do
-        m=""
-        if [ "$b" != "(detached)" ] && git merge-base --is-ancestor "$b" origin/main 2>/dev/null; then m="  (in main)"; fi
-        echo "$w  $b$m"
-      done
-
-# Forget worktrees whose folder is already gone (removes nothing on disk).
-worktrees-prune:
-    git worktree prune -v
+# The console's installed packages (`just web-install` brings them back).
+clean-node yes="": (_clean yes "web/*node_modules")
 
 # Finds what matches the patterns (find's -path: `*` also spans folders), keeps what git ignores and holds no tracked
 # file, lists it with sizes, asks (unless `yes`), then deletes it. A search starts at the pattern's first folder, so

@@ -1,6 +1,6 @@
 # Using it with doze
 
-[doze](https://github.com/doze-dev/doze) runs doze Kafka as its `kafka` module: the full build, with the console and
+[doze](https://github.com/doze-dev/doze) runs doze-broker as its `kafka` module: the full build, with the console and
 the schema registry, started when your project needs it and stopped when it idles.
 
 ## The block

@@ -1,4 +1,4 @@
-# doze Kafka
+# doze-broker
 
 A Kafka broker for local development: one binary, one node, data on disk. Real Kafka clients talk to it as they would
 to Kafka, and it starts in tens of milliseconds and idles at a few megabytes.
@@ -7,7 +7,7 @@ to Kafka, and it starts in tens of milliseconds and idles at a few megabytes.
 ./doze-kafka          # listening on 127.0.0.1:9092
 ```
 
-| | doze Kafka (standalone) | Apache Kafka 4.4 |
+| | doze-broker (standalone) | Apache Kafka 4.4 |
 |---|---|---|
 | Ready, from start | 46 ms | 1.4 s |
 | Memory, idle | 4.3 MB | 90 MB |
@@ -46,5 +46,10 @@ console that shows why things happen, a Lab that rehearses failures, and a Confl
 
 ## Licence
 
-Apache License 2.0. Apache Kafka and Kafka are trademarks of the Apache Software Foundation; doze Kafka is not
+Apache License 2.0. Apache Kafka and Kafka are trademarks of the Apache Software Foundation; doze-broker is not
 affiliated with or endorsed by it.
+
+---
+
+Apache Kafka and Kafka are trademarks of the Apache Software Foundation. doze-broker is not affiliated with or endorsed
+by the Apache Software Foundation.

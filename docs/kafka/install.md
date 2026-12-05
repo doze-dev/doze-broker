@@ -1,6 +1,6 @@
 # Install
 
-doze Kafka comes in two builds of the same broker:
+doze-broker comes in two builds of the same broker:
 
 | Build | What it has | How you get it |
 |---|---|---|
@@ -13,23 +13,24 @@ command line works with either. It has no TLS: `--tls-cert` and `--tls-key` stop
 ## The standalone download
 
 Each kafka release puts one archive per system on its GitHub release (`module/kafka/v<version>` in
-[doze-dev/doze-rs](https://github.com/doze-dev/doze-rs/releases)), with `checksums.txt` beside them:
+[doze-dev/doze-broker](https://github.com/doze-dev/doze-broker/releases)), with `checksums.txt` beside them. Releases up to 0.2.6
+were published from [doze-dev/doze](https://github.com/doze-dev/doze/releases), named `doze-kafka_<version>_…`.
 
 | System | Archive |
 |---|---|
-| macOS, Apple silicon | `doze-kafka_<version>_darwin_arm64.tar.gz` |
-| Linux, x86_64 | `doze-kafka_<version>_linux_amd64.tar.gz` |
-| Linux, arm64 | `doze-kafka_<version>_linux_arm64.tar.gz` |
-| Windows, x86_64 | `doze-kafka_<version>_windows_amd64.zip` |
+| macOS, Apple silicon | `doze-broker_<version>_darwin_arm64.tar.gz` |
+| Linux, x86_64 | `doze-broker_<version>_linux_amd64.tar.gz` |
+| Linux, arm64 | `doze-broker_<version>_linux_arm64.tar.gz` |
+| Windows, x86_64 | `doze-broker_<version>_windows_amd64.zip` |
 
 Each holds the binary, `README.md`, `LICENSE` and `NOTICE`.
 
 **macOS and Linux:**
 
 ```sh
-curl -LO https://github.com/doze-dev/doze-rs/releases/download/module/kafka/v<version>/doze-kafka_<version>_darwin_arm64.tar.gz
-tar -xzf doze-kafka_<version>_darwin_arm64.tar.gz
-cd doze-kafka_<version>_darwin_arm64
+curl -LO https://github.com/doze-dev/doze-broker/releases/download/module/kafka/v<version>/doze-broker_<version>_darwin_arm64.tar.gz
+tar -xzf doze-broker_<version>_darwin_arm64.tar.gz
+cd doze-broker_<version>_darwin_arm64
 ./doze-kafka
 ```
 
@@ -53,7 +54,7 @@ You need Rust (the version in `rust-toolchain.toml`; `rustup` picks it up) and, 
 and assembler.
 
 ```sh
-git clone https://github.com/doze-dev/doze-rs && cd doze-rs
+git clone https://github.com/doze-dev/doze-broker && cd doze-broker
 cargo build --release -p doze-kafka                         # the full build
 cargo build --release -p doze-kafka --no-default-features   # the standalone build
 ./target/release/doze-kafka

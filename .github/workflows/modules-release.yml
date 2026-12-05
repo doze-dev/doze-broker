@@ -1,42 +1,30 @@
-# Release one Rust module (docs/port/core/RELEASE.md, "Modules"; docs/port/modules/PLAN.md step 6).
+# Release the kafka module and the standalone broker (doze RELEASE.md, "Modules").
 #
-# - A tag `module/<name>/v<version>` (module/valkey/v1.2.0) pushed here releases that module at that version.
-# - A manual run (`gh workflow run modules-release --ref <branch> -f module=valkey -f version=1.2.0 -f dry_run=true`)
-#   builds and packages it and keeps the result as this run's artifacts. `dry_run` defaults to true.
+# - A tag `module/kafka/v<version>` (module/kafka/v0.2.7) pushed here releases that version.
+# - A manual run (`gh workflow run modules-release --ref <branch> -f version=0.2.7 -f dry_run=true`) builds and
+#   packages it and keeps the result as this run's artifacts. `dry_run` defaults to true.
+# - The label `modules-release-dry-run` on a pull request: a dry run of that pull request's code.
 #
-# Each target the module declares (aarch64-apple-darwin, x86_64- and aarch64-unknown-linux-gnu) runs the module's
-# tests with DOZE_ACCEPTANCE=1 against the engine builds doze-binaries publishes, then builds the module; only that job's
-# binary is packaged, with `--accepted` (PLAN.md D12: a release's `--accepted` comes only from the job that ran them).
-# doze-module-release then writes the archives, the merged index.yaml and meta.yaml, starting from the index already
-# published, so older versions stay resolvable for pinned doze.lock files.
+# Each target (aarch64-apple-darwin, x86_64- and aarch64-unknown-linux-gnu) runs the binary's unit tests and the module's
+# boot test, then builds it; only that job's binary is packaged, with `--accepted`. doze-module-release (from doze's SDK,
+# at the revision Cargo.toml pins) then writes the archives and the merged index.yaml and meta.yaml, starting from the
+# index already published, so older versions stay resolvable for pinned doze.lock files.
 #
-# Where it goes: the module's rolling release in THIS repository, tag = the module's name (doze-dev/doze-rs, release
-# `valkey`), as doze-modules did for the Go modules. doze-registry's publish.mjs reads
-#   --release-base https://github.com/doze-dev/doze-rs/releases/download/<name>
-# (index.yaml, meta.yaml and the archives under it), which its publish.yml derives from registry/doze/<name>/source
-# (`doze-dev/doze-rs`) or from a dispatch's `sources` map. Publishing there (signing) is off on purpose while the
-# registry's schedule is commented out; this workflow does not dispatch to it. The hand-off is written in RELEASE.md.
-#
-# kafka and aws are the module faces of their own binaries (doze-kafka, doze-aws: one binary is the broker or the stack,
-# and, started as `kafka-plugin` / `aws-plugin`, the module). Their acceptance is the module's boot test against the real
-# binary (tests/module_boot.rs: the published example boots and converges; aws's checks it with the aws CLI) plus the
-# crate's unit tests; they need no engine from doze-binaries.
+# Where it goes: the rolling release `kafka` in THIS repository. Versions up to 0.2.6 were published from doze-dev/doze
+# (then doze-rs), whose `kafka` release keeps their archives for good; the first index here starts from that one, each
+# older entry's url made absolute to doze-dev/doze's release. doze-registry's publish reads
+#   --release-base https://github.com/doze-dev/doze-broker/releases/download/kafka
+# (from registry/doze/kafka/source). The standalone download goes on the tag's own release.
 name: modules-release
 
 on:
   push:
     tags: ["module/*/v*"]
-  # The label `modules-release-dry-run` on a pull request: a dry run of valkey from that pull request's code (a manual
-  # run can only start a workflow that is already on main). `modules-release-dry-run-kafka` does the same for kafka,
-  # whose run also builds the standalone download (job `standalone`).
+  # The label `modules-release-dry-run` on a pull request (a manual run can only start a workflow already on main).
   pull_request:
     types: [labeled]
   workflow_dispatch:
     inputs:
-      module:
-        description: "The module"
-        type: choice
-        options: [postgres, mariadb, ferret, valkey, kvrocks, temporal, kafka, aws]
       version:
         description: "Its version, without the v (1.2.0)"
         required: true
@@ -57,9 +45,7 @@ env:
 
 jobs:
   plan:
-    if: >-
-      github.event_name != 'pull_request' || github.event.label.name == 'modules-release-dry-run' ||
-      github.event.label.name == 'modules-release-dry-run-kafka'
+    if: github.event_name != 'pull_request' || github.event.label.name == 'modules-release-dry-run'
     runs-on: ubuntu-24.04
     outputs:
       module: ${{ steps.plan.outputs.module }}
@@ -71,8 +57,6 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
-          LABEL: ${{ github.event.label.name }}
-          INPUT_MODULE: ${{ inputs.module }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           RUN_NUMBER: ${{ github.run_number }}
@@ -81,16 +65,12 @@ jobs:
             # module/<name>/v<version>
             rest=${REF_NAME#module/}; module=${rest%%/*}; version=${rest#*/v}; dry_run=false
           elif [ "$EVENT" = pull_request ]; then
-            module=valkey; version=0.0.$RUN_NUMBER; dry_run=true
-            [ "$LABEL" = modules-release-dry-run-kafka ] && module=kafka
+            module=kafka; version=0.0.$RUN_NUMBER; dry_run=true
           else
-            module=$INPUT_MODULE; version=${INPUT_VERSION#v}; dry_run=$INPUT_DRY_RUN
+            module=kafka; version=${INPUT_VERSION#v}; dry_run=$INPUT_DRY_RUN
           fi
-          case "$module" in
-            postgres|mariadb|ferret|valkey|kvrocks|temporal) crate=doze-module-$module ;;
-            kafka|aws) crate=doze-$module ;;
-            *) echo "::error::'$module' is not a module this workflow releases (postgres mariadb ferret valkey kvrocks temporal kafka aws)"; exit 1 ;;
-          esac
+          [ "$module" = kafka ] || { echo "::error::this repository releases kafka only"; exit 1; }
+          crate=doze-kafka
           echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version '$version' is not X.Y.Z"; exit 1; }
           { echo "module=$module"; echo "crate=$crate"; echo "version=$version"; echo "dry_run=$dry_run"; } >> "$GITHUB_OUTPUT"
           echo "$module $version · dry run: $dry_run"
@@ -111,64 +91,21 @@ jobs:
       CRATE: ${{ needs.plan.outputs.crate }}
       VERSION: ${{ needs.plan.outputs.version }}
       TARGET: ${{ matrix.target }}
-      DOZE_ACCEPTANCE: "1"
-      # The engine builds the acceptance runs against: keep these in step with ci.yml's `modules` job.
-      VALKEY: "9.1.1"
-      KVROCKS: "2.16.0"
-      TEMPORAL: "1.8.2"
-      MARIADB: "11.4.13"
-      FERRETDB: "2.7.0"
-      DOCUMENTDB: "0.112-0"
-      POSTGRES: "18.7.0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           cache-key: modules-release
-      - name: The engine builds from doze-binaries
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # <variable>:<release>:<file prefix>:<version>: the variable names where that build's bin/ is.
-          case "$MODULE" in
-            valkey) engines="DOZE_VALKEY_BINDIR:valkey:valkey:$VALKEY" ;;
-            kvrocks) engines="DOZE_KVROCKS_BINDIR:kvrocks:kvrocks:$KVROCKS" ;;
-            temporal) engines="DOZE_TEMPORAL_BINDIR:temporal:temporal:$TEMPORAL" ;;
-            mariadb) engines="DOZE_MARIADB_BINDIR:mariadb:mariadb:$MARIADB" ;;
-            ferret) engines="DOZE_FERRET_BINDIR:ferretdb:ferretdb:$FERRETDB DOZE_DOCUMENTDB_BINDIR:documentdb:documentdb:$DOCUMENTDB" ;;
-            postgres) engines="DOZE_POSTGRES_BINDIR:postgres:postgresql:$POSTGRES" ;;
-            kafka|aws) engines="" ;; # the engine is the binary itself
-          esac
-          for e in $engines; do
-            IFS=: read -r var release prefix v <<< "$e"
-            dir="$RUNNER_TEMP/engines/$prefix-$v"; art="$prefix-$v-$TARGET.tar.gz"
-            mkdir -p "$dir"
-            gh release download "$release" -R doze-dev/doze-binaries -p "$art" -p "$art.sha256" -D "$dir"
-            (cd "$dir" && shasum -a 256 -c "$art.sha256")
-            tar -xzf "$dir/$art" -C "$dir"
-            echo "$var=$dir/$prefix-$v-$TARGET/bin" >> "$GITHUB_ENV"
-          done
       - name: The module's tests, acceptance included
         shell: bash
         run: |
-          case "$MODULE" in
-            # The binary's unit tests and the module's boot test (the other suites are the broker's and the stack's,
-            # which ci.yml runs; module_oracle needs the Go oracle).
-            kafka|aws) cargo test --locked -p "$CRATE" --bins --test module_boot --no-fail-fast -- --nocapture ;;
-            *) cargo test --locked -p "$CRATE" --no-fail-fast -- --nocapture ;;
-          esac
+          # The binary's unit tests and the module's boot test (the other suites are ci.yml's; module_oracle needs the Go oracle).
+          cargo test --locked -p "$CRATE" --bins --test module_boot --no-fail-fast -- --nocapture
       - name: The module (release)
         run: |
-          # The profile the weight check measures (xtask/src/weight.rs, profile_of): doze-aws ships what its size
-          # line is held to (release-aws, opt-level "z" and fat LTO), not the larger plain release build.
-          case "$CRATE" in
-            # doze-aws also names its version (main.rs, VERSION) from DOZE_AWS_VERSION; without it, it says 0.0.0.
-            doze-aws) profile=release-aws; export DOZE_AWS_VERSION="$VERSION" ;;
-            # doze-kafka likewise, from DOZE_KAFKA_VERSION (`--version`).
-            doze-kafka) profile=release; export DOZE_KAFKA_VERSION="$VERSION" ;;
-            *) profile=release ;;
-          esac
+          # The profile the weight check measures; DOZE_KAFKA_VERSION names the version `--version` says.
+          profile=release
+          export DOZE_KAFKA_VERSION="$VERSION"
           cargo build --locked --profile "$profile" -p "$CRATE"
           mkdir -p dist
           cp "target/$profile/$CRATE" "dist/doze-module-$MODULE-$TARGET"
@@ -178,7 +115,7 @@ jobs:
           name: module-${{ matrix.target }}
           path: dist/doze-module-*
           if-no-files-found: error
-      # kafka only: the lean broker (`--no-default-features`: no console, schema registry, TLS or module face), the
+      # The lean broker (`--no-default-features`: no console, schema registry, TLS or module face), the
       # standalone download for people who want a Kafka broker without doze. The build CI's `weight-kafka` job holds to
       # its size and idle lines. Built after the module, whose binary is already copied out of target/release.
       - name: The standalone broker (kafka)
@@ -211,7 +148,7 @@ jobs:
           path: standalone/doze-kafka-*
           if-no-files-found: error
 
-  # kafka only: the standalone broker for Windows (x86_64). Windows has no doze module build, so this is a job of its own
+  # The standalone broker for Windows (x86_64). Windows has no doze module build, so this is a job of its own
   # beside `build`. The smoke test is a Kafka client's (crates/doze-kafka/examples/smoke.rs): it makes a topic and writes
   # a record, the broker is killed and started again, and the record is still there.
   standalone-windows:
@@ -289,19 +226,28 @@ jobs:
             "https://github.com/${{ github.repository }}/releases/download/$MODULE/index.yaml" -o "dist/$MODULE/index.yaml")
           case "$code" in
             200) echo "starting from the published index"; cat "dist/$MODULE/index.yaml" ;;
-            404) rm -f "dist/$MODULE/index.yaml"; echo "no published index: a first release" ;;
+            404)
+              # The first release here: start from doze-dev/doze's index (versions up to 0.2.6), each url made absolute
+              # to that release, where those archives stay.
+              old=https://github.com/doze-dev/doze/releases/download/$MODULE
+              curl -fsSL --retry 3 --retry-all-errors "$old/index.yaml" -o "dist/$MODULE/index.yaml"
+              sed -i -E "s#^( +url: )([^/ ]+)\$#\\1$old/\\2#" "dist/$MODULE/index.yaml"
+              ! grep -E "^ +url: [^h]" "dist/$MODULE/index.yaml" || { echo "::error::a relative url is left"; exit 1; }
+              echo "starting from doze-dev/doze's index, made absolute"; cat "dist/$MODULE/index.yaml" ;;
             *) echo "::error::could not fetch the published index for $MODULE (HTTP $code)"; exit 1 ;;
           esac
       - name: doze-module-release, once per target
         run: |
           chmod 0755 bin/*
-          cargo build --locked --release -p doze-module-release
+          # doze-module-release is doze's, at the SDK revision Cargo.toml pins.
+          rev=$(grep -m1 -o 'rev = "[0-9a-f]*"' Cargo.toml | cut -d\" -f2)
+          cargo install --locked --git https://github.com/doze-dev/doze --rev "$rev" doze-module-release --root tools-bin
           # The x86_64 Linux build answers --describe here; each target's own binary goes into its archive. kafka and aws
           # answer it only under their plugin name (<name>-plugin), as doze starts them.
           describe="bin/doze-module-$MODULE-x86_64-unknown-linux-gnu"
           mkdir -p describe && cp "$describe" "describe/$MODULE-plugin" && describe="describe/$MODULE-plugin"
           for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin; do
-            target/release/doze-module-release --binary "bin/doze-module-$MODULE-$t" \
+            tools-bin/bin/doze-module-release --binary "bin/doze-module-$MODULE-$t" \
               --describe-with "$describe" \
               --target "$t" --version "$VERSION" --out dist --accepted
           done
@@ -313,8 +259,8 @@ jobs:
           path: dist/${{ env.MODULE }}
           if-no-files-found: error
 
-  # kafka only: the standalone download (docs/port/core/RELEASE.md, "The standalone kafka download"). One archive per
-  # target, named as doze's own are (doze-kafka_<v>_darwin_arm64.tar.gz; a .zip for Windows, as Windows opens one), and checksums.txt. A real run puts them on the
+  # The standalone download, doze-broker. One archive per target (doze-broker_<v>_darwin_arm64.tar.gz; a .zip for
+  # Windows, as Windows opens one), each holding the `doze-kafka` executable, and checksums.txt. A real run puts them on the
   # GitHub release of the tag it was started by (module/kafka/v<v>), never on the bare-name `kafka` release the registry
   # reads; it is not marked latest. A manual real run has no tag, so it publishes no standalone download.
   standalone:
@@ -336,14 +282,14 @@ jobs:
         run: |
           mkdir -p dist stage
           for pair in x86_64-unknown-linux-gnu:linux_amd64 aarch64-unknown-linux-gnu:linux_arm64 aarch64-apple-darwin:darwin_arm64; do
-            target=${pair%%:*}; os=${pair#*:}; name="doze-kafka_${VERSION}_$os"
+            target=${pair%%:*}; os=${pair#*:}; name="doze-broker_${VERSION}_$os"
             mkdir -p "stage/$name"
             install -m 0755 "bin/doze-kafka-$target" "stage/$name/doze-kafka"
             cp LICENSE NOTICE "stage/$name/"
             cp packaging/kafka/README.md "stage/$name/README.md"
             tar -C stage -czf "dist/$name.tar.gz" "$name"
           done
-          name="doze-kafka_${VERSION}_windows_amd64"
+          name="doze-broker_${VERSION}_windows_amd64"
           mkdir -p "stage/$name"
           cp "bin/doze-kafka-x86_64-pc-windows-msvc.exe" "stage/$name/doze-kafka.exe"
           cp LICENSE NOTICE "stage/$name/"
@@ -353,7 +299,7 @@ jobs:
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
-          name: doze-kafka-standalone-${{ env.VERSION }}
+          name: doze-broker-standalone-${{ env.VERSION }}
           path: dist/*
           if-no-files-found: error
       - name: On the tag's release
@@ -368,15 +314,15 @@ jobs:
             exit 0
           fi
           gh release view "$tag" -R "$REPO" > /dev/null 2>&1 || \
-            gh release create "$tag" -R "$REPO" --verify-tag --latest=false --title "doze-kafka $VERSION" \
-              --notes "A Kafka broker for local development: one binary, a single node, data on disk. This is the standalone build, with no web console, schema registry, TLS or doze module face; doze users get the full build through \`doze\`. Unpack, then run \`./doze-kafka\` (\`.\\doze-kafka.exe\` on Windows; it listens on 127.0.0.1:9092); README.md inside says more. \`checksums.txt\` holds the SHA-256 of each archive."
+            gh release create "$tag" -R "$REPO" --verify-tag --latest=false --title "doze-broker $VERSION" \
+              --notes "doze-broker: a Kafka-compatible broker for local development: one binary, a single node, data on disk. This is the standalone build, with no web console, schema registry, TLS or doze module face; doze users get the full build through \`doze\`. Unpack, then run \`./doze-kafka\` (\`.\\doze-kafka.exe\` on Windows; it listens on 127.0.0.1:9092); README.md inside says more. \`checksums.txt\` holds the SHA-256 of each archive."
           for attempt in 1 2 3; do
             gh release upload "$tag" -R "$REPO" dist/* --clobber && break
             [ "$attempt" = 3 ] && exit 1
             echo "upload failed (attempt $attempt), retrying in 15s"
             sleep 15
           done
-          echo "::notice::doze-kafka $VERSION standalone: https://github.com/$REPO/releases/tag/$tag"
+          echo "::notice::doze-broker $VERSION standalone: https://github.com/$REPO/releases/tag/$tag"
 
   # The module's rolling release in this repository (tag = its name). Real runs only.
   publish:

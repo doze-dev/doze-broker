@@ -85,9 +85,6 @@ fn steps(jobs: u32) -> Vec<Step> {
                 "-j",
                 &j,
                 "--workspace",
-                // The desktop app has its own job (GPUI, Metal): cargo clippy/test -p doze-app --features capture.
-                "--exclude",
-                "doze-app",
                 "--all-targets",
                 "--",
                 "-D",
@@ -95,7 +92,6 @@ fn steps(jobs: u32) -> Vec<Step> {
             ],
             false,
         ),
-        step("codegen", "cargo", &["xtask", "codegen", "--check"], false),
         step("lint-size", "cargo", &["xtask", "lint-size"], false),
         step("fuzz-check", "cargo", &["xtask", "fuzz-check"], false),
         step(
@@ -106,9 +102,6 @@ fn steps(jobs: u32) -> Vec<Step> {
                 "-j",
                 &j,
                 "--workspace",
-                // The desktop app has its own job (GPUI, Metal): cargo clippy/test -p doze-app --features capture.
-                "--exclude",
-                "doze-app",
                 "--",
                 &format!("--test-threads={jobs}"),
             ],
@@ -127,14 +120,7 @@ mod tests {
         let names: Vec<_> = all.iter().map(|s| s.name).collect();
         assert_eq!(
             names,
-            [
-                "fmt",
-                "clippy",
-                "codegen",
-                "lint-size",
-                "fuzz-check",
-                "test"
-            ]
+["fmt", "clippy", "lint-size", "fuzz-check", "test"]
         );
         assert!(all.iter().filter(|s| s.slow).all(|s| s.name == "test"));
     }

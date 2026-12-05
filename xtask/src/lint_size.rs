@@ -23,7 +23,7 @@ pub(crate) fn run(args: Vec<String>) -> ExitCode {
     };
     let root = Path::new(".");
     let mut files = Vec::new();
-    for dir in ["crates", "apps", "xtask", "codegen"] {
+    for dir in ["crates", "xtask"] {
         if let Err(e) = collect(&root.join(dir), &mut files) {
             eprintln!("xtask lint-size: reading {dir}: {e}");
             return ExitCode::FAILURE;
@@ -94,7 +94,7 @@ fn collect(dir: &Path, out: &mut Vec<Sized>) -> io::Result<()> {
             }
         } else if path.extension().is_some_and(|e| e == "rs") {
             let text = fs::read_to_string(&path)?;
-            // Generated tables and constants are not split by responsibility; `xtask codegen --check` is their gate.
+            // Generated tables and constants are not split by responsibility.
             if text
                 .lines()
                 .next()

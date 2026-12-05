@@ -36,7 +36,7 @@ kafka-broker = { path = "../kafka-broker" }
 kafka-server = { path = "../kafka-server" }
 kafka-console = { path = "../kafka-console", optional = true }
 kafka-registry = { path = "../kafka-registry", optional = true }
-doze-runtime = { path = "../doze-runtime" }
+doze-runtime = { workspace = true }
 anyhow = "1"
 # The limit on open files: raised at start, and the open partitions sized to it.
 rlimit = "0.11"
@@ -49,20 +49,20 @@ rustls = { version = "0.23", default-features = false, features = ["std", "tls12
 # Two worker threads by default (weight is a feature), and the signals a stop arrives by.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "signal", "net", "time", "macros"] }
 # The module face (feature `module`): the SDK, and the client side of the Kafka messages it speaks to its own broker with.
-doze-module = { path = "../doze-module", optional = true }
-doze-os = { path = "../doze-os", optional = true }
+doze-module = { workspace = true, optional = true }
+doze-os = { workspace = true, optional = true }
 kafka-protocol = { version = "0.18", default-features = false, features = ["client"], optional = true }
 bytes = { version = "1", optional = true }
 # Taking over a Go doze-kafka module's data (module/godata.rs): its bbolt metadata read, the Rust metadata written.
-doze-bolt = { path = "../doze-bolt", optional = true }
+doze-bolt = { workspace = true, optional = true }
 kafka-meta = { path = "../kafka-meta", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
-doze-module-test = { path = "../doze-module-test" }
-doze-module-host = { path = "../doze-module-host" }
-doze-module-proto = { path = "../doze-module-proto", features = ["snapshot"] }
+doze-module-test = { workspace = true }
+doze-module-host = { workspace = true }
+doze-module-proto = { workspace = true, features = ["snapshot"] }
 serde_json = "1"
 kafka-auth = { path = "../kafka-auth", features = ["client"] }
 kafka-wire = { path = "../kafka-wire", features = ["test-support"] }

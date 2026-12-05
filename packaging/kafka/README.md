@@ -44,7 +44,7 @@ An archive fetched with `curl` carries no such flag.
 
 ## Windows
 
-Unzip `doze-kafka_<version>_windows_amd64.zip`, then, in PowerShell or a Command Prompt in that folder:
+Unzip `doze-broker_<version>_windows_amd64.zip`, then, in PowerShell or a Command Prompt in that folder:
 
     .\doze-kafka.exe
 
@@ -57,8 +57,11 @@ Ctrl-C stops it. The binary is not code-signed, so Windows SmartScreen may say i
 
     shasum -a 256 -c checksums.txt --ignore-missing
 
-On Windows, compare `Get-FileHash doze-kafka_<version>_windows_amd64.zip` (PowerShell) with its line in `checksums.txt`.
+On Windows, compare `Get-FileHash doze-broker_<version>_windows_amd64.zip` (PowerShell) with its line in `checksums.txt`.
 
 ## Licence
 
-Apache License 2.0: see `LICENSE` and `NOTICE`. Source: https://github.com/doze-dev/doze-rs (`crates/doze-kafka`).
+Apache License 2.0: see `LICENSE` and `NOTICE`. Source: https://github.com/doze-dev/doze-broker (`crates/doze-kafka`).
+
+Apache Kafka and Kafka are trademarks of the Apache Software Foundation. doze-broker is not affiliated with or endorsed
+by the Apache Software Foundation.

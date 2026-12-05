@@ -1,12 +1,12 @@
 # Benchmarks
 
-doze Kafka 0.2.5 (the standalone download) against Apache Kafka 4.4.0 (its quickstart config: KRaft, one combined node,
+doze-broker 0.2.5 (the standalone download) against Apache Kafka 4.4.0 (its quickstart config: KRaft, one combined node,
 on OpenJDK 21), on an Apple M5 Max (18 cores, 36 GB), with the same Go client (franz-go) for both, over loopback. Each
 number is the median of three rounds, run alternately on a quiet machine. MB are 10⁶ bytes.
 
 ## At rest
 
-| | doze Kafka | Apache Kafka |
+| | doze-broker | Apache Kafka |
 |---|---|---|
 | Ready to answer, from start | **46 ms** | 1,440 ms |
 | Memory, idle | **4.3 MB** | 89.8 MB |
@@ -17,7 +17,7 @@ number is the median of three rounds, run alternately on a quiet machine. MB are
 
 ## Moving data
 
-| | doze Kafka | Apache Kafka |
+| | doze-broker | Apache Kafka |
 |---|---|---|
 | Write latency, `acks=all`, p50 / p99 | **43 / 85 µs** | 119 / 530 µs |
 | End to end (produce to consume), p50 / p99 | **0.23 / 0.7 ms** | 0.28 / 1.2 ms |
@@ -29,7 +29,7 @@ number is the median of three rounds, run alternately on a quiet machine. MB are
 
 ## Under a workload
 
-| | doze Kafka | Apache Kafka |
+| | doze-broker | Apache Kafka |
 |---|---|---|
 | Three apps producing and consuming: broker CPU | **1.1 s** | 5.6 s |
 | … broker memory at its peak | **9 MB** | 258 MB |
@@ -38,10 +38,10 @@ number is the median of three rounds, run alternately on a quiet machine. MB are
 | Restart with 3,000 partitions, to ready | **36 ms** | 12,981 ms |
 
 A new group's first record is mostly the first rebalance's wait: Kafka's quickstart waits 3 s
-(`group.initial.rebalance.delay.ms`), doze Kafka 0.2 s. Both brokers answer `acks=all` once the write is in the page
+(`group.initial.rebalance.delay.ms`), doze-broker 0.2 s. Both brokers answer `acks=all` once the write is in the page
 cache, as a single Kafka broker does.
 
-Not everything favours doze Kafka: creating 3,000 partitions took 232 ms against Kafka's 80 ms.
+Not everything favours doze-broker: creating 3,000 partitions took 232 ms against Kafka's 80 ms.
 
 ## Run it yourself
 

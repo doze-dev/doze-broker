@@ -1,6 +1,6 @@
 # Development
 
-doze Kafka is written in Rust, from the Kafka protocol up. It is part of the [doze-rs](../../README.md) workspace.
+doze-broker is written in Rust, from the Kafka protocol up. It is the [doze-broker](../../README.md) workspace.
 
 ## The crates
 
@@ -45,12 +45,12 @@ Behaviour is checked against Apache Kafka itself, not against a description of i
 | Where | What |
 |---|---|
 | [`interop/`](../../interop/README.md) | real clients (franz-go, sarama, kafka-go, librdkafka, kafka-clients, Kafka Streams) against the broker, at every `--kafka-version` they speak, with SASL, and TLS at `4` |
-| `tools/kafka-replay` | conversations recorded from Apache Kafka, replayed against doze Kafka and compared |
-| `tools/kafka-oracle`, `tools/wire-tail-oracle`, `tools/kip890-oracle`, `tools/old-profiles-oracle` | the same requests sent to Apache Kafka 4.4.0, 3.9, 2.8 and 1.1 and to doze Kafka, answers compared |
+| `tools/kafka-replay` | conversations recorded from Apache Kafka, replayed against doze-broker and compared |
+| `tools/kafka-oracle`, `tools/wire-tail-oracle`, `tools/kip890-oracle`, `tools/old-profiles-oracle` | the same requests sent to Apache Kafka 4.4.0, 3.9, 2.8 and 1.1 and to doze-broker, answers compared |
 | `crates/kafka-wire/tests/data/api-versions.json` | the API versions each recorded Kafka release offers, which each `--kafka-version` must match |
 | `tools/registry-diff` | the schema registry against Confluent's |
 
 ## Benchmarks
 
-[`bench/kafka`](../../bench/kafka/README.md) measures doze Kafka against Apache Kafka; the results are in
+[`bench/kafka`](../../bench/kafka/README.md) measures doze-broker against Apache Kafka; the results are in
 [Benchmarks](benchmarks.md).

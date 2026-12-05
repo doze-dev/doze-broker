@@ -1,6 +1,6 @@
 # Compatibility
 
-doze Kafka speaks the Kafka protocol itself. It is not a wrapper around Apache Kafka and shares no code with it. Clients
+doze-broker speaks the Kafka protocol itself. It is not a wrapper around Apache Kafka and shares no code with it. Clients
 cannot tell the difference for what local development uses: the APIs, the versions, the error codes and their order.
 
 ## Which Kafka it stands for
@@ -113,4 +113,4 @@ These run against the broker at every `--kafka-version` they speak, with SASL; T
   `3`).
 
 Beyond the clients, the broker's answers are recorded from real Kafka brokers (Apache Kafka 4.4.0, 4.3.1 and 3.9, and
-Confluent Platform's Kafka 2.8 and 1.1) and replayed against doze Kafka. See [Development](development.md).
+Confluent Platform's Kafka 2.8 and 1.1) and replayed against doze-broker. See [Development](development.md).

@@ -344,7 +344,7 @@ impl Module for Kafka {
                  rest."
                     .into(),
             ),
-            homepage: Some("https://github.com/doze-dev/doze-rs".into()),
+            homepage: Some("https://github.com/doze-dev/doze-broker".into()),
             source: Some("doze/kafka".into()),
             example_label: Some("events".into()),
             default_version: Some("4".into()),
