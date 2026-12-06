@@ -4,11 +4,12 @@
 //! - `lint-size`: no `.rs` file may grow past the hard line limit (and files past
 //!   the soft limit are listed, so they get split before they hurt).
 //! - `weight`: release size, package count and idle memory against `xtask/weight-limits.txt`.
-//! - `gates`: the pre-commit checks, in order.
+//! - `gates`: the pre-push checks, in order; a full pass stamps the tree for `.githooks/pre-push`.
 
 mod fuzz_check;
 mod gates;
 mod lint_size;
+mod stamp;
 mod weight;
 
 use std::process::ExitCode;
