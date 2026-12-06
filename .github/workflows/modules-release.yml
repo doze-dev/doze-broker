@@ -239,9 +239,10 @@ jobs:
       - name: doze-module-release, once per target
         run: |
           chmod 0755 bin/*
-          # doze-module-release is doze's, at the SDK revision Cargo.toml pins.
-          rev=$(grep -m1 -o 'rev = "[0-9a-f]*"' Cargo.toml | cut -d\" -f2)
-          cargo install --locked --git https://github.com/doze-dev/doze --rev "$rev" doze-module-release --root tools-bin
+          # doze-module-release is doze's, at the SDK tag Cargo.toml pins.
+          tag=$(grep -m1 -o 'tag = "sdk-v[0-9.]*"' Cargo.toml | cut -d'"' -f2)
+          [ -n "$tag" ] || { echo "::error::no SDK tag (tag = \"sdk-vX.Y.Z\") in Cargo.toml"; exit 1; }
+          cargo install --locked --git https://github.com/doze-dev/doze --tag "$tag" doze-module-release --root tools-bin
           # The x86_64 Linux build answers --describe here; each target's own binary goes into its archive. kafka and aws
           # answer it only under their plugin name (<name>-plugin), as doze starts them.
           describe="bin/doze-module-$MODULE-x86_64-unknown-linux-gnu"
