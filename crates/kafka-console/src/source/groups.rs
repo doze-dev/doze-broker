@@ -1,5 +1,5 @@
 //! What the Groups pages ask of the source: the list, one group, and the three writes with their dialogs. Over a live broker
-//! each is protocol requests as the console's principal; over the fixtures each is the same assembly on the larder's answers.
+//! each is protocol requests as the console's principal; over the fixtures each is the same assembly on the market's answers.
 
 use super::Source;
 use crate::gather::{self, DeleteGroupResult, OffsetDeleteResult, ResetResult};

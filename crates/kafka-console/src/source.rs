@@ -1,4 +1,4 @@
-//! Where the pages get their view-models: a live broker, or (in tests) the "larder" fixtures.
+//! Where the pages get their view-models: a live broker, or (in tests) the "market" fixtures.
 //!
 //! Handlers ask the source for a model and render it; they never know which kind it is.
 

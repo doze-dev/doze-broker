@@ -1,4 +1,4 @@
-//! The dialogs and refusals of the larder's groups, made from the same assembly as the pages.
+//! The dialogs and refusals of the market's groups, made from the same assembly as the pages.
 
 use std::collections::BTreeMap;
 

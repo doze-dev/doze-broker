@@ -1,4 +1,4 @@
-//! The Data page's API over the larder: the shapes the page draws, and the refusals it shows.
+//! The Data page's API over the market: the shapes the page draws, and the refusals it shows.
 
 use axum::http::StatusCode;
 
@@ -34,7 +34,7 @@ async fn answer(method: &str, path: &str, body: &str) -> (StatusCode, serde_json
 }
 
 #[tokio::test]
-async fn the_larder_page_is_largest_first_and_names_the_topic_that_keeps_everything() {
+async fn the_market_page_is_largest_first_and_names_the_topic_that_keeps_everything() {
     let (s, v) = answer("GET", "/api/v1/data", "").await;
     assert_eq!(s, StatusCode::OK);
     let topics = v["view"]["topics"].as_array().unwrap();

@@ -153,7 +153,7 @@ func main() {
 		sort.Slice(took, func(a, b int) bool { return took[a] < took[b] })
 		at := func(q float64) time.Duration { return took[int(q*float64(len(took)-1))] }
 		fmt.Printf("e2e acks=%s: %d records, p50 %v p99 %v max %v\n", *acks, len(took), at(0.5), at(0.99), took[len(took)-1])
-	case "larder":
+	case "market":
 		// A shop's traffic for the console's pictures, for -n seconds: users sign up, orders are placed, the payments
 		// group answers each order on payments.settled or payments.failed, notifications reads all three, and one extra
 		// notifications member comes and goes so the group's story has rebalances in it.
@@ -224,7 +224,7 @@ func main() {
 		}()
 		time.Sleep(time.Until(end))
 		p.Flush(ctx)
-		fmt.Println("larder traffic done")
+		fmt.Println("market traffic done")
 	case "group":
 		// A new consumer group's first record: from the client starting to the first record in hand (join, sync, offsets,
 		// fetch), on a topic that already holds records. Repeated N times with a new group each time.

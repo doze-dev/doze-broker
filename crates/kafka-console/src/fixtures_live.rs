@@ -1,4 +1,4 @@
-//! The "larder" world of the Live page as view-models: the 16 rows of the tape, the paused, quiet and busy states, the
+//! The "market" world of the Live page as view-models: the 16 rows of the tape, the paused, quiet and busy states, the
 //! five request sheets, the clients, the first request, and the two docks. Used by the tests.
 
 #![allow(clippy::too_many_lines, clippy::too_many_arguments)] // fixtures are tables of the tape's rows

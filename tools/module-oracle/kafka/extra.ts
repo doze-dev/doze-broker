@@ -1,6 +1,6 @@
 // Cases the generated corpus (../corpus.ts) cannot make for kafka, because its sample values are not Kafka's: real
 // topic configs, topic names and partition counts Kafka refuses, versions outside 1-4, retention as days or negative,
-// and the Larder example's block. Appended to the generated cases:
+// and the Market example's block. Appended to the generated cases:
 //
 //   bun tools/module-oracle/kafka/extra.ts >> tools/module-oracle/kafka/corpus.jsonl
 
@@ -28,7 +28,7 @@ const cases: [string, string, string][] = [
   ["version-5", "5", block("5", [])],
   ["version-dotted", "3.7", block("3.7", [])],
   [
-    "larder",
+    "market",
     "4",
     `kafka "kafka" {\n  version            = 4\n  port               = 9092\n  auto_create_topics = false\n\n  topic "users.signed-up" { partitions = 3 }\n  topic "orders.placed" { partitions = 3 }\n  topic "payments.settled" { partitions = 3 }\n  topic "payments.failed" { partitions = 3 }\n}\n`,
   ],

@@ -1,4 +1,4 @@
-//! The "larder" world of the Access page: an open broker and a secured one (SCRAM, eight ACLs, TLS), as view-models, so
+//! The "market" world of the Access page: an open broker and a secured one (SCRAM, eight ACLs, TLS), as view-models, so
 //! the pages can be rendered and served with no broker.
 
 use kafka_auth::authz::{Rules, operation, resource};
@@ -179,7 +179,7 @@ pub fn page(secured: bool) -> AccessView {
         },
         tls: AccessTls {
             on: secured,
-            cert: secured.then(|| "~/larder/tls/broker.pem".to_owned()),
+            cert: secured.then(|| "~/market/tls/broker.pem".to_owned()),
             listener: LISTEN.to_owned(),
             loopback: true,
         },
@@ -232,7 +232,7 @@ fn quota(
     }
 }
 
-/// The larder's quotas: on the secured broker the payments service is held to 1 MiB/s and has just been muted, and every
+/// The market's quotas: on the secured broker the payments service is held to 1 MiB/s and has just been muted, and every
 /// other client id to 5 MiB/s of fetches; the open broker has none.
 fn quotas(secured: bool) -> crate::model::AccessQuotas {
     if !secured {
@@ -298,7 +298,7 @@ fn quotas(secured: bool) -> crate::model::AccessQuotas {
     }
 }
 
-/// What a submit of the larder's Set quota or Remove quota comes to: Kafka's own refusal for a value it would refuse, else done.
+/// What a submit of the market's Set quota or Remove quota comes to: Kafka's own refusal for a value it would refuse, else done.
 ///
 /// # Errors
 /// The refusal of a value of zero or less, in Kafka's words.
@@ -312,14 +312,14 @@ pub fn quota_alter(p: &crate::gather::quotas::QuotaPost) -> Result<(), crate::mo
     }
 }
 
-/// The Create ACL dialog of the larder: a Write allowed for `User:orders` on the topic `orders` unless the form says
+/// The Create ACL dialog of the market: a Write allowed for `User:orders` on the topic `orders` unless the form says
 /// otherwise.
 #[must_use]
 pub fn create_form(f: &AclFields<'_>) -> AclCreateView {
     create_view(VERSION, input_of(f), None)
 }
 
-/// What a submit of the larder's Create ACL dialog comes to: made, unless a field is missing.
+/// What a submit of the market's Create ACL dialog comes to: made, unless a field is missing.
 #[must_use]
 pub fn create(f: &AclFields<'_>) -> AclCreateResult {
     let input = input_of(f);
@@ -339,7 +339,7 @@ fn rules() -> Rules {
     }
 }
 
-/// The Delete ACL dialog for an ACL of the larder (gone, if it is not one of the eight).
+/// The Delete ACL dialog for an ACL of the market (gone, if it is not one of the eight).
 #[must_use]
 pub fn delete_form(target: AclEntry) -> AclDeleteView {
     let all = acls();
@@ -363,7 +363,7 @@ pub fn delete_form(target: AclEntry) -> AclDeleteView {
     }
 }
 
-/// What a submit of the larder's Delete dialog comes to.
+/// What a submit of the market's Delete dialog comes to.
 #[must_use]
 pub fn delete(target: AclEntry) -> AclDeleteResult {
     let v = delete_form(target);

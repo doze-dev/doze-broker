@@ -1,4 +1,4 @@
-//! Add partitions, delete records and delete topic over the larder: the dialogs, and stand-ins for the broker's answers.
+//! Add partitions, delete records and delete topic over the market: the dialogs, and stand-ins for the broker's answers.
 
 use super::{NOW_MS, TOPICS, topic};
 use crate::gather::{AddResult, DeleteResult, RecordsResult};
@@ -23,7 +23,7 @@ fn add_view(name: &str, have: i32, count: &str) -> AddView {
     }
 }
 
-/// The Add-partitions dialog for a topic of the larder; `count` defaults to one more.
+/// The Add-partitions dialog for a topic of the market; `count` defaults to one more.
 #[must_use]
 pub fn add_form(name: &str, count: Option<&str>) -> Option<AddView> {
     let t = topic(name)?;
@@ -31,7 +31,7 @@ pub fn add_form(name: &str, count: Option<&str>) -> Option<AddView> {
     Some(add_view(name, t.partitions, count.unwrap_or(&suggested)))
 }
 
-/// What CreatePartitions answers in the larder.
+/// What CreatePartitions answers in the market.
 #[must_use]
 pub fn add_partitions(name: &str, count: &str) -> AddResult {
     let Some(t) = topic(name) else {
@@ -94,7 +94,7 @@ pub fn delete_records_form(
     })
 }
 
-/// What DeleteRecords answers in the larder.
+/// What DeleteRecords answers in the market.
 #[must_use]
 pub fn delete_records(name: &str, partition: i32, offset: &str) -> RecordsResult {
     let Some(mut v) = delete_records_form(name, partition, Some(offset)) else {
@@ -138,7 +138,7 @@ fn use_of(name: &str) -> InUse {
     }
 }
 
-/// The Delete-topic dialog for a topic of the larder.
+/// The Delete-topic dialog for a topic of the market.
 #[must_use]
 pub fn delete_form(name: &str, typed: &str) -> Option<DeleteView> {
     let t = topic(name)?;
@@ -153,7 +153,7 @@ pub fn delete_form(name: &str, typed: &str) -> Option<DeleteView> {
     })
 }
 
-/// What DeleteTopics answers in the larder: the topic and its partitions are gone, and the list is what is left.
+/// What DeleteTopics answers in the market: the topic and its partitions are gone, and the list is what is left.
 #[must_use]
 pub fn delete_topic(name: &str, typed: &str) -> DeleteResult {
     let Some(mut v) = delete_form(name, typed) else {

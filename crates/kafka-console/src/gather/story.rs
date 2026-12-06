@@ -1,5 +1,5 @@
 //! The Story of a group: the group page's own data, and what the group's ring of notes says. Over a live broker the notes
-//! are `ConsoleView::group_events` as the console's principal; over the fixtures they are the larder's (`fixtures_story`).
+//! are `ConsoleView::group_events` as the console's principal; over the fixtures they are the market's (`fixtures_story`).
 
 use kafka_broker::GroupEvents;
 

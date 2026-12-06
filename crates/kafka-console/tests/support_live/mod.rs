@@ -1,4 +1,4 @@
-//! A raw Kafka client over a real connection, the larder's traffic, and a world whose server has the recorder installed: shared
+//! A raw Kafka client over a real connection, the market's traffic, and a world whose server has the recorder installed: shared
 //! by the tests of the recorder and Live (`mod support_write; mod support_live;`).
 #![allow(
     dead_code,
@@ -157,7 +157,7 @@ pub async fn recorded(name: &str, deny: bool) -> (World, Arc<Recorder>) {
     (w, recorder)
 }
 
-/// The traffic of the larder: a Python consumer, a Go transactional producer, an admin tool that is refused, and a hostile name.
+/// The traffic of the market: a Python consumer, a Go transactional producer, an admin tool that is refused, and a hostile name.
 pub async fn traffic(w: &World) {
     w.create_topic("orders", 1, &[]).await;
     w.create_topic("inventory.levels", 1, &[("cleanup.policy", "compact")])

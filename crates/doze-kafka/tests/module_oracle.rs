@@ -2,7 +2,7 @@
 //! `kafka-plugin` by the host, over module protocol 2, and the core's boot sequence from `doze-module-test`.
 //!
 //! - against the Go kafka module's recorded answers (`tools/module-oracle/kafka`): every case differs only as listed;
-//! - the published example and the Larder example's block boot on the broker and converge;
+//! - the published example and the Market example's block boot on the broker and converge;
 //! - better than Go, each on the running broker: converge raises partitions and sets changed configs, and never
 //!   removes; the console's numbers, produce and tail; a sleep and a wake keep the data.
 //!

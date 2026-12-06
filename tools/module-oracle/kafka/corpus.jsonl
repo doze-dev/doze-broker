@@ -40,4 +40,4 @@
 {"id":"kafka/116-retention-bytes-unbounded","engine":"kafka","version":"4","hcl":"kafka \"t\" {\n  version = \"4\"\n  retention_bytes = -1\n}\n"}
 {"id":"kafka/117-version-5","engine":"kafka","version":"5","hcl":"kafka \"t\" {\n  version = \"5\"\n}\n"}
 {"id":"kafka/118-version-dotted","engine":"kafka","version":"3.7","hcl":"kafka \"t\" {\n  version = \"3.7\"\n}\n"}
-{"id":"kafka/119-larder","engine":"kafka","version":"4","hcl":"kafka \"kafka\" {\n  version            = 4\n  port               = 9092\n  auto_create_topics = false\n\n  topic \"users.signed-up\" { partitions = 3 }\n  topic \"orders.placed\" { partitions = 3 }\n  topic \"payments.settled\" { partitions = 3 }\n  topic \"payments.failed\" { partitions = 3 }\n}\n"}
+{"id":"kafka/119-market","engine":"kafka","version":"4","hcl":"kafka \"kafka\" {\n  version            = 4\n  port               = 9092\n  auto_create_topics = false\n\n  topic \"users.signed-up\" { partitions = 3 }\n  topic \"orders.placed\" { partitions = 3 }\n  topic \"payments.settled\" { partitions = 3 }\n  topic \"payments.failed\" { partitions = 3 }\n}\n"}

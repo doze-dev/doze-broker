@@ -1,5 +1,5 @@
 //! Where the topic writes get their answers: the live broker (a protocol request through `Broker::handle`, as the
-//! console's principal) or, in the tests, the larder.
+//! console's principal) or, in the tests, the market.
 
 use crate::gather::{self, AddResult, DeleteResult, RecordsResult};
 use crate::model::{

@@ -47,7 +47,7 @@ pub(super) fn flags() -> Vec<SettingsFlag> {
         flag(
             n,
             "--data-dir",
-            "~/larder/data/kafka",
+            "~/market/data/kafka",
             "./data",
             "Metadata database and partition logs",
         ),

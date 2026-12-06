@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn two_thirds_of_the_timeout_is_close() {
-        // The larder's example: 41 s of 60 s.
+        // The market's example: 41 s of 60 s.
         assert!(near_timeout(41_000, 60_000));
         assert!(near_timeout(40_000, 60_000));
         assert!(!near_timeout(39_999, 60_000));

@@ -1,4 +1,4 @@
-//! The "larder" world of the topic write dialogs as view-models, and a small stand-in for the broker's answers to the
+//! The "market" world of the topic write dialogs as view-models, and a small stand-in for the broker's answers to the
 //! writes (the same refusals the real broker gives, for the same reasons), so the tests answer a POST without a broker.
 //! Used by the tests and with the feature `examples`.
 

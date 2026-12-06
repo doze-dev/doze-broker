@@ -1,4 +1,4 @@
-//! The "larder" world as view-models, so a page can be rendered and looked at with no broker. Used by the tests and
+//! The "market" world as view-models, so a page can be rendered and looked at with no broker. Used by the tests and
 //! with the feature `examples`.
 
 use crate::model::{
@@ -80,7 +80,7 @@ pub fn instance() -> InstanceView {
         threads: Some(3),
         profile: "Kafka 4".to_owned(),
         access: access_open(),
-        data_dir: "~/larder/data/kafka".to_owned(),
+        data_dir: "~/market/data/kafka".to_owned(),
     }
 }
 

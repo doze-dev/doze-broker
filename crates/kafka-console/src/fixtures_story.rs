@@ -1,4 +1,4 @@
-//! The Story notes of the larder: what the broker's ring would say of the larder's groups, as `GroupEvents`, which the
+//! The Story notes of the market: what the broker's ring would say of the market's groups, as `GroupEvents`, which the
 //! same assembly the live pages use turns into the Story. `fulfilment` is the rebalancing group (four generations, the
 //! newest still forming), `payments-workers` a KIP-848 group (three epochs), `search-indexer` the calm one (one generation);
 //! `analytics` has said nothing since the broker started.

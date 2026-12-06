@@ -1,4 +1,4 @@
-//! The larder's Data page: the topics of `fixtures_topics` on a 250 GiB disk, through the same words a live broker's go
+//! The market's Data page: the topics of `fixtures_topics` on a 250 GiB disk, through the same words a live broker's go
 //! through (`gather::data::assemble`), and canned answers for the three actions.
 
 use kafka_broker::{DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage};
@@ -23,7 +23,7 @@ fn keeps(cleanup: Cleanup, age: Option<i64>) -> Keeps {
     }
 }
 
-/// The larder's usage: every topic of the list, a metadata store, a directory left by a lost store.
+/// The market's usage: every topic of the list, a metadata store, a directory left by a lost store.
 #[must_use]
 pub fn usage() -> DataUsage {
     let now = now_ms();
@@ -70,7 +70,7 @@ pub fn usage() -> DataUsage {
     }
 }
 
-/// The larder's Data page.
+/// The market's Data page.
 #[must_use]
 pub fn view() -> DataView {
     let u = usage();
@@ -104,7 +104,7 @@ pub fn view() -> DataView {
     assemble(&u, topics, Some(4), now, (rates, alarm))
 }
 
-/// What Empty topic will remove, for a topic of the larder.
+/// What Empty topic will remove, for a topic of the market.
 #[must_use]
 pub fn empty_form(topic: &str) -> Option<EmptyTopicView> {
     let v = view();
@@ -135,7 +135,7 @@ pub fn empty_form(topic: &str) -> Option<EmptyTopicView> {
     })
 }
 
-/// Empty topic in the larder: refused on a topic with a transaction under way, done on the others.
+/// Empty topic in the market: refused on a topic with a transaction under way, done on the others.
 ///
 /// # Errors
 /// No such topic, or a transaction under way.
@@ -157,7 +157,7 @@ pub fn empty_topic(topic: &str) -> Result<Emptied, DataRefusal> {
     })
 }
 
-/// Empty all topics in the larder.
+/// Empty all topics in the market.
 #[must_use]
 pub fn emptied_all() -> EmptiedAll {
     EmptiedAll {
@@ -174,10 +174,10 @@ pub fn emptied_all() -> EmptiedAll {
     }
 }
 
-/// Erase everything in the larder.
+/// Erase everything in the market.
 ///
 /// # Errors
-/// Never: the larder has no transaction under way that the broker would refuse for.
+/// Never: the market has no transaction under way that the broker would refuse for.
 pub fn erased() -> Result<Erased, DataRefusal> {
     let u = usage();
     Ok(Erased {

@@ -1,4 +1,4 @@
-//! The "larder" world of the Log and Producers pages as view-models: `inventory.levels` (compacted, due),
+//! The "market" world of the Log and Producers pages as view-models: `inventory.levels` (compacted, due),
 //! `customer.profiles` (compacted, not due), `orders` (deletes by age, with an open transaction) and `orders.dlq`
 //! (empty). Used by the tests.
 
