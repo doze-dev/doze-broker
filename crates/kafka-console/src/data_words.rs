@@ -142,7 +142,7 @@ pub fn alarm(u: &DataUsage) -> Option<DiskAlarm> {
             tone: AlarmTone::Bad,
             headline: "The disk is nearly full".to_owned(),
             detail: format!(
-                "{} free of {}, and doze-kafka's data is {} of it. Once the disk is full, writes to it fail: empty or delete what you no longer need.",
+                "{} free of {}, and doze-broker's data is {} of it. Once the disk is full, writes to it fail: empty or delete what you no longer need.",
                 bytes(space.free),
                 bytes(space.total),
                 bytes(total)
@@ -157,7 +157,7 @@ pub fn alarm(u: &DataUsage) -> Option<DiskAlarm> {
         let pct = permille(total, space.total) / 10;
         return Some(DiskAlarm {
             tone: AlarmTone::Warn,
-            headline: format!("doze-kafka's data is {pct}% of the disk"),
+            headline: format!("doze-broker's data is {pct}% of the disk"),
             detail: format!(
                 "{} of {}. See what holds it, and empty or delete what you no longer need.",
                 bytes(total),

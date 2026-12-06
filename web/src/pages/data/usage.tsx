@@ -96,12 +96,12 @@ export function UsageHero({ v }: { v: DataView }) {
                   { key: "others", bytes: others, colour: "bg-muted-foreground/35" },
                 ]}
                 whole={vol.total}
-                label="The volume: doze-kafka's data, everything else, and the room left"
+                label="The volume: doze-broker's data, everything else, and the room left"
                 className="h-2.5"
               />
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[13px]">
                 <dt className="flex items-center gap-2 text-muted-foreground">
-                  <span aria-hidden className="size-2 rounded-[3px] bg-cool" /> doze-kafka
+                  <span aria-hidden className="size-2 rounded-[3px] bg-cool" /> doze-broker
                 </dt>
                 <dd className="text-right font-mono text-foreground tabular-nums">
                   {bytes(v.total)} · {share(permille(v.total, vol.total))}
@@ -115,7 +115,7 @@ export function UsageHero({ v }: { v: DataView }) {
                 </dt>
                 <dd className="text-right font-mono text-foreground tabular-nums">{bytes(vol.free)}</dd>
               </dl>
-              <p className="mt-2 text-[12.5px] leading-[18px] text-muted-foreground">When the disk fills, writes to it fail. The heads-up comes below 5% free (or 2 GiB), and once doze-kafka is a tenth of the disk.</p>
+              <p className="mt-2 text-[12.5px] leading-[18px] text-muted-foreground">When the disk fills, writes to it fail. The heads-up comes below 5% free (or 2 GiB), and once doze-broker is a tenth of the disk.</p>
             </>
           ) : (
             <p className="text-[13.5px] text-muted-foreground">This platform does not say how big the volume is or how much room is left on it.</p>

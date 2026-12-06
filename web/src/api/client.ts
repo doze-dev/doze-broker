@@ -44,7 +44,7 @@ export async function api<T>(path: string, init: RequestInit = {}, signal?: Abor
     text = await res.text();
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    throw new ApiFailure(0, { code: "UNREACHABLE", message: "The console did not answer. Is doze-kafka still running?" });
+    throw new ApiFailure(0, { code: "UNREACHABLE", message: "The console did not answer. Is doze-broker still running?" });
   }
   let body: unknown;
   try {

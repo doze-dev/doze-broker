@@ -100,7 +100,7 @@ fn a_nearly_full_disk_is_said_first_then_a_large_share_then_a_large_topic_that_k
     let a = alarm(&share).unwrap();
     assert_eq!(
         (a.tone, a.headline.as_str()),
-        (AlarmTone::Warn, "doze-kafka's data is 15% of the disk")
+        (AlarmTone::Warn, "doze-broker's data is 15% of the disk")
     );
     let roomy = usage(
         big(),

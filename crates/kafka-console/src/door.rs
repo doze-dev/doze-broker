@@ -64,8 +64,8 @@ fn this_machine(peer: Option<IpAddr>) -> bool {
 #[must_use]
 pub fn words(door: &Door) -> String {
     let here = match &door.local {
-        Some(url) => format!("use it on the machine doze-kafka runs on, at {url}"),
-        None => "serve it on loopback (--console-addr 127.0.0.1:PORT) and use it on the machine doze-kafka runs on".to_owned(),
+        Some(url) => format!("use it on the machine doze-broker runs on, at {url}"),
+        None => "serve it on loopback (--console-addr 127.0.0.1:PORT) and use it on the machine doze-broker runs on".to_owned(),
     };
     format!(
         "This broker now has ACLs, so the console no longer answers other machines: it has no login and acts as a super user, so it would get round them. To go on, {here}, or restart doze-kafka with --console-unprotected to accept that."

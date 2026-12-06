@@ -12,7 +12,7 @@ export function AppSidebar() {
   return (
     <Sidebar collapsible="icon" data-testid="sidebar">
       <SidebarHeader className="h-[52px] justify-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:px-2">
-        <Link to="/" className="group/brand flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50" aria-label="doze Kafka, Home">
+        <Link to="/" className="group/brand flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50" aria-label="doze-broker, Home">
           <Logo size={32} swing />
           <Wordmark className="text-[20px] leading-none group-data-[collapsible=icon]:hidden" />
         </Link>

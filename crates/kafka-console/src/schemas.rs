@@ -41,10 +41,10 @@ impl Off {
     #[must_use]
     pub fn reason(&self) -> String {
         match self {
-            Self::Disabled => "doze-kafka was started with the registry off (--schema-registry=false), so nothing listens for it and clients that point schema.registry.url at it get connection refused. This is a choice made at start, not a fault.".to_owned(),
+            Self::Disabled => "doze-broker was started with the registry off (--schema-registry=false), so nothing listens for it and clients that point schema.registry.url at it get connection refused. This is a choice made at start, not a fault.".to_owned(),
             Self::Busy(why) => format!("Its address could not be had ({why}). The broker runs without it. Give it another with --schema-registry-addr."),
             Self::Unreadable(why) => format!("The registry's records in meta.redb could not be read ({why}). The broker runs without it, and nothing in meta.redb was changed."),
-            Self::Absent => "This doze-kafka was built without the schema registry (the `registry` feature), so there is none to show.".to_owned(),
+            Self::Absent => "This doze-broker was built without the schema registry (the `registry` feature), so there is none to show.".to_owned(),
         }
     }
 }
