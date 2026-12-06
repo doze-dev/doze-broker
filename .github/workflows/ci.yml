@@ -2,15 +2,30 @@ name: ci
 
 # When CI runs (as in doze-dev/doze):
 # - A pull request: add the `ci` label (`gh pr edit <n> --add-label ci`). After a new push, take the label off and put
-#   it back to run again; pushes alone start nothing. Any other label runs nothing and leaves a red `all-green` behind.
-# - The merge queue: GitHub runs CI on main plus the queued change and merges only if it is green.
-# - Every night on main (schedule), with longer fuzzing. It is also the only run that saves the build caches, so every
-#   pull request and merge group starts from main's last night instead of from nothing.
-# - By hand: `gh workflow run ci --ref <branch>`.
+#   it back to run again; pushes alone start nothing. The label `ci-all` starts a run of every job, and while it is on
+#   the pull request every `ci` run is one too (for when the plan is doubted). Any other label runs nothing and leaves a
+#   red `all-green` behind.
+# - The merge queue: GitHub runs CI on main plus the queued change and merges only if it is green. Every job.
+# - Every night on main (schedule): every job, with longer fuzzing. It is also the only run that saves the build caches,
+#   so every pull request and merge group starts from main's last night instead of from nothing.
+# - By hand: `gh workflow run ci --ref <branch>` (every job; `-f full=false` plans from the branch's changes against
+#   main, `-f base=<commit>` from that commit).
 #
-# Every job runs on every run: this repository is one product (the broker), small enough not to need doze's planner.
+# What a pull request runs is planned, not fixed (tools/ci-plan/README.md): the `plan` job reads what the change
+# touches, through the crate graph, and each job runs only if the change can reach it. A change to CI itself, xtask, the
+# root manifest or lock, the toolchain, or a file no rule places runs everything. `bun tools/ci-plan/plan.ts` shows the
+# plan for a branch before CI runs it.
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run every job over every crate (false plans from the branch's changes against main)
+        type: boolean
+        default: true
+      base:
+        description: With full=false, plan from this commit instead of the branch's merge base with main
+        type: string
+        default: ""
   pull_request:
     types: [labeled]
   merge_group:
@@ -20,8 +35,10 @@ on:
 permissions:
   contents: read
 
+# A new run on the same branch or pull request replaces its older one (`ci-all` and `ci` replace each other). Any other
+# label gets a group of its own, so it never cancels a real run.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name || 'run' }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name == 'ci-all' && 'ci' || github.event.label.name || 'run' }}
   cancel-in-progress: true
 
 env:
@@ -32,17 +49,64 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
-  # Runs only for a manual start, the merge queue, the nightly run or the `ci` label; every job needs it.
+  # Runs only for a manual start, the merge queue, the nightly run or the `ci` or `ci-all` label; every job needs it.
   gate:
-    if: github.event_name != 'pull_request' || github.event.label.name == 'ci'
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ci' || github.event.label.name == 'ci-all'
     runs-on: ubuntu-24.04
     steps:
       - run: echo "CI started by ${{ github.event_name }} on ${{ github.ref }}"
 
-  # The workspace check on Linux (.github/ci/check.sh): fmt, clippy, tests, the lean and TLS builds, the storage
-  # simulation, size and fuzz markers, the dependency trees, docs.
-  check:
+  # What this change needs (tools/ci-plan): the plan is in this job's summary, with the reason each job runs or not.
+  plan:
     needs: gate
+    runs-on: ubuntu-24.04
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      crates: ${{ steps.plan.outputs.crates }}
+      check_scope: ${{ steps.plan.outputs.check_scope }}
+      windows_kafka_matrix: ${{ steps.plan.outputs.windows_kafka_matrix }}
+      fuzz_crates: ${{ steps.plan.outputs.fuzz_crates }}
+      run_check: ${{ steps.plan.outputs.run_check }}
+      run_macos_check: ${{ steps.plan.outputs.run_macos_check }}
+      run_windows: ${{ steps.plan.outputs.run_windows }}
+      run_windows_kafka: ${{ steps.plan.outputs.run_windows_kafka }}
+      run_modules: ${{ steps.plan.outputs.run_modules }}
+      run_weight_kafka: ${{ steps.plan.outputs.run_weight_kafka }}
+      run_web: ${{ steps.plan.outputs.run_web }}
+      run_supply_chain: ${{ steps.plan.outputs.run_supply_chain }}
+      run_fuzz: ${{ steps.plan.outputs.run_fuzz }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          FULL: ${{ inputs.full }}
+          BASE: ${{ inputs.base }}
+          CI_ALL: ${{ contains(github.event.pull_request.labels.*.name, 'ci-all') }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              if [ "$CI_ALL" = true ]; then bun tools/ci-plan/plan.ts --full "the ci-all label"
+              else bun tools/ci-plan/plan.ts --base "$PR_BASE" --head "$PR_HEAD"; fi ;;
+            merge_group) bun tools/ci-plan/plan.ts --full "the merge queue" ;;
+            schedule) bun tools/ci-plan/plan.ts --full "the nightly run" ;;
+            *)
+              if [ "$FULL" = false ]; then bun tools/ci-plan/plan.ts --base "${BASE:-$(git merge-base origin/main HEAD)}" --head HEAD
+              else bun tools/ci-plan/plan.ts --full "a run started by hand"; fi ;;
+          esac
+
+  # The workspace check on Linux (.github/ci/check.sh), over the crates the change reaches: fmt, clippy, tests, the lean and
+  # TLS builds, the storage simulation, the planner's own tests, size and fuzz markers, the dependency trees, docs.
+  check:
+    needs: plan
+    if: needs.plan.outputs.run_check == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -58,10 +122,14 @@ jobs:
         with:
           bun-version: 1.4.0
       - run: .github/ci/check.sh
+        env:
+          CI_SCOPE: ${{ needs.plan.outputs.check_scope }}
+          CI_CRATES: ${{ needs.plan.outputs.crates }}
 
   # The same on macOS: only what can differ by platform (lint, tests, the storage simulation).
   macos-check:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_macos_check == 'true'
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
@@ -79,10 +147,13 @@ jobs:
       - run: .github/ci/check.sh
         env:
           CI_PLATFORM_ONLY: true
+          CI_SCOPE: ${{ needs.plan.outputs.check_scope }}
+          CI_CRATES: ${{ needs.plan.outputs.crates }}
 
-  # The workspace builds on Windows.
+  # The workspace builds on Windows (when any crate is affected).
   windows:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_windows == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,23 +167,14 @@ jobs:
       - run: cargo check --workspace --all-targets
         shell: bash
 
-  # The broker's own tests on Windows (doze PR #197), in groups side by side.
+  # The broker's own tests on Windows (doze PR #197), in groups side by side: the groups with an affected crate
+  # (tools/ci-plan/decide.ts WINDOWS_GROUPS has the list).
   windows-kafka:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_windows_kafka == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - group: storage
-            pkgs: -p kafka-storage -p kafka-meta
-          - group: wire-auth-registry
-            pkgs: -p kafka-wire -p kafka-auth -p kafka-registry
-          - group: broker
-            pkgs: -p kafka-broker
-          - group: server-console
-            pkgs: -p kafka-server -p kafka-console
-          - group: module
-            pkgs: -p doze-kafka
+      matrix: ${{ fromJSON(needs.plan.outputs.windows_kafka_matrix) }}
     name: windows-kafka (${{ matrix.group }})
     runs-on: windows-latest
     steps:
@@ -129,7 +191,8 @@ jobs:
 
   # The kafka module face against kcat (.github/ci/modules.sh), on every target the module ships for.
   modules:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_modules == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -150,7 +213,8 @@ jobs:
   # The broker's weight: binary size, packages and idle memory against xtask/weight-limits.txt, with TLS configured, and
   # the lean build (no console) against its own line.
   weight-kafka:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_weight_kafka == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -219,7 +283,8 @@ jobs:
   # The web console (web/): its built bundle is committed in crates/kafka-console/web-dist so that `cargo build` needs no
   # bun; this rebuilds it and fails if it differs, then type-checks, lints and unit-tests.
   web:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_web == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -237,15 +302,18 @@ jobs:
 
   # Licences, sources (doze's SDK by git only), bans and today's advisories (deny.toml).
   supply-chain:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_supply_chain == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
 
-  # Fuzzing (.github/ci/fuzz.sh): every target, found on disk, for 30 seconds each (60 at night).
+  # Fuzzing (.github/ci/fuzz.sh): the targets of the crates the change reaches, found on disk, for 30 seconds each (every
+  # crate's, for 60, at night).
   fuzz:
-    needs: gate
+    needs: plan
+    if: needs.plan.outputs.run_fuzz == 'true'
     runs-on: ubuntu-24.04
     env:
       # rust-toolchain.toml pins stable and would override the nightly action; cargo-fuzz needs nightly.
@@ -262,25 +330,36 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
-      - run: .github/ci/fuzz.sh ${{ github.event_name == 'schedule' && 60 || 30 }} all
+      - run: .github/ci/fuzz.sh ${{ github.event_name == 'schedule' && 60 || 30 }} ${{ needs.plan.outputs.fuzz_crates }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: fuzz-artifacts
           path: crates/*/fuzz/artifacts/
 
-  # The one check main's protection requires: every job above passed.
+  # The one check main's protection requires. Every job the plan asked for must have passed; every job it did not ask for
+  # must have been skipped. A job that was cancelled, failed, or skipped when the plan wanted it fails this, and so does
+  # a plan that never ran (a label other than `ci` or `ci-all`).
   all-green:
     if: always()
-    needs: [gate, check, macos-check, windows, windows-kafka, modules, weight-kafka, web, supply-chain, fuzz]
+    needs: [gate, plan, check, macos-check, windows, windows-kafka, modules, weight-kafka, web, supply-chain, fuzz]
     runs-on: ubuntu-24.04
     steps:
-      - name: Every job passed
+      - name: Every planned job passed
         env:
           RESULTS: ${{ toJSON(needs) }}
+          PLAN: ${{ needs.plan.outputs.plan }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null
+          [ -n "$PLAN" ] || { echo "no plan: CI did not run (a label other than ci or ci-all?)"; exit 1; }
+          jq -n -e --argjson r "$RESULTS" --argjson p "$PLAN" '
+            ($r.gate.result == "success") and ($r.plan.result == "success") and
+            all($r | to_entries[] | select(.key != "gate" and .key != "plan");
+              if $p.jobs[.key].run then .value.result == "success" else .value.result == "skipped" end)
+          ' > /dev/null || {
+            echo "planned jobs:"; echo "$PLAN" | jq -r '.jobs | to_entries[] | "  \(.key): \(if .value.run then "run" else "skip" end) (\(.value.why))"'
+            exit 1
+          }
 
   # The nightly run is red: say so where people look, an issue that stays open until a nightly run is green again.
   nightly-report:
@@ -302,5 +381,5 @@ jobs:
           elif [ -n "$open" ]; then
             gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Still red: $RUN"
           else
-            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "The nightly run failed: $RUN. It fuzzes longer and checks today's advisories. This issue closes itself when a nightly run is green."
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "The nightly full run failed: $RUN. It runs every job over every crate, with longer fuzzing and today's advisories, so it finds what a pull request's planned run can miss. This issue closes itself when a nightly run is green."
           fi

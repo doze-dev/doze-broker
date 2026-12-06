@@ -10,6 +10,7 @@ default:
 
 # ── Everyday ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+# A full pass stamps the tree it checked, which the pre-push hook looks for (`just hooks`).
 # The pre-push checks (fmt, clippy, lint-size, fuzz-check, tests). Push only when this exits 0.
 gates *args:
     cargo xtask gates {{ args }}
@@ -21,6 +22,12 @@ quick:
 # Format everything.
 fmt:
     cargo fmt
+
+# pre-commit checks the format; pre-push refuses a tree the gates have not passed (`DOZE_SKIP_GATES=1 git push`
+# bypasses it). `git config --unset core.hooksPath` opts out.
+# Opt in to the committed git hooks (.githooks).
+hooks:
+    git config core.hooksPath .githooks
 
 # Clippy as CI runs it.
 lint:
@@ -85,6 +92,10 @@ ci-run branch=`git branch --show-current`:
 
 ci-status branch=`git branch --show-current`:
     gh run list --workflow ci --branch {{ branch }} --limit 5
+
+# What CI would run for this branch against origin/main (tools/ci-plan).
+ci-plan *args:
+    bun tools/ci-plan/plan.ts {{ args }}
 
 # The newest module/kafka/v* tag.
 module-tags:

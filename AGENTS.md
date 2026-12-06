@@ -1,0 +1,114 @@
+# doze-broker: notes for agents and contributors
+
+## What this repository is
+
+doze-broker is a Kafka-compatible broker for local development, written in Rust: one binary (`doze-kafka`), one node,
+data on disk. It ships as the doze `kafka` module (module key `kafka`, with the web console, the schema registry and
+TLS) and as a standalone download (the lean build). It is not a cluster and not for production.
+
+It is one of several repositories:
+
+| Repository | What |
+|---|---|
+| doze-dev/doze | the platform, and the module SDK this repository uses by git tag (`sdk-vX.Y.Z`) |
+| doze-dev/doze-broker | this one: the kafka module, binary `doze-kafka` |
+| doze-dev/doze-cloud | the aws module, binary `doze-aws`, module key `aws` |
+| doze-dev/doze-containers | the container engine |
+| doze-dev/doze-examples | the example stacks (Market, shop) |
+| doze-dev/doze-registry | signs module releases |
+
+In prose the products are doze, doze-cloud and doze-broker. Kafka, AWS and Docker are named only as what a product is
+compatible with; `doze-kafka` is the command a person types.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `crates/kafka-wire`, `kafka-auth` | the wire format; principals, SASL and ACLs (no I/O in either) |
+| `crates/kafka-storage`, `kafka-meta` | partition logs on disk; the metadata store |
+| `crates/kafka-broker`, `kafka-server` | request handlers and their state machines; listener, TLS, sessions |
+| `crates/kafka-console`, `kafka-registry` | the console (API, recorder, embedded `web-dist/`); the schema registry |
+| `crates/doze-kafka` | the binary: flags, the doze module face (`src/module`), `doze-kafka data` |
+| `crates/kafka-testkit` | shared test support |
+| `crates/*/fuzz` | fuzz workspaces (nightly toolchain), one per fuzzed crate, with committed seeds |
+| `web/` | the console's React app; `bun run build` writes `crates/kafka-console/web-dist` |
+| `vendor/kafka-protocol` | the protocol crate, patched (`PATCHES.md` lists every patch) |
+| `xtask/` | `gates`, `lint-size`, `fuzz-check`, `weight`, and `weight-limits.txt` |
+| `tools/ci-plan` | what CI runs for a change (bun) |
+| `tools/`, `interop/`, `bench/` | oracles and replays against Apache Kafka, client suites, benchmarks: run by hand |
+| `.github/ci`, `.github/workflows` | CI's scripts; `ci.yml` and `modules-release.yml` |
+| `docs/kafka`, `docs/port/weight.md` | user docs; the weight log |
+
+## Build and check
+
+The toolchain is pinned: Rust in `rust-toolchain.toml`, `just` in `.prototools`, bun 1.4.0 in `ci.yml`. Fuzzing needs
+a nightly toolchain and `cargo-fuzz`. `just` lists every task; each is a name for a command below.
+
+```sh
+cargo xtask gates              # fmt --check, clippy -D warnings, lint-size, fuzz-check, cargo test --workspace
+cargo xtask gates --quick      # the same without the tests (stamps nothing)
+.github/ci/check.sh            # CI's check job: the gates plus the lean and TLS builds, the storage simulation, docs
+cargo build --release -p doze-kafka                         # the full build; add --no-default-features for the lean one
+cargo xtask weight doze-kafka  # release size, package count, idle memory against xtask/weight-limits.txt
+just fuzz kafka-wire fuzz_frame 60                          # one fuzz target, 60 seconds (`just fuzz-list`)
+cd web && bun install --frozen-lockfile && bun run build && bun run typecheck && bun run lint && bun test
+bun test tools/ci-plan && bun tools/ci-plan/guard.ts        # the CI planner's tests and its guard
+just hooks                     # opt in to .githooks (git config core.hooksPath .githooks)
+```
+
+The hooks: `pre-commit` runs `cargo fmt --all --check` and rewrites nothing. `pre-push` refuses a push whose tree has
+not passed the gates: a full `cargo xtask gates` that passes writes the tree's hash to `<git-dir>/doze-gates-ok`, and
+the hook compares the pushed commit's tree with it. `DOZE_SKIP_GATES=1 git push` bypasses it (a docs-only push).
+The console's browser tests (`web/e2e`, Playwright) run locally, not in CI: see `web/README.md`.
+
+## Rules that will fail a review or CI
+
+- Push only after `cargo xtask gates` exits 0. Afterwards `git status --short` must show only what you meant to change:
+  the gates can rewrite `Cargo.lock`, and they fail, stamping nothing, when the tree changed while they ran.
+- Linux differs from macOS. CI's runners are x86_64 Linux (and macOS, Windows, Linux arm64 for some jobs): run
+  `cargo clippy --workspace --all-targets -- -D warnings` on Linux too when you can, and never let a test assume the
+  host's architecture, path separator or line endings.
+- No `.rs` file under `crates/` or `xtask/` passes 450 lines (`cargo xtask lint-size`; it lists files over 300).
+- Production code does not panic: `unwrap`, `expect`, indexing, `panic!`, `todo!` and `dbg!` are denied by clippy
+  outside tests, `unsafe` is forbidden, and functions stay under 70 lines (`Cargo.toml` lints, `clippy.toml`).
+- Weight is a feature. The line in `xtask/weight-limits.txt` (and the lean build's lines in `ci.yml`'s `weight-kafka`)
+  moves only with a written reason in `docs/port/weight.md`. The lean build carries no HTTP
+  (`bun tools/check-kafka-trees.ts`).
+- A parser marked `// fuzz:parser <target>` needs `crates/<crate>/fuzz/fuzz_targets/<target>.rs`
+  (`cargo xtask fuzz-check`).
+- Tooling is bun and TypeScript; no Python. Go and Java appear only as test subjects: the real Kafka clients and
+  oracles under `interop/` and `tools/`.
+- The SDK is pinned by tag in the root `Cargo.toml`'s `[workspace.dependencies]`: one tag for every SDK crate, moved
+  together. A crate may not name the SDK any other way.
+- `crates/kafka-console/web-dist` is rebuilt from `web/` (`bun run build`) and committed with the sources; never edit
+  it. `cargo test -p kafka-console` and CI's `web` job fail on a stale bundle. The same test rewrites
+  `web/src/api/types` when the API's Rust types change: commit them, then rebuild.
+- `vendor/kafka-protocol` changes only with a line in its `PATCHES.md`.
+- A crate that reads a file outside its own folder needs a line in `tools/ci-plan/rules.ts` (`guard.ts` says which);
+  a new top-level path with no rule makes CI run everything.
+- Never `git stash` in a shared checkout (the stash is shared by every worktree); use a WIP commit. Commit subjects
+  are imperative and say what changed; the body says why.
+- British spelling in docs and UI text (licence, behaviour, notarised). Say what a thing does not do.
+
+## How a change lands
+
+Open a pull request. Nothing runs until it has the `ci` label; after each push take the label off and put it back
+(`gh pr edit <n> --remove-label ci && gh pr edit <n> --add-label ci`). A pull request runs the jobs its changes can
+reach (`bun tools/ci-plan/plan.ts` shows the plan; the label `ci-all` runs every job). `main` changes only through the
+merge queue, which runs every job, and `all-green` is the one required check. Never merge red.
+
+## Releases
+
+- A tag `module/kafka/v<version>` pushed here runs `modules-release.yml`: tests and builds per target, then publishes
+  the module archives and index to this repository's rolling `kafka` release, and the standalone download to the tag's.
+- Dry run: `gh workflow run modules-release --ref <branch> -f version=<version> -f dry_run=true`, or the label
+  `modules-release-dry-run` on a pull request. It publishes nothing.
+- doze-registry signs what doze installs; `packaging/kafka/README.md` is the standalone archive's read-me.
+
+## Where to read more
+
+- `docs/kafka/development.md`: the crates, and how behaviour is held to Apache Kafka.
+- `docs/kafka/compatibility.md`: what is and is not supported; `docs/kafka/with-doze.md`: the module.
+- `docs/port/weight.md`: every weight number and why it moved.
+- `tools/ci-plan/README.md`: CI's plan and its rules; `web/README.md`: the console and its browser gate.
+- `vendor/kafka-protocol/PATCHES.md`, `interop/README.md`, `bench/kafka/README.md`.

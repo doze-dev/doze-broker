@@ -31,8 +31,13 @@ It uses doze's module SDK (doze-module, doze-fs, doze-store, …) by git, at the
 works with every doze of the same protocol major. The repository was cut from doze-dev/doze's history in December 2026;
 `git log` goes back to the broker's first commit.
 
-`just` lists the everyday tasks; `cargo xtask gates` is what to run before pushing. Pull requests run CI when they get
-the `ci` label, and merge through the merge queue.
+## Build and check
+
+`just` lists the everyday tasks; `cargo xtask gates` is what to run before pushing. `just hooks` opts in to the
+committed git hooks (`git config core.hooksPath .githooks`): `pre-commit` checks the format, and `pre-push` refuses a
+tree the gates have not passed (`DOZE_SKIP_GATES=1 git push` bypasses it). Pull requests run CI when they get the `ci`
+label, only the jobs their changes can reach ([tools/ci-plan](tools/ci-plan/README.md)), and merge through the merge
+queue, which runs every job. [AGENTS.md](AGENTS.md) has the rules a change is held to.
 
 ## Licence and trademarks
 
