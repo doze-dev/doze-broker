@@ -153,4 +153,8 @@
 # 2026-11-29, the package count fixed (xtask counted `cargo tree` lines, so every ` (*)` repeat counted again): doze-kafka's tree is
 # 141 unique packages on darwin arm64 (name and version; 139 names, two crates at two versions), not 184. CI on ubuntu x86_64 counts 142 (one
 # more package on Linux only), and CI gates, so the package line is 142. Bytes and idle unchanged.
-doze-kafka 14060674 142 11880 --listen 127.0.0.1:{port} --data-dir {data}
+# 2026-12-06, the repository split: the Host-header guard left kafka-auth for a crate of its own, doze-hostguard (the same
+# code, now in doze's module SDK). No code is added, but the default build counts one more package: CI on ubuntu x86_64
+# counts 143 (core #222: 13,849,504 B, idle 11,264 KB; the lean build has no console and is unchanged, 105 packages).
+# Package line 142 -> 143; bytes and idle unchanged.
+doze-kafka 14060674 143 11880 --listen 127.0.0.1:{port} --data-dir {data}
