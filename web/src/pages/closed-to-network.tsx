@@ -23,7 +23,7 @@ export function ClosedToNetworkPage({ said }: { said: string }) {
               <span className="font-medium text-foreground">What happened.</span> Someone made an ACL on this broker after it started, over Kafka or from the console.
             </p>
             <p>
-              <span className="font-medium text-foreground">Why it stopped.</span> The console has no login and acts as a super user, so from another machine it would get round those ACLs. It is never a wider door than the broker: while the broker has any ACL, it answers only the machine doze-kafka runs on.
+              <span className="font-medium text-foreground">Why it stopped.</span> The console has no login and acts as a super user, so from another machine it would get round those ACLs. It is never a wider door than the broker: while the broker has any ACL, it answers only the machine doze-broker runs on.
             </p>
           </section>
           <h2 className="mt-7 text-[13px] font-semibold tracking-wide text-foreground uppercase">Two ways forward</h2>

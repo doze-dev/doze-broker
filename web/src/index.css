@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* The doze-kafka theme: built on the logo's two colours, Bat yellow #FFD60A and Ink #16150F, over warm neutrals.
+/* The doze-broker theme: built on the logo's two colours, Bat yellow #FFD60A and Ink #16150F, over warm neutrals.
    Light and dark, and "System" follows the OS. Yellow is a FILL (buttons, the active item, selection, a new row, the focus
    ring) and never text on a light ground (it fails contrast there): text that must stand out is --link, a deep amber in light
    and the yellow itself in dark. The theme is a class on <html> (lib/theme.ts); without one, the media query decides, so

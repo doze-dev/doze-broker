@@ -4,7 +4,7 @@
 import { test as base, expect, type Page } from "@playwright/test";
 
 const SAID =
-  "This broker now has ACLs, so the console no longer answers other machines: it has no login and acts as a super user, so it would get round them. To go on, use it on the machine doze-kafka runs on, at http://127.0.0.1:9093/, or restart doze-kafka with --console-unprotected to accept that.";
+  "This broker now has ACLs, so the console no longer answers other machines: it has no login and acts as a super user, so it would get round them. To go on, use it on the machine doze-broker runs on, at http://127.0.0.1:9093/, or restart doze-kafka with --console-unprotected to accept that.";
 
 /** No console error but the refused requests themselves (a browser logs a 403 it was answered). */
 const test = base.extend<{ errors: string[] }>({

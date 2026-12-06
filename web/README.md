@@ -1,4 +1,4 @@
-# The doze-kafka console (React)
+# The doze-broker console (React)
 
 The console's page layer: React 19, shadcn/ui (Radix), Tailwind v4, TanStack Router, Query, Table and Virtual, cmdk, sonner,
 react-hook-form + zod, built by Vite under bun. The build is **embedded in the doze-kafka binary**: one process, no Node at run time.
