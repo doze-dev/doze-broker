@@ -2,7 +2,7 @@
 //! `kafka-plugin` by the host, over module protocol 2, and the core's boot sequence from `doze-module-test`.
 //!
 //! - against the Go kafka module's recorded answers (`tools/module-oracle/kafka`): every case differs only as listed;
-//! - the published example and the Larder example's block boot on the broker and converge;
+//! - the published example and the Market example's block boot on the broker and converge;
 //! - better than Go, each on the running broker: converge raises partitions and sets changed configs, and never
 //!   removes; the console's numbers, produce and tail; a sleep and a wake keep the data.
 //!
@@ -75,8 +75,8 @@ async fn the_published_example_boots_on_the_broker_with_its_topics_and_stops_cle
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn the_larder_examples_block_boots_with_its_four_topics_and_no_auto_create() {
-    let b = harness().boot(&case_hcl("kafka/119-larder")).await.unwrap();
+async fn the_market_examples_block_boots_with_its_four_topics_and_no_auto_create() {
+    let b = harness().boot(&case_hcl("kafka/119-market")).await.unwrap();
     let rs = resources(&b).await;
     for t in [
         "users.signed-up",

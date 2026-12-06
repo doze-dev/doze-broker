@@ -1,4 +1,4 @@
-//! The "larder" world of the Groups pages as raw answers (what the protocol and `ConsoleView` would say), run through the same
+//! The "market" world of the Groups pages as raw answers (what the protocol and `ConsoleView` would say), run through the same
 //! assembly the live pages use: `analytics` (empty, a commit past the end), `fulfilment` (rebalancing, one partition never
 //! committed), `payments-workers` (a KIP-848 group in step) and `search-indexer` (classic, stable, 18,240 behind).
 //! Used by the tests.

@@ -1,4 +1,4 @@
-//! The "larder" world of the Config pages: `inventory.levels`, a compacted topic with three configs of its own and one
+//! The "market" world of the Config pages: `inventory.levels`, a compacted topic with three configs of its own and one
 //! from a flag. Nothing here is a broker: the live pages read the real one; these answer the same questions from fixed
 //! data, for the tests of the pages.
 
@@ -17,7 +17,7 @@ use crate::refusal::refusal;
 
 /// The topic the Config pages show.
 pub const TOPIC: &str = "inventory.levels";
-/// The broker's pace in the larder: the cleaner looks every 15 s, retention every 5 minutes.
+/// The broker's pace in the market: the cleaner looks every 15 s, retention every 5 minutes.
 pub const PACE: ConfigPace = ConfigPace {
     cleaner_secs: 15,
     cleaner_on: true,
@@ -38,7 +38,7 @@ fn syn(name: &str, value: &str, source: ConfigSource) -> ConfigSynonym {
     }
 }
 
-/// The places behind a config of the larder's topic (the broker names behind it, where it has one).
+/// The places behind a config of the market's topic (the broker names behind it, where it has one).
 fn synonyms(key: &str, value: &str, source: ConfigSource) -> Vec<ConfigSynonym> {
     let own = (source == Topic).then(|| syn(key, value, Topic));
     let behind: Vec<ConfigSynonym> = match key {
@@ -71,7 +71,7 @@ fn row_of(spec: &Spec) -> ConfigRow {
     }
 }
 
-/// The rows of a topic of the larder. `inventory.levels` has the configs above; any other topic sets nothing of its own.
+/// The rows of a topic of the market. `inventory.levels` has the configs above; any other topic sets nothing of its own.
 #[must_use]
 pub fn rows(topic: &str) -> Vec<ConfigRow> {
     let mut rows: Vec<ConfigRow> = SPECS.iter().map(row_of).collect();
@@ -110,7 +110,7 @@ fn head(topic: &str, rows: &[ConfigRow]) -> ConfigHead {
     }
 }
 
-/// The page; `None` for a topic the larder does not have.
+/// The page; `None` for a topic the market does not have.
 #[must_use]
 pub fn page(topic: &str, ask: ConfigAsk) -> Option<ConfigPage> {
     known(topic).then(|| {
@@ -127,7 +127,7 @@ pub fn page(topic: &str, ask: ConfigAsk) -> Option<ConfigPage> {
 /// The edit dialog.
 ///
 /// # Errors
-/// [`ConfigMissing`] for a topic or a config the larder does not have.
+/// [`ConfigMissing`] for a topic or a config the market does not have.
 pub fn form(topic: &str, f: ConfigFields<'_>) -> Result<ConfigEditView, ConfigMissing> {
     if !known(topic) {
         return Err(ConfigMissing::Topic);
@@ -151,7 +151,7 @@ fn value_of(rows: &[ConfigRow], key: &str) -> Option<ConfigValue> {
     })
 }
 
-/// What the larder's broker would say to a request: the code and message of Kafka's own wording for the two refusals the
+/// What the market's broker would say to a request: the code and message of Kafka's own wording for the two refusals the
 /// dialog shows (the lags crossed, a policy that is not one), and for a value that is not a number.
 fn verdict(changes: &[config_calls::Change]) -> Option<(i16, String)> {
     let get = |k: &str| changes.iter().find(|c| c.0 == k).and_then(|c| c.2.clone());
@@ -307,7 +307,7 @@ pub fn save(topic: &str, f: ConfigFields<'_>, check: bool) -> ConfigResult {
 /// The reset dialog.
 ///
 /// # Errors
-/// [`ConfigMissing`] for a topic or a config the larder does not have.
+/// [`ConfigMissing`] for a topic or a config the market does not have.
 pub fn reset_form(topic: &str, key: &str) -> Result<ConfigResetView, ConfigMissing> {
     if !known(topic) {
         return Err(ConfigMissing::Topic);
@@ -342,7 +342,7 @@ pub fn reset_form(topic: &str, key: &str) -> Result<ConfigResetView, ConfigMissi
     })
 }
 
-/// A reset: the larder always takes it.
+/// A reset: the market always takes it.
 #[must_use]
 pub fn reset(topic: &str, key: &str) -> ConfigResetResult {
     match reset_form(topic, key) {

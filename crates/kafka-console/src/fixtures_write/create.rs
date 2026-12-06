@@ -1,4 +1,4 @@
-//! The Create-topic form over the larder: the form, and a stand-in for CreateTopics.
+//! The Create-topic form over the market: the form, and a stand-in for CreateTopics.
 
 use kafka_broker::{ConfigHelp, Limits};
 
@@ -14,7 +14,7 @@ use crate::{refusal, validate};
 const CLEANUP_DOC: &str = "The \"delete\" policy (which is the default) will discard old segments when their retention time or size limit has been reached. The \"compact\" policy retains the latest value for each key.";
 const RETENTION_DOC: &str = "The maximum time we will retain a log before we discard old log segments, when using the \"delete\" policy. If set to -1, no time limit is applied.";
 
-/// What the form is built from, in the larder.
+/// What the form is built from, in the market.
 #[must_use]
 pub fn inputs() -> Inputs {
     Inputs {
@@ -40,7 +40,7 @@ pub fn inputs() -> Inputs {
     }
 }
 
-/// The form of the larder: `orders.retry`, 3 partitions, the event log.
+/// The form of the market: `orders.retry`, 3 partitions, the event log.
 #[must_use]
 pub fn draft_board() -> Draft {
     let (cleanup, retention) = gather::template_values(Template::EventLog);
@@ -74,7 +74,7 @@ fn refused(draft: &Draft, r: crate::model::Refusal) -> CreateResult {
     }))
 }
 
-/// What CreateTopics answers in the larder: the same refusals, with the broker's words, for the same reasons.
+/// What CreateTopics answers in the market: the same refusals, with the broker's words, for the same reasons.
 #[must_use]
 pub fn create_topic(draft: Draft, validate_only: bool) -> CreateResult {
     let Ok(partitions) = validate::count_to_send(&draft.partitions) else {
@@ -133,7 +133,7 @@ pub fn create_topic(draft: Draft, validate_only: bool) -> CreateResult {
     })
 }
 
-/// The refusal of the larder's Create topic: `orders.retry` was made by a client while the form was open.
+/// The refusal of the market's Create topic: `orders.retry` was made by a client while the form was open.
 #[must_use]
 pub fn refused_board() -> CreateResult {
     refused(

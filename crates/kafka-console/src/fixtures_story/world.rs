@@ -1,4 +1,4 @@
-//! The notes of the larder's groups, oldest first.
+//! The notes of the market's groups, oldest first.
 
 use kafka_broker::{Cause, EventKind, GroupEvent};
 

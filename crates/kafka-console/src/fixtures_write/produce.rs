@@ -1,4 +1,4 @@
-//! The Produce dialog over the larder, and a stand-in for the broker's answer to a produce.
+//! The Produce dialog over the market, and a stand-in for the broker's answer to a produce.
 
 use super::{SENT_MS, topic};
 use crate::calls::{self, Outcome, RecordText};
@@ -9,7 +9,7 @@ use crate::model::{
 use crate::{partitioner, refusal, validate};
 
 const VERSION: i16 = 9;
-/// The topic's `max.message.bytes` in the larder (Kafka's default).
+/// The topic's `max.message.bytes` in the market (Kafka's default).
 const LIMIT: i64 = 1_048_588;
 
 fn texts(i: &ProduceInput) -> (Option<String>, Option<String>, Vec<(String, String)>) {
@@ -25,7 +25,7 @@ fn texts(i: &ProduceInput) -> (Option<String>, Option<String>, Vec<(String, Stri
     )
 }
 
-/// The dialog for a topic of the larder, with what was typed.
+/// The dialog for a topic of the market, with what was typed.
 #[must_use]
 pub fn produce_form(name: &str, input: &ProduceInput) -> Option<ProduceView> {
     let t = topic(name)?;
@@ -80,7 +80,7 @@ fn others() -> Vec<RecordRow> {
         .collect()
 }
 
-/// The refusal the larder's broker gives this record, if it gives one.
+/// The refusal the market's broker gives this record, if it gives one.
 fn refusal_of(
     view: &ProduceView,
     key: Option<&String>,
@@ -106,7 +106,7 @@ fn refusal_of(
     }
 }
 
-/// What Produce answers in the larder.
+/// What Produce answers in the market.
 #[must_use]
 pub fn produce_send(name: &str, input: &ProduceInput) -> ProduceResult {
     let Some(mut view) = produce_form(name, input) else {

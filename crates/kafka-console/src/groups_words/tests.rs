@@ -1,4 +1,4 @@
-//! The sentences of the Groups pages against the larder: what they say, and what they refuse to say.
+//! The sentences of the Groups pages against the market: what they say, and what they refuse to say.
 
 use super::*;
 use crate::fixtures_groups as world;

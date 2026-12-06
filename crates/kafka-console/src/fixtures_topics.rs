@@ -1,4 +1,4 @@
-//! The "larder" world of the Topics pages as view-models: `orders` with its open transaction, `orders.dlq` that is
+//! The "market" world of the Topics pages as view-models: `orders` with its open transaction, `orders.dlq` that is
 //! empty, `notifications.email` with an offline partition, the list of nine topics, and the two records. Used by the
 //! tests.
 

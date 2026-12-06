@@ -37,5 +37,5 @@ the versions and the download sizes).
 
 `kbench -brokers HOST:PORT -mode MODE` runs one load and prints one result. `run.sh` uses `create`, `produce`, `consume`,
 `steady`, `latency`, `e2e`, `group` and `topics`; `count`, `app` and `dups` are there for trying things by hand, and
-`larder` runs a small shop's traffic (orders, payments, notifications) for looking at the console. `kbench -h` lists its
+`market` runs a small shop's traffic (orders, payments, notifications) for looking at the console. `kbench -h` lists its
 flags.

@@ -1,4 +1,4 @@
-//! The "larder" world of the Settings page as view-models, so the pages can be rendered and served with no broker.
+//! The "market" world of the Settings page as view-models, so the pages can be rendered and served with no broker.
 
 mod flags;
 mod profile;
@@ -160,7 +160,7 @@ fn intervals() -> SettingsIntervals {
     }
 }
 
-/// The Settings page of the larder.
+/// The Settings page of the market.
 #[must_use]
 pub fn page() -> SettingsView {
     SettingsView {
@@ -188,7 +188,7 @@ pub fn page() -> SettingsView {
             partitions: 21,
         },
         data: SettingsData {
-            dir: "~/larder/data/kafka".to_owned(),
+            dir: "~/market/data/kafka".to_owned(),
             size: Some((187 * 1024 * 1024, false)),
             files: 412,
             topics: 9,
@@ -250,7 +250,7 @@ fn view(
     }
 }
 
-/// The edit dialog of the larder: log.retention.ms, for all brokers, a value of three days typed.
+/// The edit dialog of the market: log.retention.ms, for all brokers, a value of three days typed.
 #[must_use]
 pub fn form(key: &str, scope: &str) -> Option<SettingsEditView> {
     crate::settings_words::is_dynamic(key).then(|| {
@@ -317,7 +317,7 @@ fn refused(f: &SettingsFields<'_>, validate_only: bool) -> SettingsResult {
     }))
 }
 
-/// What a submit of the larder's dialog comes to.
+/// What a submit of the market's dialog comes to.
 #[must_use]
 pub fn save(f: SettingsFields<'_>, check: bool) -> SettingsResult {
     let scope = SettingsScope::from_form(f.scope);

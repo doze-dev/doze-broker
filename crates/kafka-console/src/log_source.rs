@@ -1,5 +1,5 @@
 //! Where the Log and Producers pages get their answers: the broker's facts about a partition's log, DescribeProducers'
-//! neighbours and the transactions, or, in the tests, the larder.
+//! neighbours and the transactions, or, in the tests, the market.
 
 use crate::gather;
 use crate::model::{LogView, ProducersView, TxnView};

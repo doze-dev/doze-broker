@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The "larder" world as view-models (the fixtures the API tests answer from). The tests have it always; a release build
+# The "market" world as view-models (the fixtures the API tests answer from). The tests have it always; a release build
 # does not.
 examples = []
 

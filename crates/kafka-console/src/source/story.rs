@@ -1,5 +1,5 @@
 //! What the Story pages ask of the source: one group's story. Over a live broker it is the group page's data and the
-//! group's ring of notes; over the fixtures the same assembly on the larder's notes.
+//! group's ring of notes; over the fixtures the same assembly on the market's notes.
 
 use super::Source;
 use crate::gather;
