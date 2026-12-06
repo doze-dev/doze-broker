@@ -194,7 +194,9 @@ async fn an_open_transaction_close_to_its_timeout_is_what_needs_someone() {
     w.create_topic("orders").await;
     let mut init = InitProducerIdRequest::default();
     init.transactional_id = Some(TransactionalId(StrBytes::from_static_str("orders-eos")));
-    init.transaction_timeout_ms = 900;
+    // Room for a slow runner between opening the transaction and the first look (it was 900 ms, and a Windows runner
+    // took more than the 600 ms that leaves before the look, 2026-12-06): "close" is the last third of the timeout.
+    init.transaction_timeout_ms = 6_000;
     let Response::InitProducerId(p) = w.ask(4, Request::InitProducerId(init)).await else {
         panic!()
     };
@@ -218,8 +220,8 @@ async fn an_open_transaction_close_to_its_timeout_is_what_needs_someone() {
     // Just opened: not close.
     let v = json(&app, "/api/v1/home").await;
     assert_ne!(v["home"]["state"]["kind"], "attention", "{v}");
-    // Two thirds of 900 ms is 600 ms.
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    // Two thirds of 6,000 ms is 4,000 ms.
+    tokio::time::sleep(Duration::from_millis(4_500)).await;
     let v = json(&app, "/api/v1/home").await;
     assert_eq!(v["home"]["state"]["kind"], "attention", "{v}");
     assert_eq!(
