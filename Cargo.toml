@@ -13,16 +13,16 @@ kafka-protocol = { path = "vendor/kafka-protocol" }
 # doze's module SDK (doze-dev/doze), one source and one revision for every crate: two spellings of it would be two
 # sources, and two copies of every SDK type. Moved together when the SDK is bumped (a tag once doze tags it).
 [workspace.dependencies]
-doze-bolt = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-fs = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-hostguard = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-module = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-module-host = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-module-proto = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-module-test = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-os = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-runtime = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
-doze-store = { git = "https://github.com/doze-dev/doze", rev = "c652f1718d59bb47b55062c494c549251e888e6f" }
+doze-bolt = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-fs = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-hostguard = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-module = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-module-host = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-module-proto = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-module-test = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-os = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-runtime = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
+doze-store = { git = "https://github.com/doze-dev/doze", tag = "sdk-v0.1.0" }
 
 [workspace.package]
 edition = "2024"
