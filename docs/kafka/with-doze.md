@@ -38,6 +38,11 @@ app "orders" {
 }
 ```
 
+A container in the stack reaches the broker at the same address. A Kafka client dials the bootstrap address once and
+then the address the broker advertises, so the advertised address must work from where the client runs. With `.doze`
+names on it does. With names off it is this machine's loopback, which a container cannot reach: doze warns when one of
+the stack's containers reads the address, and does not rewrite it.
+
 `doze init` recognises a project that already talks to Kafka from `KAFKA_BROKERS`, `KAFKA_BOOTSTRAP_SERVERS` or
 `KAFKA_URL`, and from the Kafka client packages it uses.
 

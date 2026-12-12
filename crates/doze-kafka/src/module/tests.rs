@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
-use doze_module::proto::msg::instance::{Address, Granted, Instance};
+use doze_module::proto::msg::instance::{Address, Granted, Instance, Transport};
 use doze_module::proto::msg::value::{Node, PathSeg, Span, Value};
 
 use super::check::{bad_topic_name, check, major, retention_ms};
@@ -63,6 +63,23 @@ fn the_listeners_are_the_go_modules_with_the_registry_only_when_the_broker_has_o
     assert_eq!(names(listeners(true, false)), vec![main.clone(), console]);
     assert_eq!(names(listeners(false, false)), vec![main]);
     assert!(doze_module::proto::network::validate(&listeners(true, true)).is_empty());
+}
+
+#[test]
+fn only_the_broker_hands_back_its_address_and_every_listener_is_tcp() {
+    // Clients dial the advertised listener again; the console and the registry are reached where doze put them.
+    let got: Vec<(String, bool, Transport)> = listeners(true, true)
+        .into_iter()
+        .map(|l| (l.name, l.hands_back, l.transport))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("main".to_string(), true, Transport::Tcp),
+            ("console".to_string(), false, Transport::Tcp),
+            ("registry".to_string(), false, Transport::Tcp),
+        ]
+    );
 }
 
 fn spec() -> KafkaSpec {
@@ -128,6 +145,7 @@ fn instance(version: &str) -> Instance {
         deps: vec![],
         toolchain: None,
         dir: String::new(),
+        containers: None,
     }
 }
 

@@ -36,7 +36,9 @@ use std::path::Path;
 
 use doze_module::proto::msg::error::{Diagnostic, Error, ErrorKind};
 use doze_module::proto::msg::hello::Type;
-use doze_module::proto::msg::instance::{Address, Connection, Instance, Listener, Toolchain};
+use doze_module::proto::msg::instance::{
+    Address, Connection, Instance, Listener, Toolchain, Transport,
+};
 use doze_module::proto::msg::run::{Pin, Plan, Process, Provisioned, Ready, Resolved, StopHow};
 use doze_module::proto::msg::value::{Node, Value};
 use doze_module::spec::{Decoding, Field};
@@ -185,6 +187,8 @@ pub(crate) fn listeners(console: bool, registry: bool) -> Vec<Listener> {
         http: true,
         routes: vec![route.into()],
         tcp: true,
+        transport: Transport::Tcp,
+        hands_back: false,
     };
     let mut out = vec![Listener {
         name: doze_module::proto::network::MAIN.into(),
@@ -192,6 +196,10 @@ pub(crate) fn listeners(console: bool, registry: bool) -> Vec<Listener> {
         http: false,
         routes: vec![],
         tcp: true,
+        transport: Transport::Tcp,
+        // Clients are handed the advertised listener and dial it again: with names off that is loopback, which a
+        // container cannot reach, and doze says so when a container reads the instance.
+        hands_back: true,
     }];
     if console {
         out.push(http(CONSOLE, CONSOLE_PORT, "@"));
