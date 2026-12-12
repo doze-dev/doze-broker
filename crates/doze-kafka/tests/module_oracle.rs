@@ -283,6 +283,7 @@ async fn the_listeners_are_the_go_modules_less_the_registry_until_the_broker_has
         deps: vec![],
         toolchain: None,
         dir: String::new(),
+        containers: None,
     };
     let got: Vec<Json> = m
         .network(&inst)
