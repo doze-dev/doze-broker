@@ -41,6 +41,8 @@ enum Found<'a, F: Fs> {
     Closing(tokio::sync::futures::Notified<'a>),
     /// Not open yet; the slot to open it in.
     Unopened(Slot<F>),
+    /// The broker is stopping: nothing opens any more.
+    Stopped,
 }
 
 #[derive(Debug)]
@@ -53,6 +55,9 @@ struct Registry<F: Fs> {
     closing: HashSet<Key>,
     /// What the background chores last learnt of each partition they have looked at, open or not (see [`Upkeep`]).
     upkeep: HashMap<Key, Arc<Upkeep>>,
+    /// The broker is stopping (`close_all` has begun): no partition is opened again, or a log could be left open on
+    /// files the stop is closing.
+    stopping: bool,
 }
 
 /// Every partition that has been opened, by topic id (so a topic deleted and made again is not the old one) and
@@ -73,6 +78,10 @@ pub(crate) struct Partitions<F: Fs> {
     meta: Arc<MetaStore>,
     /// Rung when a partition is opened, for the task that closes quiet ones (which waits on nothing while none is open).
     opened: Arc<tokio::sync::Notify>,
+    /// Counts the rounds of reconfiguration ([`Self::reconfigure`]). Read before an open reads its topic's config, and
+    /// compared after the open: a change that came meanwhile, which the reconfiguration could not hand to a partition
+    /// still opening, is handed to it then.
+    config_round: std::sync::atomic::AtomicU64,
 }
 
 impl<F: Fs> Drop for Partitions<F> {
@@ -97,12 +106,14 @@ impl<F: Fs> Partitions<F> {
             meta,
             closing_done: tokio::sync::Notify::new(),
             opened: Arc::default(),
+            config_round: std::sync::atomic::AtomicU64::new(0),
             registry: Mutex::new(Registry {
                 open: HashMap::new(),
                 clock: 0,
                 closed: HashMap::new(),
                 closing: HashSet::new(),
                 upkeep: HashMap::new(),
+                stopping: false,
             }),
             stop,
         }
@@ -183,15 +194,24 @@ impl<F: Fs> Partitions<F> {
         }
         loop {
             let slot = match self.find(topic, partition) {
-                Found::Open(open) => return Ok(open),
+                Found::Open(open) => {
+                    // An open that ended after a round began, by another caller: one compare when nothing changed.
+                    self.catch_up(topic.id, &open).await;
+                    return Ok(open);
+                }
                 Found::Closing(done) => {
                     done.await;
                     continue;
                 }
                 Found::Unopened(slot) => slot,
+                Found::Stopped => return Err(stopped()),
             };
             slot.get_or_try_init(|| async { self.open_one(topic, partition) })
                 .await?;
+            // A stop that began during the open closes this partition itself (`close_all` waits for the open).
+            if self.registry().stopping {
+                return Err(stopped());
+            }
             if !self.is_current(topic) {
                 self.discard(key).await;
                 return Err(super::gone());
@@ -205,6 +225,9 @@ impl<F: Fs> Partitions<F> {
     fn find(&self, topic: &Topic, partition: PartitionId) -> Found<'_, F> {
         let key = (topic.id, partition);
         let mut registry = self.registry();
+        if registry.stopping {
+            return Found::Stopped;
+        }
         if registry.closing.contains(&key) {
             // Made before the lock is let go, so that the wake-up cannot be missed.
             return Found::Closing(self.closing_done.notified());
@@ -274,13 +297,24 @@ impl<F: Fs> Partitions<F> {
         self.get(topic, partition).await.map(Some)
     }
 
+    /// Opens the partition with its topic's config as the registry holds it now, not as the caller's copy of the topic
+    /// had it (which may be from before an AlterConfigs). The round is read first, so a change after the read is seen
+    /// by [`Self::catch_up`].
     fn open_one(
         &self,
         topic: &Topic,
         partition: PartitionId,
     ) -> Result<Arc<Partition<F>>, StorageError> {
+        // An open that begins once the stop has (its `close_all` found the slot empty, and took it) opens nothing: one
+        // that began before is waited for by the stop, which closes what it opened.
+        if self.registry().stopping {
+            return Err(stopped());
+        }
+        let round = self.config_round.load(std::sync::atomic::Ordering::SeqCst);
+        let Some(log_config) = self.config_now(topic.id) else {
+            return Err(super::gone());
+        };
         let dir = partition_dir(&self.config.data_dir, &topic.name, partition);
-        let log_config: LogConfig = topic_config::log_config(&self.defaults.get(), &topic.config);
         // Closed by this run: flushed whole, or not. Otherwise the last stop vouches for the files, or does not.
         let name = format!("{}-{partition}", topic.name);
         let trust = self
@@ -306,12 +340,31 @@ impl<F: Fs> Partitions<F> {
             self.config.fsync_interval,
             Arc::clone(&txns),
             self.upkeep(topic.id, partition),
+            round,
         ));
         Ok(Arc::new(Partition {
             reader,
             commands,
             txns,
+            config_round: std::sync::atomic::AtomicU64::new(round),
         }))
+    }
+
+    /// The log config of the topic with id `topic` as the registry and the broker's defaults hold them now; `None`: the
+    /// topic has gone.
+    fn config_now(&self, topic: TopicId) -> Option<LogConfig> {
+        let topic = self.meta.topic_by_id(topic)?;
+        Some(topic_config::log_config(
+            &self.defaults.get(),
+            &topic.config,
+        ))
+    }
+}
+
+/// What a request for a partition is told once the broker has begun to stop.
+fn stopped() -> StorageError {
+    StorageError::Offline {
+        cause: "the broker is stopping".into(),
     }
 }
 

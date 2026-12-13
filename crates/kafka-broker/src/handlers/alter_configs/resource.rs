@@ -224,7 +224,7 @@ impl<F: Fs> Broker<F> {
             refuse(E::UnknownServerError, "The configs could not be stored.")
         })?
         .ok_or_else(missing)?;
-        self.partitions.reconfigure(&[changed]).await;
+        self.partitions.reconfigure(Some(changed.id)).await;
         Ok(())
     }
 
@@ -285,7 +285,7 @@ impl<F: Fs> Broker<F> {
             refuse(E::UnknownServerError, "The configs could not be stored.")
         })?;
         self.defaults.set(dynamic);
-        self.partitions.reconfigure(&self.meta.topics()).await;
+        self.partitions.reconfigure(None).await;
         Ok(())
     }
 }

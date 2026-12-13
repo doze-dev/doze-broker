@@ -49,8 +49,9 @@ pub(super) enum Command<F: Fs> {
     ),
     /// Take back the files of a round that will not be put in place.
     Discard(kafka_storage::compact::Cleaned),
-    /// Judge appends by this config from now on.
-    Configure(kafka_storage::LogConfig),
+    /// Judge appends by this config from now on, unless it was read in an older round of reconfiguration than the
+    /// config in force: two senders can arrive out of the order they read the topic in (`Partitions::reconfigure`).
+    Configure(kafka_storage::LogConfig, u64),
     /// Flush and close; answers whether that worked.
     Close(oneshot::Sender<bool>),
 }
@@ -130,6 +131,8 @@ struct Memory {
     cleaned_to: i64,
     /// Counts the changes this writer makes, for the chores that leave an unchanged partition alone.
     upkeep: Arc<Upkeep>,
+    /// The round of reconfiguration the log's config was read in (`Command::Configure`).
+    config_round: u64,
 }
 
 /// The writer's state, moved to the blocking pool and back for work that may block.
@@ -162,6 +165,7 @@ pub(super) async fn run<F: Fs>(
     fsync_interval: Duration,
     txns: Arc<RwLock<TxnIndex>>,
     upkeep: Arc<Upkeep>,
+    config_round: u64,
 ) {
     let mut unflushed_since: Option<Instant> = None;
     let memory = Memory {
@@ -170,6 +174,7 @@ pub(super) async fn run<F: Fs>(
         txns,
         cleaned_to: 0,
         upkeep,
+        config_round,
     };
     let mut w = Writer {
         log,
@@ -293,7 +298,9 @@ fn work<F: Fs>(
             }
             Command::Clean(params, reply) => {
                 let planned = cleaning::plan(log, memory, &params);
-                reply.send(planned.map(|p| (p, memory.upkeep.changes()))).ok();
+                reply
+                    .send(planned.map(|p| (p, memory.upkeep.changes())))
+                    .ok();
             }
             Command::Install(cleaned, reply) => {
                 let installed = log.install_cleaned(&cleaned);
@@ -309,9 +316,12 @@ fn work<F: Fs>(
                 reply.send(installed).ok();
             }
             Command::Discard(cleaned) => log.discard_cleaned(&cleaned),
-            Command::Configure(config) => {
-                memory.upkeep.changed();
-                log.set_config(config);
+            Command::Configure(config, round) => {
+                if round >= memory.config_round {
+                    memory.config_round = round;
+                    memory.upkeep.changed();
+                    log.set_config(config);
+                }
             }
             Command::Close(done) => closing = Some(done),
         }
