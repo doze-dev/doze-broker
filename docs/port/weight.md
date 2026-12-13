@@ -912,3 +912,11 @@ The DNS-rebinding guard on the consoles' Host header (`kafka_auth::hostguard`, s
 code as before, now as one more package: CI counts 143 (bytes 13,849,504 B and idle 11,264 KB, both unchanged within noise).
 The lean build does not link it (105 packages). The line moves by that one package and nothing else.
 
+
+## Files named for what they hold (2026-12-13)
+
+The console's shared pieces that lived in `web/src/pages/r4/bits.tsx` moved to files named for what they are
+(`components/app/call-box.tsx`, `section-head.tsx`, `fact.tsx`, `path-value.tsx`, `lib/hooks.ts`), so the bundle has a
+few more, smaller chunks: the committed `web-dist` grew from 2,380,564 to 2,382,720 bytes across its files (+2,156 B, 162
+to 168 files), the price of a chunk's header and import list each. No code was added or removed, no package changed,
+and nothing new runs at idle. The weight lines do not move.

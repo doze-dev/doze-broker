@@ -1,4 +1,4 @@
-//! The topic APIs under ACLs on a real socket (slice 8d-1): a client that logged in as an ordinary user is refused on a
+//! The topic APIs under ACLs on a real socket: a client that logged in as an ordinary user is refused on a
 //! topic it has no ACL for and served on one it has, through the whole stack (decode, session, caller, broker, encode).
 #![allow(
     clippy::unwrap_used,

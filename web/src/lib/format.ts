@@ -42,3 +42,16 @@ export function duration(ms: number): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${number(n)} ${n === 1 ? one : many}`;
 }
+
+/** `128 MiB`, `4.0 MB`: bytes as a person reads them, binary or (with `si`) decimal. */
+export function byteSize(n: number, si = false): string {
+  const unit = si ? 1000 : 1024;
+  const names = si ? ["B", "kB", "MB", "GB", "TB"] : ["B", "KiB", "MiB", "GiB", "TiB"];
+  let v = n;
+  let i = 0;
+  while (v >= unit && i < names.length - 1) {
+    v /= unit;
+    i++;
+  }
+  return i === 0 ? `${v} ${names[0]}` : `${v.toFixed(v < 10 ? 1 : 0)} ${names[i]}`;
+}

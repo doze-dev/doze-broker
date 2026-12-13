@@ -3,7 +3,7 @@
 // a rule's "See its requests on Live" lands on Live filtered to its lab tag; Stop all ends every rule.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { apiGet, apiPost, kafkaAddress, traffic } from "./r4";
+import { apiGet, apiPost, kafkaAddress, traffic } from "./admin-helpers";
 
 test.describe.configure({ mode: "serial" });
 

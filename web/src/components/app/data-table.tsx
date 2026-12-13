@@ -139,3 +139,11 @@ export function DataTable<T>({ data, columns, rowId, empty, maxHeight = 560, cla
     </div>
   );
 }
+
+/** A table's columns for a narrow window (below 1280 px): without the ones named in `drop`, and with `fill` taking the room left
+ * (a cell's padding comes on top of its column's width, so five fixed columns already fill 1024). */
+export function narrowed<T>(cols: DataColumn<T>[], wide: boolean, drop: string[], fill?: string): DataColumn<T>[] {
+  if (wide) return cols;
+  const key = (c: DataColumn<T>) => c.id ?? (c as { accessorKey?: string }).accessorKey ?? "";
+  return cols.filter((c) => !drop.includes(key(c))).map((c) => (key(c) === fill ? { ...c, size: undefined } : c));
+}

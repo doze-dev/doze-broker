@@ -1,11 +1,11 @@
-// The Schemas pages (slice 10d) in Firefox, WebKit and Chromium against the real binary and the registry beside it: the list's
+// The Schemas pages in Firefox, WebKit and Chromium against the real binary and the registry beside it: the list's
 // filters in the address, registering with the live check and its fix, a subject's versions, the diff, the compatibility
 // dialog, Try, the deletes, records decoded with their schemas, a schema-encoded Produce, the topic's Schema tab and Connect.
 // Every name carries the browser's, so the three runs against one broker never meet.
 import type { APIRequestContext, Page } from "@playwright/test";
 import { Kafka, logLevel } from "kafkajs";
 import { expect, overflowX, test } from "./fixtures";
-import { apiGet, apiPost, kafkaAddress } from "./r4";
+import { apiGet, apiPost, kafkaAddress } from "./admin-helpers";
 
 const AVRO_V1 = '{"type":"record","name":"Order","namespace":"shop","fields":[{"name":"id","type":"long"}]}';
 const AVRO_V2_BAD = '{"type":"record","name":"Order","namespace":"shop","fields":[{"name":"id","type":"long"},{"name":"qty","type":"int"}]}';

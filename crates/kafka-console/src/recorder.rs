@@ -24,11 +24,11 @@ pub mod errors;
 pub mod facts;
 mod lab;
 pub mod names;
-mod others;
 pub mod phrase;
 pub mod ring;
 pub mod row;
 pub mod summary;
+mod tape_clients;
 mod topics;
 mod view;
 

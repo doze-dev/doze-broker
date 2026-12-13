@@ -2,8 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { GaugeIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { ApiFailure } from "@/api/client";
-import { post } from "@/api/r4";
+import { ApiFailure, post } from "@/api/client";
 import type { AccessQuota } from "@/api/types/AccessQuota";
 import type { AccessQuotaClient } from "@/api/types/AccessQuotaClient";
 import type { AccessQuotas } from "@/api/types/AccessQuotas";
@@ -20,7 +19,9 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { CallBox, RefusalPanel, SectionHead, useStable } from "../r4/bits";
+import { CallBox, RefusalPanel } from "@/components/app/call-box";
+import { SectionHead } from "@/components/app/section-head";
+import { useStable } from "@/lib/hooks";
 
 /** The quotas a user or client id can be held to, with the word the table uses and what the value counts. */
 const KEYS = [

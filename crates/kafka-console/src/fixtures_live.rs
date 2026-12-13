@@ -10,11 +10,12 @@ use crate::model::{
 };
 use crate::recorder::errors;
 
-mod others;
+mod clients;
+mod docks;
 mod rows;
 
-pub use others::{clients, first, group_wire, spoke, topic_wire};
-
+pub use clients::{clients, first, spoke};
+pub use docks::{group_wire, topic_wire};
 pub use rows::{busy_rows, steady_rows};
 
 /// The moment of the world: Nov 9, 22:14:25 UTC.
@@ -211,7 +212,7 @@ pub fn live(q: &WireQuery, hint: Option<&str>) -> LiveView {
         listen: "127.0.0.1:9092".to_owned(),
         started_ms: Some(at("22:12:00.000")),
         older: Some(1),
-        facets: others::facets(&steady),
+        facets: rows::facets(&steady),
     };
     match hint {
         Some("quiet") => {

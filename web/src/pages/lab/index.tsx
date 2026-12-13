@@ -3,15 +3,16 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ActivityIcon, FlaskConicalIcon, OctagonXIcon, PlusIcon, ScrollTextIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ApiFailure } from "@/api/client";
+import { adminKeys, useLab, useLabGuide } from "@/api/admin-pages";
+import { ApiFailure, post } from "@/api/client";
 import { segment } from "@/api/path";
-import { post, r4keys, useLab, useLabGuide } from "@/api/r4";
 import type { LabGuide } from "@/api/types/LabGuide";
 import type { LabOnce } from "@/api/types/LabOnce";
 import type { LabResponse } from "@/api/types/LabResponse";
 import type { LabRule } from "@/api/types/LabRule";
 import type { LabStopped } from "@/api/types/LabStopped";
-import { DataTable, type DataColumn } from "@/components/app/data-table";
+import { DataTable, narrowed, type DataColumn } from "@/components/app/data-table";
+import { SectionHead } from "@/components/app/section-head";
 import { Done, DoneFooter } from "@/components/app/write-done";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
@@ -25,9 +26,9 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { clockUtc, hhmmUtc, number } from "@/lib/format";
+import { useMinWidth, useRoutedOverlay, useStable } from "@/lib/hooks";
 import { LAB_TABS, type LabSearch, type LabTab } from "@/lib/search";
 import { PageError } from "../page-error";
-import { narrowed, SectionHead, useMinWidth, useRoutedOverlay, useStable } from "../r4/bits";
 import { HowItWorks, Recipes, TAB_LOOK, teachOf } from "./guide";
 import { NewRehearsalDialog } from "./rule-dialog";
 import { END_WORDS, RuleSheet } from "./rule-sheet";
@@ -291,7 +292,7 @@ export function LabPage() {
   };
   const fail = (e: unknown) => toast.error(e instanceof ApiFailure ? e.message : String(e));
   const onSwitch = (id: number, on: boolean) => {
-    qc.setQueryData<LabResponse>(r4keys.lab, (old) => (old ? { ...old, home: { ...old.home, active: old.home.active.map((a) => (a.id === id ? { ...a, enabled: on } : a)) } } : old));
+    qc.setQueryData<LabResponse>(adminKeys.lab, (old) => (old ? { ...old, home: { ...old.home, active: old.home.active.map((a) => (a.id === id ? { ...a, enabled: on } : a)) } } : old));
     post(`/api/v1/lab/rules/${segment(id)}/enabled`, { on })
       .then(() => toast.success(on ? "Rule switched on" : "Rule switched off"))
       .catch(fail)

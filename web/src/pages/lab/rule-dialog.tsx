@@ -6,9 +6,10 @@ import { ActivityIcon, BookMarkedIcon, FlaskConicalIcon, PlayIcon, ScrollTextIco
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { useLabForm, useLabOnce } from "@/api/admin-pages";
+import { qs } from "@/api/path";
 import { Done, DoneFooter } from "@/components/app/write-done";
-import { ApiFailure } from "@/api/client";
-import { post, qs, useLabForm, useLabOnce } from "@/api/r4";
+import { ApiFailure, post } from "@/api/client";
 import type { LabFields } from "@/api/types/LabFields";
 import type { LabGuide } from "@/api/types/LabGuide";
 import type { LabRecipe } from "@/api/types/LabRecipe";

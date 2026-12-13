@@ -3,8 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { BrushCleaningIcon, CircleCheckIcon } from "lucide-react";
 import { useState } from "react";
-import { ApiFailure } from "@/api/client";
-import { post, useLabCompact } from "@/api/r4";
+import { ApiFailure, post } from "@/api/client";
 import type { LabCompactOutcome } from "@/api/types/LabCompactOutcome";
 import { Spans } from "@/components/app/spans";
 import { Done, DoneFooter } from "@/components/app/write-done";
@@ -12,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { number } from "@/lib/format";
+import { useLabCompact } from "@/api/admin-pages";
 
 /** The verdict and the Run button for one partition; `onDone` after a round ran. */
 export function CompactNowBody({ topic, partition, onDone }: { topic: string; partition: number; onDone?: () => void }) {

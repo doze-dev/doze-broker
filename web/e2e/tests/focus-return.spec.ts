@@ -3,7 +3,7 @@
 // does it for every Dialog and Sheet; this test walks all of them, so an overlay added without it fails here.
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { apiGet, apiPost } from "./r4";
+import { apiGet, apiPost } from "./admin-helpers";
 
 type Case = {
   name: string;

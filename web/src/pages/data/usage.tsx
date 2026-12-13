@@ -6,7 +6,7 @@ import type { DataView } from "@/api/types/DataView";
 import { Card } from "@/components/ui/card";
 import { bytes } from "@/lib/kafka";
 import { cn } from "@/lib/utils";
-import { PathValue } from "../r4/bits";
+import { PathValue } from "@/components/app/path-value";
 
 /** Each kind's colour, the same in the bar and its legend. */
 export const KIND_COLOUR: Record<DataKind, string> = {

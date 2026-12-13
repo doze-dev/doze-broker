@@ -1,7 +1,7 @@
 // Settings: the five dynamic broker configs and their Edit dialog (Select, ToggleGroup, Check, Save, Kafka's refusal),
 // the version profile, intervals, weight, data directory and flags.
 import { choose, expect, test } from "./fixtures";
-import { noMemory, noNativeSelect, widths } from "./r4";
+import { noMemory, noNativeSelect, widths } from "./admin-helpers";
 
 test("Settings: every section, figures as tiles, the five configs, no memory figure, no native control, no overflow", async ({ page }) => {
   await page.goto("/settings");

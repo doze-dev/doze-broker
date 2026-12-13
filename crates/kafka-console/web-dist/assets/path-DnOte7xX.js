@@ -1,0 +1,1 @@
+function e(e){let t=encodeURIComponent(String(e)).replace(/[!'()*]/g,e=>`%${e.charCodeAt(0).toString(16).toUpperCase()}`);return t===`.`||t===`..`?`!${t}`:t}function t(e){let t=new URLSearchParams;for(let[n,r]of Object.entries(e))r!==void 0&&r!==``&&t.set(n,String(r));return t.toString()}export{e as n,t};

@@ -1,4 +1,4 @@
-//! The eleven topic APIs as one enum, for the tables of authorization tests (slice 8d-1): the operation each needs on the
+//! The eleven topic APIs as one enum, for the tables of authorization tests: the operation each needs on the
 //! topic, two topic names to act on, and a call that answers the code of its one item.
 #![allow(
     unreachable_pub,
