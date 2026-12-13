@@ -18,7 +18,7 @@ pub(crate) mod share;
 pub(crate) mod streams;
 mod subscription;
 
-pub(crate) use actor::Req;
+pub(crate) use actor::{Permit, Req};
 pub(crate) use consumer::assign::Partitions;
 pub(crate) use consumer::fetch_refusal;
 pub(crate) use consumer::{Config as ConsumerConfig, Heartbeat, HeartbeatAnswer};

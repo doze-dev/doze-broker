@@ -18,11 +18,13 @@ mod machines;
 mod records;
 mod requests;
 
-use super::actor::{self, Command, Reply, Req};
+use super::actor::{self, Command, Permit, Reply, Req};
 use super::consumer::TopicSource;
 use super::events::{Events, Ledger, Recorded};
 use super::group::{Group, Settings, asks_for_an_id};
-use super::machine::{Answer, Description, Force, Forced, JoinAnswer, JoinRequest, refusal};
+use super::machine::{
+    Answer, CommitRequest, Description, Force, Forced, JoinAnswer, JoinRequest, refusal,
+};
 pub(crate) use issued::member_ids;
 use issued::{Issued, MOST_ISSUED};
 use records::{MetaTopics, StoreRecords};
@@ -162,7 +164,7 @@ impl Groups {
             Reply::Answer(Answer::Join(j)) if j.error == Some(ResponseError::MemberIdRequired) => {
                 None
             }
-            Reply::Answer(other) => Some(other),
+            Reply::Answer(other) | Reply::Held(other, _) => Some(other),
             // Deleted before it looked: there is no group to refuse it.
             Reply::Retired(_) => None,
         }
@@ -209,16 +211,36 @@ impl Groups {
     }
 
     /// Puts the request to the group's task.
-    async fn put(&self, group: &GroupId, mut req: Req) -> Option<Answer> {
+    async fn put(&self, group: &GroupId, req: Req) -> Option<Answer> {
+        self.put_held(group, req).await.map(|(answer, _)| answer)
+    }
+
+    /// Asks whether a committer may store its offsets. When the group allows it, it waits, taking no other request,
+    /// until the permit is dropped: the caller stores the offsets first. A group not in memory gives no permit: its only
+    /// committers are those with no place in a group (generation -1), whose commits need nothing of it to stay true.
+    pub(crate) async fn commit(
+        &self,
+        group: &GroupId,
+        req: CommitRequest,
+    ) -> (Option<Answer>, Option<Permit>) {
+        match self.put_held(group, Req::Commit(req)).await {
+            Some((answer, permit)) => (Some(answer), permit),
+            None => (None, None),
+        }
+    }
+
+    /// [`Self::put`], with the permit of a commit the group allowed.
+    async fn put_held(&self, group: &GroupId, mut req: Req) -> Option<(Answer, Option<Permit>)> {
         // A group retired between the lookup and the send is found gone, and a join makes it again.
         for _ in 0..3 {
             let Some(sender) = self.sender_for(group, &req).await else {
-                return unknown(&req);
+                return unknown(&req).map(|answer| (answer, None));
             };
             let (reply, answer) = oneshot::channel();
             match sender.send(Command { req, reply }).await {
                 Ok(()) => match answer.await {
-                    Ok(Reply::Answer(answered)) => return Some(answered),
+                    Ok(Reply::Answer(answered)) => return Some((answered, None)),
+                    Ok(Reply::Held(answered, permit)) => return Some((answered, Some(permit))),
                     // Queued behind the group's deletion and handed back: to a group made afresh by a join, or to none,
                     // which answers it as a group with no members would.
                     Ok(Reply::Retired(back)) => req = back,
@@ -306,7 +328,8 @@ impl Groups {
                     req: Req::TopicsChanged,
                     reply,
                 })
-                .await.ok();
+                .await
+                .ok();
         }
     }
 
@@ -314,10 +337,10 @@ impl Groups {
     /// the group again: a group made meanwhile would have its record wiped by it. Not run if the group has members.
     ///
     /// Only this group waits meanwhile: its place in the table says it is going until `cleanup` has run.
-    pub(crate) async fn delete_with<R>(
+    pub(crate) async fn delete_with<R, C: Future<Output = R>>(
         &self,
         group: &GroupId,
-        cleanup: impl FnOnce() -> R,
+        cleanup: impl FnOnce() -> C,
     ) -> (Deleted, Option<R>) {
         let mut going = self.begin_deleting(group).await;
         let outcome = match &going.was {
@@ -344,7 +367,7 @@ impl Groups {
         };
         // Gone, or never there: when the deletion is let go, its place is empty.
         going.was = None;
-        let cleaned = cleanup();
+        let cleaned = cleanup().await;
         drop(going);
         (outcome, Some(cleaned))
     }

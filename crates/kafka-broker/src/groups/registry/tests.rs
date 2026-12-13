@@ -124,7 +124,7 @@ async fn a_group_with_a_full_queue_is_busy_and_is_not_waited_for_when_deleting()
         });
         replies.push(answer);
     }
-    let (outcome, cleaned) = groups.delete_with(&g, || ()).await;
+    let (outcome, cleaned) = groups.delete_with(&g, || async {}).await;
     assert_eq!((outcome, cleaned), (Deleted::NotEmpty, None));
 }
 
@@ -138,15 +138,15 @@ async fn deleting_cleans_up_only_when_the_group_is_gone_or_was_never_there() {
     }
     joined(groups.ask(&with, req).await);
     emptied(&groups, &without).await;
-    let (outcome, cleaned) = groups.delete_with(&with, || "cleaned").await;
+    let (outcome, cleaned) = groups.delete_with(&with, || async { "cleaned" }).await;
     assert_eq!(
         (outcome, cleaned),
         (Deleted::NotEmpty, None),
         "it has a member"
     );
-    let (outcome, cleaned) = groups.delete_with(&without, || "cleaned").await;
+    let (outcome, cleaned) = groups.delete_with(&without, || async { "cleaned" }).await;
     assert_eq!((outcome, cleaned), (Deleted::Gone, Some("cleaned")));
-    let (outcome, cleaned) = groups.delete_with(&never, || "cleaned").await;
+    let (outcome, cleaned) = groups.delete_with(&never, || async { "cleaned" }).await;
     assert_eq!((outcome, cleaned), (Deleted::NoSuchGroup, Some("cleaned")));
 }
 
@@ -163,7 +163,7 @@ async fn a_deletion_holds_up_only_its_own_group() {
         let (groups, going) = (Arc::clone(&groups), going.clone());
         tokio::spawn(async move {
             groups
-                .delete_with(&going, move || {
+                .delete_with(&going, move || async move {
                     entered.send(()).unwrap();
                     released.recv().unwrap();
                 })
@@ -331,3 +331,38 @@ async fn a_join_that_is_refused_is_told_why_even_where_the_group_is_not_there() 
 mod queued;
 
 mod issued;
+
+/// A commit the group allows is stored before anything else happens to the group: a deletion asked for meanwhile waits
+/// for the committer's permit, so it cannot run between the check and the store (and have the store bring back offsets
+/// it deleted). Without a permit held (dropped at once), the deletion goes ahead.
+#[tokio::test]
+async fn a_deletion_waits_for_the_store_of_a_commit_the_group_allowed() {
+    let groups = groups();
+    let g = group("committing");
+    emptied(&groups, &g).await;
+    let simple = CommitRequest {
+        version: 9,
+        member_id: None,
+        instance: None,
+        generation: -1,
+        transactional: false,
+        partitions: Vec::new(),
+    };
+    let (answer, permit) = groups.commit(&g, simple.clone()).await;
+    assert!(matches!(answer, Some(Answer::Commit(None))));
+    let permit = permit.expect("an allowed commit holds the group");
+    let deleting = groups.delete_with(&g, || async {});
+    tokio::pin!(deleting);
+    let early = tokio::time::timeout(Duration::from_millis(200), &mut deleting).await;
+    assert!(
+        early.is_err(),
+        "the deletion ran while the commit was being stored"
+    );
+    drop(permit);
+    let (outcome, cleaned) = deleting.await;
+    assert_eq!((outcome, cleaned), (Deleted::Gone, Some(())));
+    // A group not in memory gives no permit: a commit naming no generation needs nothing of it.
+    let (answer, permit) = groups.commit(&g, simple).await;
+    assert!(matches!(answer, Some(Answer::Commit(None))));
+    assert!(permit.is_none());
+}

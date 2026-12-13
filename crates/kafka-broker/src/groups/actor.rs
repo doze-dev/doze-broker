@@ -2,6 +2,7 @@
 //! answers on the channels the requests came with.
 
 use std::collections::{BTreeMap, HashMap};
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -44,6 +45,17 @@ pub(super) enum Reply {
     /// The group was deleted with this request queued behind the deletion: it is handed back whole, to be put to whatever
     /// group there is now.
     Retired(Req),
+    /// A commit the group allows, and the group's word that nothing changes it until the [`Permit`] is dropped.
+    Held(Answer, Permit),
+}
+
+/// Held by a committer the group has allowed, until its offsets are stored: the group takes no other request meanwhile.
+/// The check of the committer's place and the store of its offsets are one step, as in Kafka's group coordinator, where
+/// both are done under the group's lock; without it a commit allowed just before a rebalance or a deletion was stored
+/// after it (offsets back for a deleted group, or a stale member's over the new owner's).
+#[derive(Debug)]
+pub(crate) struct Permit {
+    _held: mpsc::Sender<Infallible>,
 }
 
 /// A request and where its answer goes. If the sender is dropped without an answer the request was replaced by a
@@ -233,9 +245,15 @@ pub(super) async fn run(
         let had_members = machine.member_count() > 0;
         let effects = machine.step(event, now(), topics.as_ref());
         keeper.after(&machine, had_members);
+        let (deleted, held) = apply(effects, &mut waiting, &mut timers, &mut events);
+        // A commit allowed is stored before anything else happens to the group (every sender is the permit's: `None`
+        // when it is dropped, stored or not).
+        if let Some(mut released) = held {
+            released.recv().await;
+        }
         // A group deleted while empty is gone: the registry takes it out, and nothing is left to run. What was queued
         // behind the deletion is handed back, to be put again.
-        if apply(effects, &mut waiting, &mut timers, &mut events) {
+        if deleted {
             commands.close();
             while let Some(Command { req, reply }) = commands.recv().await {
                 reply.send(Reply::Retired(req)).ok();
@@ -245,22 +263,31 @@ pub(super) async fn run(
     }
 }
 
-/// Does what the machine asked. `true`: the group has been deleted.
+/// Does what the machine asked. Whether the group has been deleted, and the end of a commit's permit when one was given.
 fn apply(
     effects: Vec<Effect>,
     waiting: &mut HashMap<Token, oneshot::Sender<Reply>>,
     timers: &mut Timers,
     events: &mut Events,
-) -> bool {
+) -> (bool, Option<mpsc::Receiver<Infallible>>) {
     let mut deleted = false;
+    let mut held = None;
     for effect in effects {
         match effect {
             Effect::Reply(token, answer) => {
                 deleted |= matches!(answer, Answer::Delete(None));
-                if let Some(reply) = waiting.remove(&token) {
-                    // A client that went away is not told, and the group does not mind.
-                    reply.send(Reply::Answer(answer)).ok();
-                }
+                let Some(reply) = waiting.remove(&token) else {
+                    continue;
+                };
+                let reply_with = if matches!(answer, Answer::Commit(None)) {
+                    let (permit, released) = mpsc::channel(1);
+                    held = Some(released);
+                    Reply::Held(answer, Permit { _held: permit })
+                } else {
+                    Reply::Answer(answer)
+                };
+                // A client that went away is not told, and the group does not mind (its permit went with the reply).
+                reply.send(reply_with).ok();
             }
             Effect::Forget(token) => {
                 waiting.remove(&token);
@@ -271,7 +298,7 @@ fn apply(
             Effect::Note(note) => events.push(note),
         }
     }
-    deleted
+    (deleted, held)
 }
 
 /// Now, in milliseconds since the Unix epoch.
