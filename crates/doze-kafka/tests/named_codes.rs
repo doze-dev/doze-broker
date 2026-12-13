@@ -122,7 +122,8 @@ fn kafkas_numbers_are_compared_by_name() {
         files.len()
     );
     for file in &files {
-        let text = std::fs::read_to_string(file).unwrap();
+        // A Windows checkout ends lines with CRLF; the test module is found by its LF form.
+        let text = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
         let lines: Vec<&str> = production(&text).lines().collect();
         for (i, line) in lines.iter().enumerate() {
             let next = lines.get(i + 1).copied().unwrap_or("");
