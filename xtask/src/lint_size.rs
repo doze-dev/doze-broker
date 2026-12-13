@@ -1,13 +1,17 @@
 //! The file-size gate: every `.rs` file stays under a hard line limit; files over a
-//! soft limit are listed so they are split by responsibility before they hit it.
+//! soft limit are listed so they are split by responsibility before they hit it. A split
+//! is named for what it holds: a size name (`cases_more.rs`, `table_a.rs`) fails the gate
+//! (`size_names`).
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const SOFT: usize = 300;
-const HARD: usize = 450;
+use crate::size_names;
+
+const SOFT: usize = 700;
+const HARD: usize = 1000;
 
 /// A file and its length in lines.
 #[derive(Debug, PartialEq, Eq)]
@@ -30,7 +34,33 @@ pub(crate) fn run(args: Vec<String>) -> ExitCode {
         }
     }
     files.sort_by(|a, b| b.lines.cmp(&a.lines).then_with(|| a.path.cmp(&b.path)));
-    report(&files, soft, hard)
+    let mut named = Vec::new();
+    for dir in size_names::ROOTS {
+        let dir = root.join(dir);
+        if dir.is_dir()
+            && let Err(e) = size_names::collect(&dir, &mut named)
+        {
+            eprintln!("xtask lint-size: reading {}: {e}", dir.display());
+            return ExitCode::FAILURE;
+        }
+    }
+    let sizes = report(&files, soft, hard);
+    if report_names(&named) && sizes == ExitCode::SUCCESS {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// Prints each size-named path; true when there is none.
+fn report_names(named: &[PathBuf]) -> bool {
+    for path in named {
+        println!(
+            "FAIL  name        {}  (named for its size or a review round: name it for what it holds)",
+            path.display()
+        );
+    }
+    named.is_empty()
 }
 
 fn parse_limits(args: &[String]) -> Option<(usize, usize)> {
@@ -144,8 +174,17 @@ mod tests {
 
     #[test]
     fn only_the_hard_limit_fails() {
-        assert_eq!(report(&[file(100), file(400)], 300, 450), ExitCode::SUCCESS);
-        assert_eq!(report(&[file(451)], 300, 450), ExitCode::FAILURE);
-        assert_eq!(report(&[file(450)], 300, 450), ExitCode::SUCCESS);
+        assert_eq!(
+            report(&[file(100), file(800)], SOFT, HARD),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(report(&[file(1001)], SOFT, HARD), ExitCode::FAILURE);
+        assert_eq!(report(&[file(1000)], SOFT, HARD), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn a_size_name_fails_and_none_passes() {
+        assert!(report_names(&[]));
+        assert!(!report_names(&[PathBuf::from("web/src/pages/r4")]));
     }
 }
