@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::MetaError;
+use crate::codec;
 
 const VERSION: u8 = 1;
 
@@ -52,12 +53,11 @@ pub struct QuotaEntity {
 impl QuotaEntity {
     /// The key of the table: the entity as postcard, which is one byte string per entity and the same every time.
     pub(crate) fn key(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, vec![VERSION])
-            .map_err(|e| MetaError::Corrupt(format!("a quota entity cannot be written: {e}")))
+        codec::encode(self, VERSION, "quota entity")
     }
 
     pub(crate) fn from_key(bytes: &[u8]) -> Result<Self, MetaError> {
-        decode(bytes, "quota entity")
+        codec::decode(bytes, VERSION, "quota entity")
     }
 }
 
@@ -67,22 +67,12 @@ pub struct QuotaValues(pub BTreeMap<String, f64>);
 
 impl QuotaValues {
     pub(crate) fn encode(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, vec![VERSION])
-            .map_err(|e| MetaError::Corrupt(format!("quota values cannot be written: {e}")))
+        codec::encode(self, VERSION, "quota values")
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, MetaError> {
-        decode(bytes, "quota values")
+        codec::decode(bytes, VERSION, "quota values")
     }
-}
-
-fn decode<T: for<'de> Deserialize<'de>>(bytes: &[u8], what: &str) -> Result<T, MetaError> {
-    let corrupt = |why: &str| MetaError::Corrupt(format!("{what}: {why}"));
-    let (version, body) = bytes.split_first().ok_or_else(|| corrupt("empty"))?;
-    if *version != VERSION {
-        return Err(corrupt(&format!("version {version} is not known")));
-    }
-    postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string()))
 }
 
 #[cfg(test)]

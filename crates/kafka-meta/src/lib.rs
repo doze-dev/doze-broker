@@ -5,6 +5,7 @@
 //! crash-tests this too. The records are ours (a version byte and postcard), not redb's types.
 
 mod acl;
+mod codec;
 mod credential;
 mod error;
 mod life;

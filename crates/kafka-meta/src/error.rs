@@ -20,6 +20,9 @@ pub enum MetaError {
     /// A record that this version cannot read.
     #[error("metadata record is unreadable: {0}")]
     Corrupt(String),
+    /// A record that could not be serialised to be written: nothing was stored, and nothing on disk is wrong.
+    #[error("metadata record cannot be written: {0}")]
+    Unwritable(String),
     /// A topic of that name exists.
     #[error("topic '{0}' already exists")]
     TopicExists(TopicName),
