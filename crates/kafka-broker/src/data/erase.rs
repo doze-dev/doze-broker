@@ -86,9 +86,9 @@ impl<F: Fs> Broker<F> {
                         })
                     })
                     .sum();
-                match blocking::run(|| self.meta.delete_topic(&topic.name)) {
-                    Ok(Some(_)) => {}
-                    Ok(None) => continue,
+                match self.retire_topic(&topic).await {
+                    Ok(true) => {}
+                    Ok(false) => continue,
                     Err(e) => {
                         return Err(DataRefusal::Storage {
                             what: format!("the topic {}", topic.name),
@@ -96,9 +96,6 @@ impl<F: Fs> Broker<F> {
                         });
                     }
                 }
-                self.partitions.close_topic(topic.id).await;
-                self.shares.forget_topic(topic.id.to_uuid());
-                blocking::run(|| self.clear_topic_data(&topic));
                 out.topics += 1;
                 out.freed_bytes += held;
             }
