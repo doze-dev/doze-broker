@@ -5,6 +5,8 @@
 //! (`recorder::errors`). The "rule" and "what would pass" lines are the console's, written only for refusals this
 //! broker really gives and from facts the page has read.
 
+use kafka_wire::ResponseError as E;
+
 use crate::format::number;
 use crate::model::{Refusal, Span};
 use crate::recorder::errors;
@@ -52,15 +54,15 @@ fn not_allowed(r: Refusal, what: &str) -> Refusal {
 #[must_use]
 pub fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
     let r = refusal(code, message);
-    match code {
-        36 => with(
+    match E::try_from_code(code) {
+        Some(E::TopicAlreadyExists) => with(
             r,
             vec![t("The name is taken.")],
             vec![t(
                 "another name, or open the topic that is there and add partitions to it (partitions can only go up).",
             )],
         ),
-        17 => with(
+        Some(E::InvalidTopicException) => with(
             r,
             vec![
                 t(
@@ -85,7 +87,7 @@ pub fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
                 t(", and a name that collides with none."),
             ],
         ),
-        37 => with(
+        Some(E::InvalidPartitions) => with(
             r,
             vec![t("The count is outside what this broker allows.")],
             vec![t(&most.map_or_else(
@@ -93,7 +95,7 @@ pub fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
                 |m| format!("a count from 1 to {}.", number(i64::from(m))),
             ))],
         ),
-        40 => with(
+        Some(E::InvalidConfig) => with(
             r,
             vec![t(
                 "A config value Kafka would not accept; the message names the first bad key.",
@@ -102,7 +104,7 @@ pub fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
                 "a value of the kind Kafka documents for that key, as the Configuration step shows under each field.",
             )],
         ),
-        29 => not_allowed(r, "CREATE topics"),
+        Some(E::TopicAuthorizationFailed) => not_allowed(r, "CREATE topics"),
         _ => r,
     }
 }
@@ -118,18 +120,18 @@ pub fn produce(
     limit: Option<i64>,
 ) -> Refusal {
     let r = refusal(code, message);
-    match code {
-        87 if compacts && keyless => with(
+    match E::try_from_code(code) {
+        Some(E::InvalidRecord) if compacts && keyless => with(
             r,
             vec![t("The topic's cleanup.policy compacts, and this broker refuses a keyless record instead of storing one the cleaner would drop. The batch was not written; no offset was used.")],
             vec![t("give the record a key. A key with no value is a deletion (a tombstone) and is accepted.")],
         ),
-        87 => with(
+        Some(E::InvalidRecord) => with(
             r,
             vec![t("The broker's checks on the record failed. The batch was not written; no offset was used.")],
             Vec::new(),
         ),
-        10 => with(
+        Some(E::MessageTooLarge) => with(
             r,
             vec![t("The record is larger than this topic accepts. The batch was not written; no offset was used.")],
             vec![t(&limit.map_or_else(
@@ -137,8 +139,8 @@ pub fn produce(
                 |n| format!("a record under {} bytes (max.message.bytes), or a larger limit on the topic.", number(n)),
             ))],
         ),
-        3 => with(r, vec![t("The topic or the partition is not here.")], Vec::new()),
-        29 => not_allowed(r, "WRITE to the topic"),
+        Some(E::UnknownTopicOrPartition) => with(r, vec![t("The topic or the partition is not here.")], Vec::new()),
+        Some(E::TopicAuthorizationFailed) => not_allowed(r, "WRITE to the topic"),
         _ => r,
     }
 }
@@ -147,8 +149,8 @@ pub fn produce(
 #[must_use]
 pub fn add_partitions(code: i16, message: Option<&str>, have: i32, most: Option<i32>) -> Refusal {
     let r = refusal(code, message);
-    match code {
-        37 => with(
+    match E::try_from_code(code) {
+        Some(E::InvalidPartitions) => with(
             r,
             vec![t(
                 "A topic's partition count can only go up. The same count is refused too. Nothing changed.",
@@ -164,7 +166,7 @@ pub fn add_partitions(code: i16, message: Option<&str>, have: i32, most: Option<
                 },
             ))],
         ),
-        29 => not_allowed(r, "ALTER the topic"),
+        Some(E::TopicAuthorizationFailed) => not_allowed(r, "ALTER the topic"),
         _ => r,
     }
 }
@@ -173,8 +175,8 @@ pub fn add_partitions(code: i16, message: Option<&str>, have: i32, most: Option<
 #[must_use]
 pub fn delete_records(code: i16, high_watermark: Option<i64>) -> Refusal {
     let r = refusal(code, None);
-    match code {
-        44 => with(
+    match E::try_from_code(code) {
+        Some(E::PolicyViolation) => with(
             r,
             vec![t(
                 "On a topic whose cleanup.policy is only compact, records are removed by the cleaner (the latest value of each key stays), not by offset. This broker answers this for every partition of such a topic.",
@@ -187,7 +189,7 @@ pub fn delete_records(code: i16, high_watermark: Option<i64>) -> Refusal {
                 t("), then records before an offset can go."),
             ],
         ),
-        1 => with(
+        Some(E::OffsetOutOfRange) => with(
             r,
             vec![t("The offset is past the high watermark.")],
             vec![t(&high_watermark.map_or_else(
@@ -195,7 +197,7 @@ pub fn delete_records(code: i16, high_watermark: Option<i64>) -> Refusal {
                 |h| format!("-1, or an offset from 0 to {}.", number(h)),
             ))],
         ),
-        29 => not_allowed(r, "DELETE from the topic"),
+        Some(E::TopicAuthorizationFailed) => not_allowed(r, "DELETE from the topic"),
         _ => r,
     }
 }
@@ -204,13 +206,13 @@ pub fn delete_records(code: i16, high_watermark: Option<i64>) -> Refusal {
 #[must_use]
 pub fn delete_topic(code: i16, message: Option<&str>) -> Refusal {
     let r = refusal(code, message);
-    match code {
-        3 => with(
+    match E::try_from_code(code) {
+        Some(E::UnknownTopicOrPartition) => with(
             r,
             vec![t("There is no such topic: it may already be gone.")],
             Vec::new(),
         ),
-        29 => not_allowed(r, "DELETE the topic"),
+        Some(E::TopicAuthorizationFailed) => not_allowed(r, "DELETE the topic"),
         _ => r,
     }
 }

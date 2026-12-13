@@ -3,11 +3,9 @@
 
 use doze_module::Result;
 use doze_module::proto::msg::error::{Error, ErrorKind};
-use kafka_protocol::messages::fetch_request::{FetchPartition, FetchTopic};
-use kafka_protocol::messages::produce_request::{PartitionProduceData, TopicProduceData};
-use kafka_protocol::messages::{
-    ApiKey, FetchRequest, FetchResponse, ProduceRequest, ProduceResponse,
-};
+use kafka_wire::messages::fetch_request::{FetchPartition, FetchTopic};
+use kafka_wire::messages::produce_request::{PartitionProduceData, TopicProduceData};
+use kafka_wire::messages::{ApiKey, FetchRequest, FetchResponse, ProduceRequest, ProduceResponse};
 
 use super::{Client, FETCH_BYTES, MOST, refused, topic_name, unavailable};
 

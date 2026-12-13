@@ -104,7 +104,7 @@ impl Schemas {
             .entry(id)
             .or_insert_with(|| {
                 r.codec(id).map(Arc::new).map_err(|e| {
-                    if e.error_code == 40403 {
+                    if e.error_code == kafka_registry::error::code::SCHEMA_NOT_FOUND {
                         format!("Schema id {id} is not registered here ({}).", e.error_code)
                     } else {
                         e.message

@@ -5,6 +5,7 @@ use kafka_storage::StorageError;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError;
 use kafka_wire::ids::Offset;
+use kafka_wire::isolation::Isolation;
 use kafka_wire::messages::fetch_response::{
     AbortedTransaction, FetchableTopicResponse, PartitionData,
 };
@@ -77,7 +78,8 @@ pub(super) fn read<F: Fs>(
     how: How,
     mut budget: Budget,
 ) -> Round {
-    let read_committed = req.isolation_level == 1;
+    let read_committed =
+        Isolation::from_level(req.isolation_level) == Some(Isolation::ReadCommitted);
     let mut round = Round {
         topics: Vec::new(),
         bytes: 0,

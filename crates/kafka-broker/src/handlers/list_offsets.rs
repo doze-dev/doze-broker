@@ -6,6 +6,7 @@ use kafka_storage::StorageError;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError;
 use kafka_wire::ids::{Offset, PartitionId, TimestampMs, TopicName};
+use kafka_wire::isolation::Isolation;
 use kafka_wire::messages::list_offsets_request::{ListOffsetsPartition, ListOffsetsTopic};
 use kafka_wire::messages::list_offsets_response::{
     ListOffsetsPartitionResponse, ListOffsetsTopicResponse,
@@ -117,9 +118,9 @@ impl<F: Fs> Broker<F> {
             return refuse(r, ResponseError::UnknownTopicOrPartition);
         }
         // Read-uncommitted (0) or read-committed (1); Kafka's answer to anything else is an unexplained error.
-        if isolation != 0 && isolation != 1 {
+        let Some(isolation) = Isolation::from_level(isolation) else {
             return refuse(r, ResponseError::UnknownServerError);
-        }
+        };
         // A leader epoch from the future is one this broker has not had; 0 is the only one a single node has.
         if p.current_leader_epoch > 0 {
             return refuse(r, ResponseError::UnknownLeaderEpoch);
@@ -251,13 +252,15 @@ fn not_described(t: &ListOffsetsTopic) -> ListOffsetsTopicResponse {
 fn lookup<F: Fs>(
     partition: &Partition<F>,
     timestamp: i64,
-    isolation: i8,
+    isolation: Isolation,
 ) -> Result<Option<(Offset, Option<TimestampMs>)>, StorageError> {
     let reader = partition.reader();
     let found = match timestamp {
         // Under read-committed the last stable offset is what a consumer may read, and with no transactions yet that is
         // the end.
-        LATEST if isolation == 1 => Ok(Some((partition.stability().last_stable, None))),
+        LATEST if isolation == Isolation::ReadCommitted => {
+            Ok(Some((partition.stability().last_stable, None)))
+        }
         LATEST => Ok(Some((reader.end_offset(), None))),
         EARLIEST | EARLIEST_LOCAL => Ok(Some((reader.start_offset(), None))),
         // Nothing is tiered: the offset -1, with leader epoch -1, which is the answer's default.
@@ -272,7 +275,7 @@ fn lookup<F: Fs>(
     // found nothing a consumer may read: Kafka answers that as not found.
     match found {
         Ok(Some((offset, _)))
-            if isolation == 1
+            if isolation == Isolation::ReadCommitted
                 && !matches!(timestamp, LATEST | EARLIEST | EARLIEST_LOCAL)
                 && offset.get() >= partition.stability().last_stable.get() =>
         {

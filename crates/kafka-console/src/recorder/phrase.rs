@@ -161,7 +161,7 @@ pub fn refused(row: &Row) -> String {
     if let Some(note) = f.record_note.as_ref().or(f.note.as_ref()) {
         return note.to_string();
     }
-    if row.code == 10 {
+    if row.code == kafka_wire::ResponseError::MessageTooLarge.code() {
         return format!("a request of {}", bytes(u64::from(row.request_bytes)));
     }
     errors::of(row.code).map_or_else(String::new, |r| r.plain.to_owned())

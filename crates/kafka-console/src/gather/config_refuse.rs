@@ -2,6 +2,7 @@
 //! pass" only after the broker accepted it with `validate_only`; the other ranges are answers the broker really gave to
 //! those values now, never a copy of its rules.
 
+use kafka_wire::ResponseError as E;
 use kafka_wire::messages::ApiKey;
 
 use super::config::head;
@@ -113,7 +114,7 @@ pub(super) async fn refused(
         .map_or("", |r| r.value.as_str());
     let (kind, pass) = if conflict {
         (ConfigRefusal::Lags, swapped(b, topic, input).await)
-    } else if said.code == 40 && form != ConfigForm::Lags {
+    } else if said.code == E::InvalidConfig.code() && form != ConfigForm::Lags {
         (
             ConfigRefusal::Value,
             named(b, topic, input, message, current).await,
@@ -121,7 +122,7 @@ pub(super) async fn refused(
     } else {
         (ConfigRefusal::Value, Vec::new())
     };
-    let others = if said.code == 40 {
+    let others = if said.code == E::InvalidConfig.code() {
         others(b, topic, input).await
     } else {
         Vec::new()

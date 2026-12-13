@@ -1,5 +1,7 @@
 //! The console's reading of each refused group write.
 
+use kafka_wire::ResponseError as E;
+
 use super::span_ms;
 use crate::model::{GroupHead, GroupSpan as S, RefusalStep};
 
@@ -37,8 +39,8 @@ fn leave_step(h: &GroupHead, then: &str) -> RefusalStep {
 /// The rule and the steps for a reset that Kafka refused.
 #[must_use]
 pub fn reset_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
-    match code {
-        25 | 22 | 27 => (
+    match E::try_from_code(code) {
+        Some(E::UnknownMemberId | E::IllegalGeneration | E::RebalanceInProgress) => (
             vec![S::text(format!(
                 "A commit with no generation, which is what a reset is, is accepted only while the group has no members. {} {}, so Kafka asks which member is committing.",
                 h.id,
@@ -79,8 +81,8 @@ pub fn reset_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
 /// The rule and the steps for a group delete that Kafka refused.
 #[must_use]
 pub fn delete_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
-    match code {
-        68 => (
+    match E::try_from_code(code) {
+        Some(E::NonEmptyGroup) => (
             vec![S::text(
                 "DeleteGroups checks in this order: a group with members is refused; an empty one is deleted with its offsets; a group with nothing in it is not found (GROUP_ID_NOT_FOUND, 69).",
             )],
@@ -91,7 +93,7 @@ pub fn delete_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
                 value: members_now(h),
             }],
         ),
-        69 => (
+        Some(E::GroupIdNotFound) => (
             vec![S::text(
                 "The group has no members, no committed offsets and no record: there is nothing to delete.",
             )],

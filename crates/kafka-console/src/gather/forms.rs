@@ -205,7 +205,12 @@ pub(crate) async fn in_use(b: &Backend, topic: &str, partitions: &[i32]) -> InUs
         .groups
         .into_iter()
         // (A group the classic API does not describe is Dead, from v6 with GROUP_ID_NOT_FOUND: shown as Dead either way.)
-        .filter(|g| matches!(g.error_code, 0 | 69))
+        .filter(|g| {
+            matches!(
+                kafka_wire::ResponseError::try_from_code(g.error_code),
+                None | Some(kafka_wire::ResponseError::GroupIdNotFound)
+            )
+        })
         .map(|g| {
             (
                 g.group_id.0.to_string(),

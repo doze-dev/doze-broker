@@ -13,12 +13,12 @@ use crate::backend::{Backend, requests};
 use crate::calls_groups as calls;
 use crate::format::parse_time;
 use crate::groups_words::{delete_reading, reset_reading};
-use crate::refusal::refusal;
 use crate::lag::lag;
 use crate::model::{
     GroupDeleteView, GroupHead, GroupLagView, GroupRefused, OffsetDeleteView, ResetMode, ResetRow,
     ResetView,
 };
+use crate::refusal::refusal;
 
 /// What a click on Reset came to.
 #[derive(Debug, Clone, PartialEq, Eq)]

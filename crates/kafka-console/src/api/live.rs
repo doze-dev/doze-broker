@@ -236,7 +236,9 @@ impl RequestResponse {
             .cleanup
             .as_deref()
             .is_some_and(|c| c.contains("compact"));
-        let keyed = (d.row.code == 87 && compacted && d.row.class != WireClass::Denied)
+        let keyed = (d.row.code == kafka_wire::ResponseError::InvalidRecord.code()
+            && compacted
+            && d.row.class != WireClass::Denied)
             .then(|| {
                 d.topics
                     .first()

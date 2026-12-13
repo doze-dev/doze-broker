@@ -114,6 +114,7 @@ impl ConsumerGroup {
 #[cfg(test)]
 mod tests {
     use kafka_auth::Principal;
+    use kafka_auth::authz::{operation, pattern, permission, resource};
     use kafka_meta::AclRecord;
 
     use super::*;
@@ -123,13 +124,13 @@ mod tests {
     /// bob may DESCRIBE `kept` and nothing else.
     fn bob_rights() -> Option<TopicRights> {
         let record = AclRecord {
-            resource_type: 2,
+            resource_type: resource::TOPIC,
             name: "kept".into(),
-            pattern_type: 3,
+            pattern_type: pattern::LITERAL,
             principal: "User:bob".into(),
             host: "*".into(),
-            operation: 8,
-            permission: 3,
+            operation: operation::DESCRIBE,
+            permission: permission::ALLOW,
         };
         Authorizer::new(vec![record], false, Default::default())
             .describe_rights(&Caller::new(Principal::user("bob"), None))

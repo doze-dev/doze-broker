@@ -188,7 +188,7 @@ pub fn button(v: &EmptyRecordsView) -> String {
 /// The sentence of a refusal, after which the partitions are as they were.
 #[must_use]
 pub fn refused_sentence(r: &Refusal) -> String {
-    if r.code == 44 {
+    if r.code == kafka_wire::ResponseError::PolicyViolation.code() {
         "A topic whose cleanup.policy is only compact refuses DeleteRecords, as Kafka does: nothing was removed. The Data page's Empty removes its records anyway.".to_owned()
     } else {
         format!(

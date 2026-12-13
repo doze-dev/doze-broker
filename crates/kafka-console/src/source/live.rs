@@ -56,7 +56,15 @@ impl Source {
             Self::Live(l) => {
                 let d = l.recorder.as_ref()?.get(id)?;
                 let limits = match d.topics.first() {
-                    Some((t, _)) if matches!(d.row.code, 10 | 87) => {
+                    Some((t, _))
+                        if matches!(
+                            kafka_wire::ResponseError::try_from_code(d.row.code),
+                            Some(
+                                kafka_wire::ResponseError::MessageTooLarge
+                                    | kafka_wire::ResponseError::InvalidRecord
+                            )
+                        ) =>
+                    {
                         gather::request_limits(&l.backend, t).await
                     }
                     _ => RequestLimits::default(),

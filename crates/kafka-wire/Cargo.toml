@@ -41,5 +41,7 @@ gzip = ["dep:flate2"]
 snappy = ["dep:snap"]
 lz4 = ["dep:lz4_flex"]
 zstd = ["dep:ruzstd"]
+# The request encoders and response decoders, for a crate that is a client of the broker (the module face).
+client = ["kafka-protocol/client"]
 # Helpers that build requests and batches, for tests in this and other crates.
-test-support = ["kafka-protocol/client"]
+test-support = ["client"]
