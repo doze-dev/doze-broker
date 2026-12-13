@@ -13,6 +13,7 @@ pub mod ids;
 pub mod incoming;
 pub mod isolation;
 pub mod lag;
+pub mod partitioner;
 pub mod profile;
 pub mod response;
 #[cfg(any(test, feature = "test-support"))]

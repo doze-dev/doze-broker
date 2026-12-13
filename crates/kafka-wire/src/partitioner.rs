@@ -1,6 +1,7 @@
 //! Which partition a keyed record goes to when the person leaves it to the key: Kafka's default partitioner
-//! (`Utils.murmur2` of the key bytes, made positive, modulo the partition count), so that the console puts a key where a
-//! Java client would. A record with no key has nothing to hash and goes to partition 0.
+//! (`Utils.murmur2` of the key bytes, made positive, modulo the partition count), so that the console's and the module's
+//! produce forms put a key where a Java client would, in every build. A record with no key has nothing to hash and goes
+//! to partition 0.
 
 /// Kafka's `Utils.murmur2`.
 #[must_use]

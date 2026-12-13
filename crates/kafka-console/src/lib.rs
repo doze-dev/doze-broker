@@ -64,7 +64,6 @@ pub mod log_source;
 pub mod log_words;
 pub mod model;
 pub mod origin;
-pub mod partitioner;
 pub mod phrases;
 pub mod probe;
 pub mod producers_words;

@@ -4,6 +4,7 @@ use kafka_wire::api::Response;
 use kafka_wire::batch::{OneRecord, single_record};
 use kafka_wire::messages::ApiKey;
 use kafka_wire::messages::produce_response::PartitionProduceResponse;
+use kafka_wire::partitioner;
 
 use super::forms::{self, TopicFacts};
 use crate::backend::{Backend, requests::topics_write};
@@ -12,7 +13,7 @@ use crate::model::write::{RecordRow, TopicHead};
 use crate::model::{
     ProduceErrors, ProduceInput, ProduceRefused, ProduceResult, ProduceView, Produced, Visibility,
 };
-use crate::{partitioner, refusal, validate};
+use crate::{refusal, validate};
 
 /// The configs the form reads from the topic.
 const KEYS: [&str; 3] = ["cleanup.policy", "max.message.bytes", "retention.ms"];

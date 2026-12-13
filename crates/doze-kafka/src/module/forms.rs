@@ -169,17 +169,6 @@ pub(crate) async fn create(c: &mut Client, values: &BTreeMap<String, String>) ->
     ))
 }
 
-/// The partition a keyed message goes to when the form leaves it to the key.
-fn for_key(key: Option<&[u8]>, count: i32) -> i32 {
-    #[cfg(feature = "console")]
-    return kafka_console::partitioner::for_key(key, count);
-    #[cfg(not(feature = "console"))]
-    {
-        let _ = (key, count);
-        0
-    }
-}
-
 /// Produces the form's message to `topic`.
 pub(crate) async fn produce(
     c: &mut Client,
@@ -219,7 +208,7 @@ pub(crate) async fn produce(
                 format!("{topic} has partitions 0 to {last}"),
             ));
         }
-        None => for_key(key, count),
+        None => kafka_wire::partitioner::for_key(key, count),
     };
     let offset = c
         .produce_record(topic, partition, key, body.as_bytes(), &headers)
