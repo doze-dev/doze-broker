@@ -12,7 +12,8 @@ use super::group_read as read;
 use crate::backend::{Backend, requests};
 use crate::calls_groups as calls;
 use crate::format::parse_time;
-use crate::groups_words::{delete_reading, kafka_refusal, reset_reading};
+use crate::groups_words::{delete_reading, reset_reading};
+use crate::refusal::refusal;
 use crate::lag::lag;
 use crate::model::{
     GroupDeleteView, GroupHead, GroupLagView, GroupRefused, OffsetDeleteView, ResetMode, ResetRow,
@@ -261,7 +262,7 @@ fn refused(
 ) -> GroupRefused {
     GroupRefused {
         what: what.to_owned(),
-        refusal: kafka_refusal(code),
+        refusal: refusal(code, None),
         rule: rule_steps.0,
         steps: rule_steps.1,
         call,
@@ -325,7 +326,7 @@ pub async fn reset(b: &Backend, id: &str, topic: &str, to: &str, value: &str) ->
         Some(code) => {
             let version = b.version(ApiKey::OffsetCommit);
             let rule_steps = reset_reading(&view.head, code);
-            let refusal = kafka_refusal(code);
+            let refusal = refusal(code, None);
             let call = calls::reset_refused(version, id, &view.topic, &moves, &refusal);
             ResetResult::Refused(Box::new(refused(
                 view.head,
@@ -363,7 +364,7 @@ pub async fn delete(b: &Backend, id: &str) -> DeleteGroupResult {
     if code == 0 {
         return DeleteGroupResult::Done;
     }
-    let refusal = kafka_refusal(code);
+    let refusal = refusal(code, None);
     let call = calls::delete_group(b.version(ApiKey::DeleteGroups), id, Some(&refusal));
     let rs = delete_reading(&v.head, code);
     DeleteGroupResult::Refused(Box::new(refused(
@@ -432,7 +433,7 @@ pub async fn offset_delete(b: &Backend, id: &str, chosen: &[String]) -> OffsetDe
             )
             .find(|c| *c != 0);
         if let Some(code) = code {
-            return OffsetDeleteResult::Refused(Box::new(view), kafka_refusal(code));
+            return OffsetDeleteResult::Refused(Box::new(view), refusal(code, None));
         }
         done += partitions.len();
     }

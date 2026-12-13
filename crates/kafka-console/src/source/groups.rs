@@ -124,7 +124,7 @@ impl Source {
             Self::Fixture => match crate::fixtures_groups::offset_delete_form(id, chosen) {
                 Some(v) if v.chosen.is_empty() => OffsetDeleteResult::Nothing(Box::new(v)),
                 Some(v) if !v.head.members.is_empty() => {
-                    OffsetDeleteResult::Refused(Box::new(v), crate::groups_words::kafka_refusal(86))
+                    OffsetDeleteResult::Refused(Box::new(v), crate::refusal::refusal(86, None))
                 }
                 Some(v) => OffsetDeleteResult::Done(
                     v.topics

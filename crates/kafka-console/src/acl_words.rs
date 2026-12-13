@@ -375,7 +375,7 @@ fn outcome(who: &str, res: &str, kind: i8, v: &[(i8, bool, bool)], covered: bool
         return vec![
             Span::mono(who),
             Span::text(format!(" is then refused: its {what} is answered ")),
-            Span::mono(crate::refusal::code_name(err.code())),
+            Span::mono(crate::recorder::errors::name(err.code())),
             Span::text(format!(" ({}).", err.code())),
         ];
     }

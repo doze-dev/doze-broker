@@ -1,70 +1,13 @@
 //! A refused write, in Kafka's own words, and the console's reading of it.
 //!
 //! The code and its name are Kafka's. The sentence is the broker's own `error_message` for the call; where the answer
-//! carries none (DeleteRecords has no message field) it is Kafka's description of the code, from the table below. The
-//! "rule" and "what would pass" lines are the console's, written only for refusals this broker really gives and from
-//! facts the page has read.
-
-use kafka_wire::ResponseError;
+//! carries none (DeleteRecords has no message field) it is Kafka's description of the code, from the error table
+//! (`recorder::errors`). The "rule" and "what would pass" lines are the console's, written only for refusals this
+//! broker really gives and from facts the page has read.
 
 use crate::format::number;
 use crate::model::{Refusal, Span};
-
-/// `InvalidTopicException` as Kafka writes it in its documentation: `INVALID_TOPIC_EXCEPTION`.
-#[must_use]
-pub fn code_name(code: i16) -> String {
-    let camel = match ResponseError::try_from_code(code) {
-        Some(ResponseError::Unknown(c)) => return format!("UNKNOWN_ERROR_{c}"),
-        Some(e) => e.to_string(),
-        None => return "NONE".to_owned(),
-    };
-    let mut out = String::with_capacity(camel.len() + 6);
-    let mut prev_lower = false;
-    for c in camel.chars() {
-        if c.is_ascii_uppercase() && prev_lower {
-            out.push('_');
-        }
-        prev_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
-        out.push(c.to_ascii_uppercase());
-    }
-    out
-}
-
-/// Kafka's description of the codes the topic writes can answer (its `Errors.java` text), and the generic one.
-#[must_use]
-pub fn description(code: i16) -> &'static str {
-    match code {
-        1 => "The requested offset is not within the range of offsets maintained by the server.",
-        2 => {
-            "This message has failed its CRC checksum, exceeds the valid size, has a null key for a compacted topic, or is otherwise corrupt."
-        }
-        3 => "This server does not host this topic-partition.",
-        7 => "The request timed out.",
-        10 => {
-            "The request included a message larger than the max message size the server will accept."
-        }
-        17 => "The request attempted to perform an operation on an invalid topic.",
-        21 => "Produce request specified an invalid value for required acks.",
-        29 => "Topic authorization failed.",
-        31 => "Cluster authorization failed.",
-        32 => "The timestamp of the message is out of acceptable range.",
-        36 => "Topic with this name already exists.",
-        37 => "Number of partitions is below 1.",
-        38 => "Replication factor is below 1 or larger than the number of available brokers.",
-        39 => "Replica assignment is invalid.",
-        40 => "Configuration is invalid.",
-        42 => {
-            "This most likely occurs because of a request being malformed by the client library or the message was sent to an incompatible broker. See the broker logs for more details."
-        }
-        44 => "Request parameters do not satisfy the configured policy.",
-        56 => "Disk error when trying to access log file on the disk.",
-        73 => "Topic deletion is disabled.",
-        76 => "The requesting client does not support the compression type of given partition.",
-        87 => "This record has failed the validation on broker and hence will be rejected.",
-        100 => "This server does not host this topic ID.",
-        _ => "The server experienced an unexpected error when processing the request.",
-    }
-}
+use crate::recorder::errors;
 
 /// A refusal with Kafka's code, its name, and the broker's sentence (or the description of the code when there is none).
 #[must_use]
@@ -72,8 +15,8 @@ pub fn refusal(code: i16, message: Option<&str>) -> Refusal {
     let said = message.map(str::trim).filter(|m| !m.is_empty());
     Refusal {
         code,
-        name: code_name(code),
-        message: said.map_or_else(|| description(code).to_owned(), str::to_owned),
+        name: errors::name(code),
+        message: said.map_or_else(|| errors::words(code).to_owned(), str::to_owned),
         rule: None,
         would_pass: None,
     }

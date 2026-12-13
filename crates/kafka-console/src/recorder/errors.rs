@@ -53,6 +53,10 @@ pub(crate) const fn row(
 pub(crate) use Class::{Bad, Denied, Refused, Warn};
 pub(crate) use row as r;
 
+/// `UNKNOWN_SERVER_ERROR`'s words, which also stand for a code with no row.
+pub(crate) const UNKNOWN_WORDS: &str =
+    "The server experienced an unexpected error when processing the request.";
+
 /// Every row, in code order.
 pub fn all() -> impl Iterator<Item = &'static Row> {
     table::ROWS.iter()
@@ -74,7 +78,8 @@ pub fn class(code: i16) -> Class {
     }
 }
 
-/// Kafka's name for a code: `NONE` for zero, a row's name, or `ERROR_<code>` for one with no row.
+/// Kafka's name for a code: `NONE` for zero, a row's name, or `ERROR_<code>` for one with no row. Every page that names
+/// a code names it here.
 #[must_use]
 pub fn name(code: i16) -> String {
     if code == 0 {
@@ -82,6 +87,19 @@ pub fn name(code: i16) -> String {
     } else {
         of(code).map_or_else(|| format!("ERROR_{code}"), |r| r.name.to_owned())
     }
+}
+
+/// Kafka's own words for a code (its `Errors.java` text): a row's words, or `UNKNOWN_SERVER_ERROR`'s for a code with
+/// no row (zero included: there is nothing to describe).
+#[must_use]
+pub fn words(code: i16) -> &'static str {
+    of(code).map_or(UNKNOWN_WORDS, |r| r.words)
+}
+
+/// `TOPIC_AUTHORIZATION_FAILED (29)`: a code by its name and number.
+#[must_use]
+pub fn named(code: i16) -> String {
+    format!("{} ({code})", name(code))
 }
 
 #[cfg(test)]

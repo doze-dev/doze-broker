@@ -126,7 +126,7 @@ mod reach;
 mod topics;
 
 pub use reach::reach_sentence;
-pub use topics::{kafka_error, list_and, read_refused, retention};
+pub use topics::{list_and, read_refused, retention};
 
 #[cfg(test)]
 mod tests;

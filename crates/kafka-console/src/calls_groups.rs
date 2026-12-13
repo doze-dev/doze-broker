@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_refused_call_ends_with_kafkas_code() {
-        let r = crate::groups_words::kafka_refusal(68);
+        let r = crate::refusal::refusal(68, None);
         let t = text(&delete_group(2, "search-indexer", Some(&r)));
         assert_eq!(
             t,
@@ -154,7 +154,7 @@ mod tests {
             "g",
             "clickstream",
             &[(0, 5)],
-            &crate::groups_words::kafka_refusal(25),
+            &crate::refusal::refusal(25, None),
         ));
         assert!(t.ends_with("answer: UNKNOWN_MEMBER_ID (25)"), "{t}");
     }
