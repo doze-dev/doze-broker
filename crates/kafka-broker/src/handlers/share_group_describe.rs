@@ -14,7 +14,7 @@ use kafka_wire::messages::{
 };
 
 use super::consumer_group_heartbeat::by_topic;
-use crate::groups::{Partitions, kafka_order};
+use crate::groups::{GroupState, Partitions, kafka_order};
 use crate::{Broker, Caller, Outcome};
 
 /// Kafka's words for a group the caller may not see all of (`KafkaApis.handleShareGroupDescribe`).
@@ -83,7 +83,7 @@ impl<F: Fs> Broker<F> {
         let Some(description) = self.groups.describe(&group).await else {
             return match self.kept_share_group(&group) {
                 Ok((epoch, assignment_epoch)) => {
-                    out.group_state = StrBytes::from_static_str("Empty");
+                    out.group_state = StrBytes::from_static_str(GroupState::Empty.word());
                     out.group_epoch = epoch;
                     out.assignment_epoch = assignment_epoch;
                     out.assignor_name = StrBytes::from_static_str("simple");
@@ -99,7 +99,7 @@ impl<F: Fs> Broker<F> {
                 Some(format!("Group {name} is not a share group.")),
             );
         };
-        out.group_state = StrBytes::from_static_str(view.state);
+        out.group_state = StrBytes::from_static_str(view.state.word());
         out.group_epoch = view.epoch;
         out.assignment_epoch = view.assignment_epoch;
         out.assignor_name = StrBytes::from_static_str("simple");

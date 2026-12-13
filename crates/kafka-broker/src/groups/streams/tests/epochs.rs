@@ -5,6 +5,7 @@ use kafka_wire::ResponseError as E;
 use super::super::status;
 use super::super::topology::MISSING_INTERNAL_TOPICS;
 use super::{World, beat, join, ready_topics, refused, topics, word_count};
+use crate::groups::GroupState;
 
 /// What Kafka 4.4.0 answers a word count's first member (recorded from the oracle): epoch 1 with ASSIGNMENT_DELAYED and
 /// MISSING_INTERNAL_TOPICS, empty task lists; epoch 1 again once the topics are made; epoch 3 with every task once the
@@ -26,7 +27,7 @@ fn the_first_member_waits_out_the_initial_delay_at_epoch_one_and_is_given_its_ta
     );
     assert_eq!(a.create.len(), 2);
     assert_eq!(a.endpoint_epoch, 0);
-    assert_eq!(w.group.state(), "NotReady");
+    assert_eq!(w.group.state(), GroupState::NotReady);
     // The handler makes the topics; the next heartbeat finds them.
     w.topics = ready_topics(3);
     w.advance(500);
@@ -34,13 +35,13 @@ fn the_first_member_waits_out_the_initial_delay_at_epoch_one_and_is_given_its_ta
     assert_eq!((a.epoch, a.tasks.is_none()), (1, true));
     assert_eq!(a.status.len(), 1);
     assert_eq!(w.group.epoch, 3);
-    assert_eq!(w.group.state(), "Assigning");
+    assert_eq!(w.group.state(), GroupState::Assigning);
     w.advance(3_000);
     let a = w.send(&beat("a", 1, Some(w.held("a"))));
     assert_eq!(a.epoch, 3);
     assert_eq!(a.tasks.unwrap().active.len(), 6);
     assert!(a.status.is_empty());
-    assert_eq!(w.group.state(), "Stable");
+    assert_eq!(w.group.state(), GroupState::Stable);
 }
 
 #[test]
@@ -62,7 +63,7 @@ fn without_an_initial_delay_targets_are_computed_at_once_and_then_no_oftener_tha
             "Assignment delayed due to the configured assignment interval.".to_owned()
         )
     );
-    assert_eq!(w.group.state(), "Assigning");
+    assert_eq!(w.group.state(), GroupState::Assigning);
     w.advance(1_000);
     let mut again = beat("b", b.epoch, Some(w.held("b")));
     again.timing.initial_delay_ms = 0;
@@ -125,7 +126,7 @@ fn a_topic_that_grows_moves_the_epoch_and_the_tasks_follow() {
         a.status.last().map(|s| s.0),
         Some(super::super::topology::INCORRECTLY_PARTITIONED_TOPICS)
     );
-    assert_eq!(w.group.state(), "NotReady");
+    assert_eq!(w.group.state(), GroupState::NotReady);
 }
 
 /// The heartbeat that makes the group is told endpoint epoch 0 and the group keeps 0 (Kafka makes the group again

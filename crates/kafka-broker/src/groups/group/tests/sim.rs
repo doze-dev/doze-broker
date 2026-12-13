@@ -204,7 +204,15 @@ impl Pump {
 /// An effect as the differential runs hash it. These runs make no share or streams group, so the fields those added to a
 /// description is left out, and the hash constant is the one from before.
 pub(super) fn hashed(effect: &crate::groups::machine::Effect) -> String {
-    format!("{effect:?}")
+    let mut text = format!("{effect:?}")
         .replace(", share: None", "")
-        .replace(", streams: None", "")
+        .replace(", streams: None", "");
+    // A consumer view's state was Kafka's word before it was a `GroupState`: written as it was, the hash is the same.
+    for s in crate::groups::GroupState::ALL {
+        text = text.replace(
+            &format!("ConsumerView {{ state: {s:?},"),
+            &format!("ConsumerView {{ state: {:?},", s.word()),
+        );
+    }
+    text
 }

@@ -4,6 +4,7 @@
 use super::super::stored::{kept_of, life_of};
 use super::super::{StreamsGroup, Tasks};
 use super::{World, beat, join, ready_topics, word_count};
+use crate::groups::GroupState;
 
 #[test]
 fn the_record_keeps_the_epochs_and_the_topology_whole() {
@@ -36,7 +37,7 @@ fn a_restored_group_is_empty_with_its_topology_and_its_members_join_again_at_a_l
     let before = w.group.epoch;
     let restored = StreamsGroup::restored(kept_of(&life_of(&w.group.kept(None))));
     let view = restored.view();
-    assert_eq!((view.state, view.epoch), ("Empty", before));
+    assert_eq!((view.state, view.epoch), (GroupState::Empty, before));
     assert_eq!(view.topology, Some(word_count()));
     // A member of the old run is unknown, and joins again.
     let mut w2 = World::new(ready_topics(2));

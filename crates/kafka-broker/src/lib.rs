@@ -48,7 +48,7 @@ pub use data::{
     duration_words,
 };
 pub use error::BrokerError;
-pub use groups::Cause;
+pub use groups::{Cause, GroupState};
 pub use kafka_meta::{QuotaEntity, QuotaName};
 #[cfg(feature = "inspect")]
 pub use lab::{CleanOutcome, ConsoleLab, LabOutcome};

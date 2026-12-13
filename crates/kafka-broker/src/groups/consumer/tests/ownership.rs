@@ -1,6 +1,7 @@
 //! A partition is never in two members' hands: it moves only when its holder has said it has let go.
 
 use super::*;
+use crate::groups::GroupState;
 
 /// Two members, the first holding all four partitions, the second just joined past the interval: its target is two.
 fn two_members() -> Rig {
@@ -37,7 +38,7 @@ fn a_member_is_told_to_give_up_before_another_is_given_what_it_holds() {
     let b = r.beat(poll("b", 3));
     assert_eq!(b.assignment, Some(parts(&[2, 3])));
     r.advance(0);
-    assert_eq!(r.view().state, "Stable");
+    assert_eq!(r.view().state, GroupState::Stable);
 }
 
 #[test]

@@ -15,6 +15,7 @@ mod registry;
 mod retention;
 mod seat;
 pub(crate) mod share;
+mod state;
 pub(crate) mod streams;
 mod subscription;
 
@@ -43,4 +44,5 @@ pub(crate) use registry::member_ids;
 pub(crate) use registry::{Deleted, Groups};
 pub(crate) use retention::{Members, View, expired, members_of};
 pub(crate) use share::{ShareAnswer, ShareHeartbeat, ShareTiming};
+pub use state::GroupState;
 pub(crate) use streams::{StreamsAnswer, StreamsHeartbeat, StreamsTiming};

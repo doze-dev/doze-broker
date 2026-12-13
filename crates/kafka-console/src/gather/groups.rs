@@ -71,13 +71,13 @@ pub fn counts(phases: &[GroupPhase]) -> [usize; 4] {
 #[must_use]
 pub fn phase_of(listed: &read::Listed, loaded: &Loaded) -> (GroupPhase, GroupProtocol) {
     let d = loaded.described.as_ref();
-    let word = loaded
+    let state = loaded
         .detail
         .as_ref()
-        .map(|x| x.state.as_str())
-        .or_else(|| d.map(|x| x.state.as_str()));
+        .map(|x| x.state)
+        .or_else(|| d.and_then(|x| x.state));
     (
-        word.map_or(GroupPhase::Empty, GroupPhase::of),
+        state.map_or(GroupPhase::Empty, GroupPhase::of),
         d.map_or(listed.protocol, |x| x.protocol),
     )
 }
@@ -209,7 +209,8 @@ pub async fn groups(b: &Backend, filter: &str, state: &GroupStates) -> GroupsVie
     let phase = |g: &read::Listed| {
         described
             .get(&g.id)
-            .map_or(GroupPhase::Empty, |d| GroupPhase::of(&d.state))
+            .and_then(|d| d.state)
+            .map_or(GroupPhase::Empty, GroupPhase::of)
     };
     let phases: Vec<GroupPhase> = named.iter().map(|g| phase(g)).collect();
     let chosen: Vec<&read::Listed> = named

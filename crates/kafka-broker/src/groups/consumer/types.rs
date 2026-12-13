@@ -135,7 +135,7 @@ pub(crate) struct MemberView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ConsumerView {
     /// `Empty`, `Assigning`, `Reconciling` or `Stable`.
-    pub(crate) state: &'static str,
+    pub(crate) state: crate::groups::GroupState,
     pub(crate) epoch: i32,
     pub(crate) assignment_epoch: i32,
     pub(crate) assignor: &'static str,

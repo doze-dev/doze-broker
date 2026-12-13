@@ -49,12 +49,11 @@ pub async fn load(b: &Backend, id: &str) -> Option<Loaded> {
 }
 
 fn phase_and_protocol(l: &Loaded) -> (GroupPhase, GroupProtocol) {
-    let word = l
+    let state = l
         .detail
         .as_ref()
-        .map(|d| d.state.as_str())
-        .or_else(|| l.described.as_ref().map(|d| d.state.as_str()))
-        .unwrap_or("Empty");
+        .map(|d| d.state)
+        .or_else(|| l.described.as_ref().and_then(|d| d.state));
     let protocol = match (&l.detail, &l.described) {
         (Some(d), _) if d.kind == GroupKind::Consumer => GroupProtocol::Consumer,
         (Some(d), _) if d.kind == GroupKind::Share => GroupProtocol::Share,
@@ -62,7 +61,7 @@ fn phase_and_protocol(l: &Loaded) -> (GroupPhase, GroupProtocol) {
         (_, Some(d)) => d.protocol,
         _ => GroupProtocol::Classic,
     };
-    (GroupPhase::of(word), protocol)
+    (state.map_or(GroupPhase::Empty, GroupPhase::of), protocol)
 }
 
 /// The members, the protocol's rows with the hidden facts joined by id.

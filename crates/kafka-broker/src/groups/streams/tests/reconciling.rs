@@ -2,6 +2,7 @@
 
 use super::super::reconcile::{Held, Holders, Stage, reconcile};
 use super::{World, beat, join, ready_topics, task, tasks};
+use crate::groups::GroupState;
 
 #[test]
 fn a_task_another_member_runs_is_given_only_once_that_member_has_let_go_of_it() {
@@ -31,7 +32,7 @@ fn a_task_another_member_runs_is_given_only_once_that_member_has_let_go_of_it() 
     assert!(a2.epoch > epoch_a);
     let b3 = w.send(&beat("b", b2.epoch, Some(w.held("b"))));
     assert_eq!(w.held("b").active.len(), 2, "{b3:?}");
-    assert_eq!(w.group.state(), "Stable");
+    assert_eq!(w.group.state(), GroupState::Stable);
 }
 
 #[test]

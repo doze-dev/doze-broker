@@ -153,7 +153,7 @@ fn member_of(m: &StreamsMemberView) -> Member {
 fn described(name: &str, view: &StreamsView, with_description: bool) -> DescribedGroup {
     let mut out = DescribedGroup::default();
     out.group_id = WireGroupId(text(name));
-    out.group_state = StrBytes::from_static_str(view.state);
+    out.group_state = StrBytes::from_static_str(view.state.word());
     out.group_epoch = view.epoch;
     out.assignment_epoch = view.assignment_epoch;
     out.topology = view.topology.as_ref().map(topology_of);

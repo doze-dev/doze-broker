@@ -78,7 +78,7 @@ pub struct StreamsMember {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StreamsGroupView {
     /// `Empty`, `NotReady`, `Assigning`, `Reconciling` or `Stable`.
-    pub state: &'static str,
+    pub state: crate::groups::GroupState,
     pub epoch: i32,
     pub assignment_epoch: i32,
     /// The topology's epoch; `None` before a member sent one.

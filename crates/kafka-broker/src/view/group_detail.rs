@@ -10,7 +10,7 @@ use kafka_wire::ids::GroupId;
 
 use super::ConsoleView;
 use crate::group_configs::streams::STICKY as STREAMS_ASSIGNOR;
-use crate::groups::{Description, State, View, first_expiry, members_of};
+use crate::groups::{Description, GroupState, View, first_expiry, members_of};
 use crate::{Caller, blocking, clock};
 
 /// Which protocol the group speaks.
@@ -66,9 +66,9 @@ pub struct OffsetExpiry {
 pub struct GroupDetail {
     pub id: String,
     pub kind: GroupKind,
-    /// Kafka's word: `Empty`, `PreparingRebalance`, `CompletingRebalance`, `Stable`, and for a consumer group `Assigning`,
-    /// `Reconciling`.
-    pub state: String,
+    /// Where it is: `Empty`, `PreparingRebalance`, `CompletingRebalance`, `Stable`, and for a consumer or streams group
+    /// `Assigning`, `Reconciling` (a streams group also `NotReady`).
+    pub state: GroupState,
     pub protocol_type: Option<String>,
     /// A classic group's chosen assignor, a consumer group's assignor.
     pub protocol: Option<String>,
@@ -140,7 +140,7 @@ fn of(group: &str, d: Option<&Description>, life: Option<&kafka_meta::GroupLife>
     let mut out = GroupDetail {
         id: group.to_owned(),
         kind: GroupKind::Classic,
-        state: "Empty".to_owned(),
+        state: GroupState::Empty,
         protocol_type: life
             .map(|l| l.protocol_type.clone())
             .filter(|p| !p.is_empty()),
@@ -164,21 +164,21 @@ fn of(group: &str, d: Option<&Description>, life: Option<&kafka_meta::GroupLife>
     out.leader = d.inspect.leader.as_ref().map(ToString::to_string);
     if let Some(c) = &d.consumer {
         out.kind = GroupKind::Consumer;
-        c.state.clone_into(&mut out.state);
+        out.state = c.state;
         out.protocol = Some(c.assignor.to_owned());
         out.assignment_epoch = Some(c.assignment_epoch);
     } else if let Some(s) = &d.share {
         out.kind = GroupKind::Share;
-        s.state.clone_into(&mut out.state);
+        out.state = s.state;
         out.protocol = Some("simple".to_owned());
         out.assignment_epoch = Some(s.assignment_epoch);
     } else if let Some(s) = &d.streams {
         out.kind = GroupKind::Streams;
-        s.state.clone_into(&mut out.state);
+        out.state = s.state;
         out.protocol = Some(STREAMS_ASSIGNOR.to_owned());
         out.assignment_epoch = Some(s.assignment_epoch);
     } else {
-        state_word(d.state).clone_into(&mut out.state);
+        out.state = d.state.into();
         out.protocol.clone_from(&d.protocol);
     }
     out.members = d.inspect.members.iter().map(|m| member(d, m)).collect();
@@ -273,14 +273,5 @@ fn member(d: &Description, m: &crate::groups::MemberInspect) -> MemberDetail {
         rebalance_ms: m.rebalance_ms,
         heard_ago_ms: m.heard_ago_ms,
         rejoined: m.rejoined,
-    }
-}
-
-fn state_word(s: State) -> &'static str {
-    match s {
-        State::Empty => "Empty",
-        State::PreparingRebalance => "PreparingRebalance",
-        State::CompletingRebalance => "CompletingRebalance",
-        State::Stable => "Stable",
     }
 }
