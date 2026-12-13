@@ -36,7 +36,7 @@ pub const SNAPSHOT_MOST: usize = 100;
 /// This process's epoch: the time it first answered a Live request, in milliseconds. A cursor carries it.
 fn epoch() -> u64 {
     static EPOCH: OnceLock<u64> = OnceLock::new();
-    *EPOCH.get_or_init(|| u64::try_from(crate::source::now_ms()).unwrap_or(0))
+    *EPOCH.get_or_init(|| u64::try_from(kafka_wire::ids::TimestampMs::now().get()).unwrap_or(0))
 }
 
 /// The cursor a tail is told to start from, or that names an event: `<epoch>.<version>`.
@@ -236,7 +236,9 @@ impl RequestResponse {
             .cleanup
             .as_deref()
             .is_some_and(|c| c.contains("compact"));
-        let keyed = (d.row.code == 87 && compacted && d.row.class != WireClass::Denied)
+        let keyed = (d.row.code == kafka_wire::ResponseError::InvalidRecord.code()
+            && compacted
+            && d.row.class != WireClass::Denied)
             .then(|| {
                 d.topics
                     .first()

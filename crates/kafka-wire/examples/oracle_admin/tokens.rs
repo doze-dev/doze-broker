@@ -17,22 +17,12 @@ use crate::steps::s;
 
 const HOUR: i64 = 3_600_000;
 
-fn now_ms() -> i64 {
-    i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-    )
-    .unwrap()
-}
-
 /// A time as how far it is from now, to the nearest ten seconds (and -1 and 0 as they are).
 fn from_now(ms: i64) -> i64 {
     if ms <= 0 {
         return ms;
     }
-    ((ms - now_ms()) as f64 / 10_000.0).round() as i64 * 10_000
+    ((ms - kafka_wire::ids::TimestampMs::now().get()) as f64 / 10_000.0).round() as i64 * 10_000
 }
 
 fn create(

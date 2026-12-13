@@ -1,5 +1,6 @@
 //! DeleteTopics.
 
+use kafka_wire::ids::TimestampMs;
 use std::sync::Arc;
 
 use kafka_auth::authz::Operation;
@@ -13,7 +14,7 @@ use kafka_wire::messages::{DeleteTopicsRequest, DeleteTopicsResponse, TopicName 
 
 use crate::guard::TOPIC_DENIED;
 use crate::quotas::Mutations;
-use crate::{Broker, Caller, clock};
+use crate::{Broker, Caller};
 
 /// `Errors.UNKNOWN_TOPIC_ID`'s message, which Kafka sends with the code.
 const UNKNOWN_ID_WORDS: &str = "This server does not host this topic ID.";
@@ -87,7 +88,7 @@ impl<F: Fs> Broker<F> {
             return r;
         };
         if mutations
-            .record(topic.partitions.get(), clock::now().get())
+            .record(topic.partitions.get(), TimestampMs::now().get())
             .is_err()
         {
             // No message: Kafka's is the error's own, which `ApiError.fromThrowable` leaves out.

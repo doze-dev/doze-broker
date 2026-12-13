@@ -6,8 +6,11 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::MetaError;
+use crate::codec;
 
 const VERSION: u8 = 1;
+/// What a record of this kind is called in an error.
+const WHAT: &str = "credential record";
 
 /// Whose credential, and for which mechanism: the key of the table. The mechanism is the number Kafka's
 /// `AlterUserScramCredentials` carries (1 is SCRAM-SHA-256, 2 is SCRAM-SHA-512); this crate does not judge it.
@@ -65,17 +68,11 @@ impl fmt::Debug for CredentialRecord {
 
 impl CredentialRecord {
     pub(crate) fn encode(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, vec![VERSION])
-            .map_err(|e| MetaError::Corrupt(format!("a credential cannot be written: {e}")))
+        codec::encode(self, VERSION, WHAT)
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, MetaError> {
-        let corrupt = |why: &str| MetaError::Corrupt(format!("credential record: {why}"));
-        let (version, body) = bytes.split_first().ok_or_else(|| corrupt("empty"))?;
-        if *version != VERSION {
-            return Err(corrupt(&format!("version {version} is not known")));
-        }
-        postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string()))
+        codec::decode(bytes, VERSION, WHAT)
     }
 }
 

@@ -20,7 +20,7 @@ fn view() -> ConsumerView {
         classic,
     };
     ConsumerView {
-        state: "Stable",
+        state: crate::groups::GroupState::Stable,
         epoch: 5,
         assignment_epoch: 5,
         assignor: "uniform",

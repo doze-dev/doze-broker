@@ -6,11 +6,12 @@ use kafka_auth::authz::Operation;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
 use kafka_wire::Uuid;
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::ids::{GroupId, PartitionId, TopicId};
 
 use crate::share::Key;
 use crate::share::partition::AckBatch;
-use crate::{Broker, Caller, clock};
+use crate::{Broker, Caller};
 
 /// One partition's acknowledgements, as a request names them.
 #[derive(Debug, Clone)]
@@ -65,7 +66,7 @@ impl<F: Fs> Broker<F> {
     ) -> Vec<Acked> {
         let guard = self.guard(caller);
         let limits = crate::share::limits_of(&self.share_settings(group));
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let mut out = Vec::new();
         let mut reached = false;
         let mut empties = Vec::new();

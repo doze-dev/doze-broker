@@ -7,8 +7,8 @@
 
 use std::fmt::Write as _;
 
-use crate::format::{bytes, number};
 use crate::model::{WireClass, WireDetail};
+use kafka_broker::amounts::{bytes, number};
 
 /// What the broker says about the topic now, read when the request is opened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
@@ -104,7 +104,7 @@ fn invalid_record_rules(d: &WireDetail, limits: &Limits) -> Vec<Rule> {
 pub fn refused_rules(d: &WireDetail, limits: &Limits) -> Vec<Rule> {
     if d.row.class == WireClass::Denied {
         denied_rules(d)
-    } else if d.row.code == 87 {
+    } else if d.row.code == kafka_wire::ResponseError::InvalidRecord.code() {
         invalid_record_rules(d, limits)
     } else {
         vec![Rule {

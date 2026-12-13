@@ -9,6 +9,8 @@
 //!   seen through: `note` equals `rush`, and `customer.id` reads `{"customer": {"shop.Customer": {"id": ..}}}`.
 //! - A topic name pattern is a glob: `*` any run of characters, `?` one (`orders.*` follows `orders.eu` and `orders.us`).
 
+use kafka_wire::ids::{MAX_TOPIC_NAME_LEN, is_topic_name_byte};
+
 /// One step of a path into JSON.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
@@ -133,14 +135,15 @@ pub fn glob(pattern: &str, name: &str) -> bool {
         .is_some_and(|rest| rest.iter().all(|c| *c == '*'))
 }
 
-/// Whether `pattern` can be a topic name pattern: the characters of a topic name, `*` and `?`, at most 249 of them.
+/// Whether `pattern` can be a topic name pattern: the characters of a topic name, `*` and `?`, at most as many as a
+/// topic name may have.
 #[must_use]
 pub fn valid_pattern(pattern: &str) -> bool {
     !pattern.is_empty()
-        && pattern.len() <= 249
+        && pattern.len() <= MAX_TOPIC_NAME_LEN
         && pattern
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '*' | '?'))
+            .bytes()
+            .all(|b| is_topic_name_byte(b) || matches!(b, b'*' | b'?'))
 }
 
 /// The filters of one tail; all of them must hold.

@@ -4,6 +4,7 @@ use kafka_wire::api::Response;
 use kafka_wire::batch::{OneRecord, single_record};
 use kafka_wire::messages::ApiKey;
 use kafka_wire::messages::produce_response::PartitionProduceResponse;
+use kafka_wire::partitioner;
 
 use super::forms::{self, TopicFacts};
 use crate::backend::{Backend, requests::topics_write};
@@ -12,7 +13,7 @@ use crate::model::write::{RecordRow, TopicHead};
 use crate::model::{
     ProduceErrors, ProduceInput, ProduceRefused, ProduceResult, ProduceView, Produced, Visibility,
 };
-use crate::{partitioner, refusal, validate};
+use crate::{refusal, validate};
 
 /// The configs the form reads from the topic.
 const KEYS: [&str; 3] = ["cleanup.policy", "max.message.bytes", "retention.ms"];
@@ -154,7 +155,7 @@ pub async fn send(b: &Backend, topic: &str, input: &ProduceInput) -> ProduceResu
         return ProduceResult::Invalid(Box::new(view));
     };
     let (acks, partition) = (*acks, *partition);
-    let now = crate::source::now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let pairs: Vec<(&str, &[u8])> = typed
         .headers
         .iter()
@@ -205,7 +206,7 @@ fn refused(
         keyless,
         ctx.limit,
     );
-    if p.error_code == 87 && view.compacts && keyless {
+    if p.error_code == kafka_wire::ResponseError::InvalidRecord.code() && view.compacts && keyless {
         view.errors.key = Some("A compacted topic needs a key on every record.".to_owned());
     }
     let partition = p.index;

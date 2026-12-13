@@ -25,7 +25,7 @@ registry = ["dep:kafka-registry"]
 # The doze module face: run as `kafka-plugin` (the name a module release packages it under) or as
 # `doze-kafka module`, the binary speaks doze's module protocol 2 and plans itself as the engine. On in the default build,
 # like the console; `--no-default-features` leaves it out.
-module = ["dep:doze-module", "dep:doze-os", "dep:kafka-protocol", "dep:bytes", "dep:doze-bolt", "dep:kafka-meta", "dep:serde", "dep:serde_json"]
+module = ["dep:doze-module", "dep:doze-os", "kafka-wire/client", "dep:bytes", "dep:doze-bolt", "dep:kafka-meta", "dep:serde", "dep:serde_json"]
 default = ["console", "module", "registry", "tls"]
 
 [dependencies]
@@ -51,7 +51,6 @@ tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-t
 # The module face (feature `module`): the SDK, and the client side of the Kafka messages it speaks to its own broker with.
 doze-module = { workspace = true, optional = true }
 doze-os = { workspace = true, optional = true }
-kafka-protocol = { version = "0.18", default-features = false, features = ["client"], optional = true }
 bytes = { version = "1", optional = true }
 # Taking over a Go doze-kafka module's data (module/godata.rs): its bbolt metadata read, the Rust metadata written.
 doze-bolt = { workspace = true, optional = true }

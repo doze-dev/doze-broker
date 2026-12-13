@@ -19,17 +19,20 @@ fn flat(spans: &[GroupSpan]) -> String {
 #[test]
 fn kafkas_descriptions_are_the_ones_the_boards_quote() {
     assert_eq!(
-        description(25),
+        crate::recorder::errors::words(25),
         "The coordinator is not aware of this member."
     );
-    assert_eq!(description(68), "The group is not empty.");
     assert_eq!(
-        description(86),
+        crate::recorder::errors::words(68),
+        "The group is not empty."
+    );
+    assert_eq!(
+        crate::recorder::errors::words(86),
         "Deleting offsets of a topic is forbidden while the consumer group is actively subscribed to it."
     );
-    let r = kafka_refusal(68);
+    let r = crate::refusal::refusal(68, None);
     assert_eq!((r.code, r.name.as_str()), (68, "NON_EMPTY_GROUP"));
-    assert_eq!(kafka_refusal(25).name, "UNKNOWN_MEMBER_ID");
+    assert_eq!(crate::refusal::refusal(25, None).name, "UNKNOWN_MEMBER_ID");
 }
 
 #[test]

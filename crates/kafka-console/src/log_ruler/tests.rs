@@ -32,7 +32,7 @@ fn a_cell_is_as_wide_as_the_offsets_it_spans_and_the_colour_says_what_the_cleane
     );
     assert_eq!(
         r.cells[4].label,
-        Some(("5 \u{b7} 8.0 MiB".to_owned(), "dirty".to_owned()))
+        Some(("5 \u{b7} 8 MiB".to_owned(), "dirty".to_owned()))
     );
 }
 

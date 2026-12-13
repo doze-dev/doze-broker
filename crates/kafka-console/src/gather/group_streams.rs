@@ -74,7 +74,7 @@ pub fn described(g: &DescribedGroup) -> Described {
         .collect();
     Described {
         protocol: GroupProtocol::Streams,
-        state: g.group_state.to_string(),
+        state: kafka_broker::GroupState::parse(g.group_state.as_str()),
         protocol_type: Some("streams".to_owned()),
         assignor: g.assignor_name.as_ref().map(ToString::to_string),
         generation: g.group_epoch,
@@ -143,7 +143,7 @@ pub fn streams_view(v: &StreamsGroupView, counts: &BTreeMap<String, usize>) -> G
         }
     }
     GroupStreamsView {
-        state: v.state.to_owned(),
+        state: v.state.word().to_owned(),
         epoch: v.epoch,
         assignment_epoch: v.assignment_epoch,
         topology_epoch: v.topology_epoch,

@@ -7,6 +7,7 @@ use kafka_wire::ids::{InstanceId, MemberId};
 use super::reconcile::Stage;
 use super::topology::Topology;
 use super::{Endpoint, StreamsGroup, Task, Tasks};
+use crate::groups::GroupState;
 #[cfg(feature = "inspect")]
 use crate::groups::machine::Millis;
 
@@ -40,7 +41,7 @@ pub(crate) struct StreamsMemberView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StreamsView {
     /// `Empty`, `NotReady`, `Assigning`, `Reconciling` or `Stable`.
-    pub(crate) state: &'static str,
+    pub(crate) state: GroupState,
     pub(crate) epoch: i32,
     pub(crate) assignment_epoch: i32,
     /// The topology, its internal topics' partitions as worked out when it is ready (else as the client sent them).
@@ -55,25 +56,25 @@ pub(crate) struct StreamsView {
 impl StreamsGroup {
     /// The group's state (Kafka's `StreamsGroup.maybeUpdateGroupState`).
     #[must_use]
-    pub(crate) fn state(&self) -> &'static str {
+    pub(crate) fn state(&self) -> GroupState {
         if self.members.is_empty() {
-            "Empty"
+            GroupState::Empty
         } else if self
             .topology
             .as_ref()
             .is_none_or(|t| t.epoch != self.validated_epoch)
         {
-            "NotReady"
+            GroupState::NotReady
         } else if self.epoch > self.assignment_epoch {
-            "Assigning"
+            GroupState::Assigning
         } else if self
             .members
             .values()
             .any(|m| m.held.stage != Stage::Stable || m.held.epoch != self.assignment_epoch)
         {
-            "Reconciling"
+            GroupState::Reconciling
         } else {
-            "Stable"
+            GroupState::Stable
         }
     }
 

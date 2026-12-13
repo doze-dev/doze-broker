@@ -2,6 +2,7 @@
 //! is read of a user), and `ConsoleView` for what the protocol hides (who the super users are, which users came from flags).
 //! No secret is read here, so none can be shown.
 
+use kafka_auth::authz::{pattern, permission};
 use kafka_wire::api::Response;
 
 use crate::access_words::{Switches, warnings};
@@ -28,7 +29,10 @@ pub const CONSOLE_PRINCIPAL: &str = "User:__console";
 /// The broker's own words if it refused to describe them (or said nothing).
 pub async fn entries(b: &Backend) -> Result<Vec<AclEntry>, Refusal> {
     let Ok(Response::DescribeAcls(r)) = b.call(acls::describe_all()).await else {
-        return Err(refusal(-1, Some("The broker did not answer.")));
+        return Err(refusal(
+            kafka_wire::ResponseError::UnknownServerError.code(),
+            Some("The broker did not answer."),
+        ));
     };
     if r.error_code != 0 {
         return Err(refusal(
@@ -39,14 +43,14 @@ pub async fn entries(b: &Backend) -> Result<Vec<AclEntry>, Refusal> {
     let mut out = Vec::new();
     for res in &r.resources {
         let pattern = match res.pattern_type {
-            3 => AclPattern::Literal,
-            4 => AclPattern::Prefixed,
+            pattern::LITERAL => AclPattern::Literal,
+            pattern::PREFIXED => AclPattern::Prefixed,
             _ => continue,
         };
         for a in &res.acls {
             let permission = match a.permission_type {
-                3 => AclPermission::Allow,
-                2 => AclPermission::Deny,
+                permission::ALLOW => AclPermission::Allow,
+                permission::DENY => AclPermission::Deny,
                 _ => continue,
             };
             out.push(AclEntry {

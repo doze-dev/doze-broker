@@ -78,7 +78,7 @@ pub async fn add(b: &Backend, topic: &str, count: &str) -> AddResult {
     }
     let said = res.error_message.as_ref().map(ToString::to_string);
     let reading = refusal::add_partitions(res.error_code, said.as_deref(), have, v.most);
-    v.error = (res.error_code == 37)
+    v.error = (res.error_code == kafka_wire::ResponseError::InvalidPartitions.code())
         .then(|| validate::not_above(wanted, have))
         .flatten();
     v.answer = Some(calls::create_partitions_answer(version, topic, &reading));

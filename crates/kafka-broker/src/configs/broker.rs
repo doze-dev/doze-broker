@@ -122,10 +122,7 @@ pub(crate) fn overlay(base: Defaults, dynamic: &Dynamic) -> Defaults {
 }
 
 fn refuse(message: String) -> Refusal {
-    Refusal {
-        code: E::InvalidRequest,
-        message,
-    }
+    Refusal::new(E::InvalidRequest, message)
 }
 
 /// Whether the broker configs may be as given: Kafka's checks in its order. Every refusal is INVALID_REQUEST.

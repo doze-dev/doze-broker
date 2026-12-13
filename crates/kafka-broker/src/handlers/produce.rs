@@ -22,7 +22,7 @@ use kafka_wire::{ResponseError, StrBytes};
 
 use crate::partitions::{Partition, Pending};
 use crate::producers::FirstSequence;
-use crate::{Broker, Caller, Outcome, blocking, clock};
+use crate::{Broker, Caller, Outcome, blocking};
 use answer::{blank, failed, finish, storage_fault};
 use check::Accepted;
 use request::{refused_everywhere, request_refusal};
@@ -42,8 +42,6 @@ enum Stage<F: Fs> {
         appended_at: Option<TimestampMs>,
     },
 }
-
-type Refused = (ResponseError, Option<String>);
 
 /// What a Produce request carries of a transaction: the id it names, and the transaction, held for reading until the
 /// request is answered (see [`Broker::hold_txn`]).
@@ -108,7 +106,7 @@ impl<F: Fs> Broker<F> {
                 .allows(caller, ResourceType::TransactionalId, id, Operation::Write)
         };
         let mut response = match request_refusal(&req, may_write_txn) {
-            Some((code, message)) => refused_everywhere(&req, code, message.as_deref()),
+            Some(refusal) => refused_everywhere(&req, &refusal),
             None => self.produce_partitions(version, caller, &req).await,
         };
         if kafka_1 {
@@ -255,7 +253,7 @@ impl<F: Fs> Broker<F> {
             Ok(found) => found,
             Err(code) => return Stage::Done(failed(p.index, code, None)),
         };
-        let now = clock::now();
+        let now = TimestampMs::now();
         let records = p.records.as_ref().unwrap_or(&NO_RECORDS);
         // Checking is work for the CPU alone (a CRC, a walk of the records, a re-encoding only where the codec changes): a
         // small batch, the usual one from an app, is checked where it is, and handing the worker over would cost more.

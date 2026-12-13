@@ -241,7 +241,7 @@ pub async fn txn(b: &Backend, topic: &str, id: &str) -> Option<TxnView> {
     Some(TxnView {
         topic: topic.to_owned(),
         partitions: facts.as_ref().map_or(1, |f| f.partitions),
-        now_ms: crate::source::now_ms(),
+        now_ms: kafka_wire::ids::TimestampMs::now().get(),
         tail_partition: shown.map_or(0, |p| p.partition),
         txn: mine,
         parts,

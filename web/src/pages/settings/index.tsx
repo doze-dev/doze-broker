@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { byteSize, number } from "@/lib/format";
+import { bytes, number } from "@/lib/format";
 import { useMinWidth, useRoutedOverlay, useStable } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import type { SettingsSearch } from "@/lib/search";
@@ -260,7 +260,7 @@ function WeightSection({ r }: { r: SettingsResponse }) {
       <SectionHead id="weight" title="Weight" sub="What this instance costs the machine on disk and in open partitions. Weight is a feature: the binary's size and its packages are measured in the tests and may only grow with a written reason." />
       <StatStrip
         stats={[
-          { label: "Binary", value: w.binary !== null ? byteSize(w.binary, true) : "–", unit: "the broker program, console included", ch: 7, tip: w.binary !== null ? `${number(w.binary)} bytes` : undefined },
+          { label: "Binary", value: w.binary !== null ? bytes(w.binary, true) : "–", unit: "the broker program, console included", ch: 7, tip: w.binary !== null ? `${number(w.binary)} bytes` : undefined },
           { label: "Open partitions", value: `${number(w.open_partitions)} of ${number(w.max_open)}`, unit: w.flag_max_open ? `--max-open-partitions ${w.flag_max_open}` : "opened on first use", ch: 9 },
           { label: "Partitions", value: number(w.partitions), unit: `in ${w.topics === 1 ? "1 topic" : `${number(w.topics)} topics`}`, ch: 5 },
         ]}
@@ -271,7 +271,7 @@ function WeightSection({ r }: { r: SettingsResponse }) {
 
 function DataSection({ r }: { r: SettingsResponse }) {
   const d = r.settings.data;
-  const size = d.size ? `${d.size[1] ? "at least " : ""}${byteSize(d.size[0])}` : "unknown";
+  const size = d.size ? `${d.size[1] ? "at least " : ""}${bytes(d.size[0])}` : "unknown";
   return (
     <section aria-labelledby="data" className="mb-12">
       <SectionHead id="data" title="Data" sub="Everything this broker keeps lives in one directory. Stop it cleanly and the directory can be copied, moved or deleted as a whole." />

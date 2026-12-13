@@ -12,7 +12,7 @@ pub(crate) use create::Failures;
 use kafka_auth::authz::Operation;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
-use kafka_wire::ids::GroupId;
+use kafka_wire::ids::{GroupId, TopicName};
 use kafka_wire::messages::{StreamsGroupHeartbeatRequest, StreamsGroupHeartbeatResponse};
 
 use crate::groups::{Answer, Req, StreamsAnswer};
@@ -25,17 +25,6 @@ const KAFKA_INTERNAL: [&str; 3] = [
     "__transaction_state",
     "__share_group_state",
 ];
-
-/// Kafka's `Topic.isValid`: 1 to 249 characters of `[a-zA-Z0-9._-]`, and not `.` or `..`.
-pub(crate) fn valid_topic_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 249
-        && name != "."
-        && name != ".."
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
-}
 
 impl<F: Fs> Broker<F> {
     pub(crate) async fn streams_group_heartbeat(
@@ -129,7 +118,7 @@ fn topology_refusal(
     let invalid: Vec<&str> = names
         .iter()
         .copied()
-        .filter(|n| !valid_topic_name(n))
+        .filter(|n| TopicName::parse(n).is_err())
         .collect();
     if !invalid.is_empty() {
         return Some(wire::respond(&StreamsAnswer::refused(

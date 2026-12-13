@@ -10,17 +10,11 @@ import { CopyButton } from "@/components/app/copy-button";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { number } from "@/lib/format";
+import { bytes, number } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { classTone, classWord, clockMs, labDid, took } from "./words";
 
 const TONE: Record<string, string> = { ok: "text-good", warn: "text-warn", bad: "text-bad", refused: "text-refused" };
-
-function bytes(n: number): string {
-  if (n < 1024) return `${number(n)} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1).replace(/\.0$/, "")} KiB`;
-  return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "")} MiB`;
-}
 
 function Kv({ rows }: { rows: [string, React.ReactNode][] }) {
   return (

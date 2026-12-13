@@ -10,13 +10,13 @@ use std::collections::BTreeMap;
 
 use doze_module::Result;
 use doze_module::proto::msg::error::{Error, ErrorKind};
-use kafka_protocol::messages::describe_configs_request::DescribeConfigsResource;
-use kafka_protocol::messages::{
+use kafka_wire::StrBytes;
+use kafka_wire::messages::describe_configs_request::DescribeConfigsResource;
+use kafka_wire::messages::{
     AlterConfigsRequest, AlterConfigsResponse, ApiKey, ApiVersionsRequest, ApiVersionsResponse,
     DescribeConfigsRequest, DescribeConfigsResponse, IncrementalAlterConfigsRequest,
     IncrementalAlterConfigsResponse, MetadataRequest, MetadataResponse,
 };
-use kafka_protocol::protocol::StrBytes;
 
 use super::{Client, DYNAMIC_TOPIC_CONFIG, TOPIC_RESOURCE, refused_as, text};
 
@@ -154,7 +154,7 @@ impl Client {
         on: Resource<'_>,
         changes: &BTreeMap<String, Option<String>>,
     ) -> Result<()> {
-        use kafka_protocol::messages::incremental_alter_configs_request::{
+        use kafka_wire::messages::incremental_alter_configs_request::{
             AlterConfigsResource, AlterableConfig,
         };
         let mut r = AlterConfigsResource::default();
@@ -185,9 +185,7 @@ impl Client {
         on: Resource<'_>,
         configs: &BTreeMap<String, String>,
     ) -> Result<()> {
-        use kafka_protocol::messages::alter_configs_request::{
-            AlterConfigsResource, AlterableConfig,
-        };
+        use kafka_wire::messages::alter_configs_request::{AlterConfigsResource, AlterableConfig};
         let mut r = AlterConfigsResource::default();
         r.resource_type = on.kind;
         r.resource_name = text(on.name);

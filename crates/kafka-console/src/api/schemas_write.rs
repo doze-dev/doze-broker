@@ -8,6 +8,7 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
+use kafka_registry::error::code;
 use kafka_registry::format::{CompatReason, SchemaType};
 use kafka_registry::registry::{CompatFinding, Origin, RegisterResult};
 use kafka_registry::store::Reference;
@@ -264,7 +265,7 @@ pub(super) async fn register(State(s): State<Shared>, body: Bytes) -> Response {
             &RegistryError::invalid_schema("Invalid schema: schema may not be empty"),
             Vec::new(),
         ),
-        Err(e) if e.error_code == 409 => {
+        Err(e) if e.error_code == code::INCOMPATIBLE => {
             let found = r
                 .check(&p.subject, None, &input, p.normalize, None)
                 .map(|(_, f)| f)
@@ -288,7 +289,7 @@ pub struct ConfigPost {
 fn configure(r: &Registry, subject: &str, p: &ConfigPost) -> Result<(), RegistryError> {
     match p.level.as_deref() {
         Some("default") if !subject.is_empty() => match r.delete_level(subject) {
-            Err(e) if e.error_code == 40408 => {}
+            Err(e) if e.error_code == code::SUBJECT_COMPAT_NOT_SET => {}
             other => {
                 other?;
             }
@@ -298,7 +299,7 @@ fn configure(r: &Registry, subject: &str, p: &ConfigPost) -> Result<(), Registry
     }
     match p.mode.as_deref() {
         Some("default") if !subject.is_empty() => match r.delete_mode(subject) {
-            Err(e) if e.error_code == 40409 => {}
+            Err(e) if e.error_code == code::SUBJECT_MODE_NOT_SET => {}
             other => {
                 other?;
             }

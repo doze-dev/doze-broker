@@ -18,7 +18,7 @@ key: string,
  */
 value: string, 
 /**
- * The limit in words: `1.0 MiB/s produced`.
+ * The limit in words: `1 MiB/s produced`.
  */
 limit: string, 
 /**

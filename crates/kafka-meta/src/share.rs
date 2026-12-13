@@ -6,8 +6,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::MetaError;
+use crate::codec;
 
 const VERSION: u8 = 1;
+/// What a record of this kind is called in an error.
+const WHAT: &str = "share state";
 
 /// The durable state of a record, as Kafka's share coordinator stores it. A record that a consumer holds (acquired) is
 /// stored as available: a lock does not outlive the broker that granted it.
@@ -47,16 +50,14 @@ pub struct ShareState {
 
 impl ShareState {
     pub(crate) fn encode(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, vec![VERSION])
-            .map_err(|e| MetaError::Corrupt(format!("a share state cannot be written: {e}")))
+        codec::encode(self, VERSION, WHAT)
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, MetaError> {
-        let corrupt = |why: &str| MetaError::Corrupt(format!("share state: {why}"));
-        let (version, body) = bytes.split_first().ok_or_else(|| corrupt("empty"))?;
-        match *version {
-            VERSION => postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string())),
-            _ => Err(corrupt(&format!("version {version} is not known"))),
+        let (version, body) = codec::split(bytes, WHAT)?;
+        match version {
+            VERSION => codec::body(body, WHAT),
+            _ => Err(codec::unknown_version(WHAT, version)),
         }
     }
 }

@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use kafka_broker::GroupState;
 use kafka_wire::api::Response;
 
 use super::protocol;
@@ -42,8 +43,8 @@ pub async fn listed(b: &Backend) -> Vec<Listed> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Described {
     pub protocol: GroupProtocol,
-    /// Kafka's state word.
-    pub state: String,
+    /// Its state, read from Kafka's word; `None` for a word Kafka does not use.
+    pub state: Option<GroupState>,
     pub protocol_type: Option<String>,
     pub assignor: Option<String>,
     pub generation: i32,
@@ -106,7 +107,7 @@ fn classic(g: &kafka_wire::messages::describe_groups_response::DescribedGroup) -
         .collect();
     Described {
         protocol: GroupProtocol::Classic,
-        state: g.group_state.to_string(),
+        state: GroupState::parse(g.group_state.as_str()),
         protocol_type: Some(g.protocol_type.to_string()).filter(|p| !p.is_empty()),
         assignor: Some(g.protocol_data.to_string()).filter(|p| !p.is_empty()),
         generation: 0,
@@ -139,7 +140,7 @@ fn consumer(
         .collect();
     Described {
         protocol: GroupProtocol::Consumer,
-        state: g.group_state.to_string(),
+        state: GroupState::parse(g.group_state.as_str()),
         protocol_type: Some("consumer".to_owned()),
         assignor: Some(g.assignor_name.to_string()).filter(|p| !p.is_empty()),
         generation: g.group_epoch,
@@ -159,9 +160,14 @@ pub async fn describe(b: &Backend, ids: &[String]) -> HashMap<String, Described>
     let mut again: Vec<String> = Vec::new();
     if let Ok(Response::DescribeGroups(r)) = b.call(requests::describe_groups(ids)).await {
         // From v6 (KIP-1043) a group this API does not describe is Dead with GROUP_ID_NOT_FOUND (69): asked of the others too.
-        for g in r.groups.iter().filter(|g| matches!(g.error_code, 0 | 69)) {
+        for g in r.groups.iter().filter(|g| {
+            matches!(
+                kafka_wire::ResponseError::try_from_code(g.error_code),
+                None | Some(kafka_wire::ResponseError::GroupIdNotFound)
+            )
+        }) {
             let id = g.group_id.0.to_string();
-            if g.group_state.as_str() == "Dead" {
+            if GroupState::parse(g.group_state.as_str()) == Some(GroupState::Dead) {
                 again.push(id);
             } else {
                 out.insert(id, classic(g));
@@ -231,7 +237,7 @@ fn share(g: &kafka_wire::messages::share_group_describe_response::DescribedGroup
         .collect();
     Described {
         protocol: GroupProtocol::Share,
-        state: g.group_state.to_string(),
+        state: GroupState::parse(g.group_state.as_str()),
         protocol_type: Some("share".to_owned()),
         assignor: Some(g.assignor_name.to_string()).filter(|p| !p.is_empty()),
         generation: g.group_epoch,

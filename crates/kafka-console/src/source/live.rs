@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use super::{Live, Source, now_ms};
+use super::{Live, Source};
 use crate::gather;
 use crate::live_words::Limits as RequestLimits;
 use crate::model::{
@@ -22,7 +22,7 @@ impl Live {
     }
 
     fn tape(&self, q: &WireQuery) -> LiveView {
-        let now = now_ms();
+        let now = kafka_wire::ids::TimestampMs::now().get();
         let mut v = self
             .recorder
             .as_ref()
@@ -56,7 +56,15 @@ impl Source {
             Self::Live(l) => {
                 let d = l.recorder.as_ref()?.get(id)?;
                 let limits = match d.topics.first() {
-                    Some((t, _)) if matches!(d.row.code, 10 | 87) => {
+                    Some((t, _))
+                        if matches!(
+                            kafka_wire::ResponseError::try_from_code(d.row.code),
+                            Some(
+                                kafka_wire::ResponseError::MessageTooLarge
+                                    | kafka_wire::ResponseError::InvalidRecord
+                            )
+                        ) =>
+                    {
                         gather::request_limits(&l.backend, t).await
                     }
                     _ => RequestLimits::default(),
@@ -75,9 +83,9 @@ impl Source {
                 ClientsView {
                     rows: vec![],
                     connections: 0,
-                    now_ms: now_ms(),
+                    now_ms: kafka_wire::ids::TimestampMs::now().get(),
                 },
-                |r| r.clients(now_ms()),
+                |r| r.clients(kafka_wire::ids::TimestampMs::now().get()),
             ),
             #[cfg(any(test, feature = "examples"))]
             Self::Fixture => crate::fixtures_live::clients(),

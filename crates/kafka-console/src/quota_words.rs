@@ -1,7 +1,7 @@
 //! The words of the quotas on the Access page: a limit, a rate, and who a quota holds, in the console's voice. Pure: every
 //! sentence is a function of its arguments.
 
-use kafka_broker::bytes_words;
+use kafka_broker::amounts::bytes;
 
 /// A value as `kafka-configs.sh` takes it and Kafka lists it: a whole number without a fraction, else the shortest decimal.
 #[must_use]
@@ -19,7 +19,7 @@ pub fn value_text(v: f64) -> String {
     reason = "a rate in bytes a second, rounded down and never below zero"
 )]
 fn bytes_a_second(v: f64) -> String {
-    format!("{}/s", bytes_words(v.max(0.0) as u64))
+    format!("{}/s", bytes(v.max(0.0) as u64))
 }
 
 /// A number with at most one decimal: `12.5`, `3`.
@@ -86,10 +86,7 @@ mod tests {
 
     #[test]
     fn a_limit_says_its_unit() {
-        assert_eq!(
-            limit("producer_byte_rate", 1_048_576.0),
-            "1.0 MiB/s produced"
-        );
+        assert_eq!(limit("producer_byte_rate", 1_048_576.0), "1 MiB/s produced");
         assert_eq!(limit("consumer_byte_rate", 100.0), "100 B/s fetched");
         assert_eq!(
             limit("request_percentage", 12.5),

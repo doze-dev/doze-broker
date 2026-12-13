@@ -7,7 +7,6 @@ use kafka_storage::fs::Space;
 use crate::gather::data::{assemble, row};
 use crate::growth::Rates;
 use crate::model::{Cleanup, DataView, EmptyTopicView};
-use crate::source::now_ms;
 use crate::{data_words, fixtures_topics};
 
 const MIB: u64 = 1 << 20;
@@ -26,7 +25,7 @@ fn keeps(cleanup: Cleanup, age: Option<i64>) -> Keeps {
 /// The market's usage: every topic of the list, a metadata store, a directory left by a lost store.
 #[must_use]
 pub fn usage() -> DataUsage {
-    let now = now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let list = fixtures_topics::topics("", false, None);
     let mut topics: Vec<TopicUsage> = list
         .rows
@@ -74,7 +73,7 @@ pub fn usage() -> DataUsage {
 #[must_use]
 pub fn view() -> DataView {
     let u = usage();
-    let now = now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let list = fixtures_topics::topics("", false, None);
     let rates = Rates {
         per_hour: [

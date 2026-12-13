@@ -10,6 +10,8 @@ use std::net::SocketAddr;
 use anyhow::{Result, bail};
 use clap::Args;
 
+use crate::addresses::REGISTRY_ADDR;
+
 /// The flags, as clap reads them (flattened into the command line).
 #[derive(Debug, Clone, Args)]
 #[command(next_help_heading = "Schema registry")]
@@ -29,8 +31,6 @@ pub(crate) struct RegistryArgs {
     pub(crate) schema_registry_tls: bool,
 }
 
-/// The default address beside a broker on a fixed port.
-pub(crate) const DEFAULT_ADDR: &str = "127.0.0.1:8081";
 /// The address beside a broker on port 0.
 const ANY_PORT: &str = "127.0.0.1:0";
 
@@ -75,7 +75,7 @@ pub(super) fn setup(
     let addr = match &args.schema_registry_addr {
         Some(a) => a.trim().to_owned(),
         None if listen.port() == 0 => ANY_PORT.to_owned(),
-        None => DEFAULT_ADDR.to_owned(),
+        None => REGISTRY_ADDR.to_owned(),
     };
     let Some((host, port)) = addr.rsplit_once(':') else {
         bail!(
@@ -146,7 +146,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             (r.addr.as_str(), r.chosen, r.tls),
-            (DEFAULT_ADDR, false, false)
+            (REGISTRY_ADDR, false, false)
         );
         let (r, _) = setup(
             &args(true, None, true),

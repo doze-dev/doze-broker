@@ -5,7 +5,7 @@ use kafka_wire::messages::ApiKey;
 use super::errors::{self, Class};
 use super::facts::Facts;
 use super::row::Row;
-use crate::format::{bytes, number};
+use kafka_broker::amounts::{bytes, count, number};
 
 /// The first topic and partition as `orders-0`, or the topic alone when several partitions were named.
 fn first_target(f: &Facts) -> Option<(String, Option<String>)> {
@@ -94,14 +94,6 @@ pub fn target(row: &Row) -> (String, Option<String>) {
     )
 }
 
-fn plural(n: u32, one: &str, many: &str) -> String {
-    format!(
-        "{} {}",
-        number(i64::from(n)),
-        if n == 1 { one } else { many }
-    )
-}
-
 /// What an answered request adds: `1 record`, `1 batch, 211 B`, `9 topics`; `None` when there is nothing to add.
 #[must_use]
 pub fn done(row: &Row) -> Option<String> {
@@ -114,7 +106,7 @@ pub fn done(row: &Row) -> Option<String> {
             } else {
                 f.records
             };
-            let word = plural(n, "record", "records");
+            let word = count(n, "record", "records");
             Some(if each {
                 format!("about {word} each")
             } else {
@@ -136,16 +128,16 @@ pub fn done(row: &Row) -> Option<String> {
             let tail = if each { " each" } else { "" };
             Some(format!(
                 "{}, {}{tail}",
-                plural(b, "batch", "batches"),
+                count(b, "batch", "batches"),
                 bytes(size)
             ))
         }
-        ApiKey::Metadata => Some(plural(f.items, "topic", "topics")),
+        ApiKey::Metadata => Some(count(f.items, "topic", "topics")),
         ApiKey::ListGroups | ApiKey::DescribeGroups | ApiKey::ConsumerGroupDescribe => {
-            Some(plural(f.items, "group", "groups"))
+            Some(count(f.items, "group", "groups"))
         }
         ApiKey::ApiVersions => f.what.as_deref().map(str::to_owned),
-        ApiKey::DescribeConfigs => Some(plural(f.items, "config", "configs")),
+        ApiKey::DescribeConfigs => Some(count(f.items, "config", "configs")),
         ApiKey::JoinGroup => f.reason.as_ref().map(|r| format!("reason: {r}")),
         ApiKey::LeaveGroup => f.reason.as_ref().map(|r| format!("reason: {r}")),
         ApiKey::EndTxn => f.what.as_deref().map(str::to_owned),
@@ -161,7 +153,7 @@ pub fn refused(row: &Row) -> String {
     if let Some(note) = f.record_note.as_ref().or(f.note.as_ref()) {
         return note.to_string();
     }
-    if row.code == 10 {
+    if row.code == kafka_wire::ResponseError::MessageTooLarge.code() {
         return format!("a request of {}", bytes(u64::from(row.request_bytes)));
     }
     errors::of(row.code).map_or_else(String::new, |r| r.plain.to_owned())

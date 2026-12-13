@@ -4,6 +4,7 @@ use kafka_wire::ResponseError as E;
 
 use super::super::{Endpoint, status};
 use super::{World, active_count, beat, id, instance, join, ready_topics, refused};
+use crate::groups::GroupState;
 use crate::groups::machine::TimerKind;
 
 #[test]
@@ -53,7 +54,7 @@ fn leaving_moves_the_epoch_and_the_last_member_leaves_the_targets_at_it() {
         (w.group.epoch, w.group.assignment_epoch),
         (before + 1, before + 1)
     );
-    assert_eq!(w.group.state(), "Empty");
+    assert_eq!(w.group.state(), GroupState::Empty);
     assert!(!w.timers.contains_key(&TimerKind::Session(id("a"))));
 }
 
@@ -214,7 +215,7 @@ fn each_member_with_an_endpoint_is_told_where_every_task_is_itself_last() {
         }
         w.advance(1_000);
     }
-    assert_eq!(w.group.state(), "Stable");
+    assert_eq!(w.group.state(), GroupState::Stable);
     let e = w.group.members[&id("a")].held.epoch;
     let a = w.send(&beat("a", e, Some(w.held("a"))));
     let mut stale = beat("a", a.epoch, Some(w.held("a")));

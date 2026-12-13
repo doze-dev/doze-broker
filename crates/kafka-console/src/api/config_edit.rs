@@ -198,7 +198,7 @@ fn saved_answer(saved: ConfigSaved) -> ConfigSavedAnswer {
     }
     out.push(Span::text(format!(
         ", set on this topic. The other {} configs are unchanged; {tail}.",
-        crate::format::number(i64::try_from(others).unwrap_or(0))
+        kafka_broker::amounts::number(i64::try_from(others).unwrap_or(0))
     )));
     ConfigSavedAnswer {
         effect: m.map(|m| sentence(m, saved.pace)),
@@ -325,7 +325,7 @@ fn segments_note(key: &str, s: crate::model::SegmentsNow) -> String {
     } else {
         "once it passes the value after"
     };
-    let size = crate::format::bytes(s.largest_active);
+    let size = kafka_broker::amounts::bytes(s.largest_active);
     let each = if s.partitions == 1 {
         format!("The active segment ({size})")
     } else {
@@ -409,11 +409,11 @@ mod segments_tests {
         };
         assert_eq!(
             segments_note("segment.bytes", s(3, 4)),
-            "Its 4 sealed segments keep their size. The active segment of each of the 3 partitions (the largest is 5.0 MiB) rolls once it passes the value after."
+            "Its 4 sealed segments keep their size. The active segment of each of the 3 partitions (the largest is 5 MiB) rolls once it passes the value after."
         );
         assert_eq!(
             segments_note("segment.ms", s(1, 1)),
-            "Its 1 sealed segment keeps its size. The active segment (5.0 MiB) rolls once it is older than the value after."
+            "Its 1 sealed segment keeps its size. The active segment (5 MiB) rolls once it is older than the value after."
         );
     }
 }

@@ -239,6 +239,7 @@ fn failed(
 fn again(e: &MetaError) -> MetaError {
     match e {
         MetaError::Corrupt(why) => MetaError::Corrupt(why.clone()),
+        MetaError::Unwritable(why) => MetaError::Unwritable(why.clone()),
         MetaError::Io(io) => MetaError::Io(io::Error::new(io.kind(), io.to_string())),
         other => MetaError::Io(io::Error::other(other.to_string())),
     }

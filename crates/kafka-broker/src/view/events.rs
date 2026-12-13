@@ -7,10 +7,10 @@
 use kafka_auth::authz::{Operation, ResourceType};
 use kafka_storage::fs::Fs;
 use kafka_wire::ids::GroupId;
+use kafka_wire::ids::TimestampMs;
 
 use super::ConsoleView;
 use crate::Caller;
-use crate::clock;
 use crate::groups::Cause;
 use crate::groups::events::{EVENTS_PER_GROUP, GROUPS_KEPT, RING_BYTES, Recorded};
 use crate::groups::note::{Hold, Named, What, Why};
@@ -103,7 +103,7 @@ impl<F: Fs> ConsoleView<'_, F> {
         }
         let id = GroupId::parse(group).ok()?;
         let recorded = b.groups.events(&id).await?;
-        let now_ms = clock::now().get();
+        let now_ms = TimestampMs::now().get();
         Some(GroupEvents {
             group: group.to_owned(),
             now_ms,

@@ -5,8 +5,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::MetaError;
+use crate::codec;
 
 const VERSION: u8 = 4;
+/// What a record of this kind is called in an error.
+const WHAT: &str = "group record";
 
 /// A group's membership, as last recorded.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,17 +124,15 @@ struct V2 {
 
 impl GroupLife {
     pub(crate) fn encode(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, vec![VERSION])
-            .map_err(|e| MetaError::Corrupt(format!("a group's record cannot be written: {e}")))
+        codec::encode(self, VERSION, WHAT)
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, MetaError> {
-        let corrupt = |why: &str| MetaError::Corrupt(format!("group record: {why}"));
-        let (version, body) = bytes.split_first().ok_or_else(|| corrupt("empty"))?;
-        match *version {
-            VERSION => postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string())),
+        let (version, body) = codec::split(bytes, WHAT)?;
+        match version {
+            VERSION => codec::body(body, WHAT),
             3 => {
-                let old: V3 = postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string()))?;
+                let old: V3 = codec::body(body, WHAT)?;
                 Ok(Self {
                     live: old.live,
                     session_ms: old.session_ms,
@@ -143,7 +144,7 @@ impl GroupLife {
                 })
             }
             2 => {
-                let old: V2 = postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string()))?;
+                let old: V2 = codec::body(body, WHAT)?;
                 Ok(Self {
                     live: old.live,
                     session_ms: old.session_ms,
@@ -155,7 +156,7 @@ impl GroupLife {
                 })
             }
             1 => {
-                let old: V1 = postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string()))?;
+                let old: V1 = codec::body(body, WHAT)?;
                 Ok(Self {
                     live: old.live,
                     session_ms: old.session_ms,
@@ -166,7 +167,7 @@ impl GroupLife {
                     streams: None,
                 })
             }
-            _ => Err(corrupt(&format!("version {version} is not known"))),
+            _ => Err(codec::unknown_version(WHAT, version)),
         }
     }
 }

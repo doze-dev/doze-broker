@@ -13,6 +13,7 @@ use doze_module::caps::{Tree, Values};
 use doze_module::proto::msg::blocks::{Children, TreeNode, ValueAnswer, media};
 use doze_module::proto::msg::error::{Error, ErrorKind};
 use doze_module::{Cx, Result};
+use kafka_wire::lag::lag;
 
 use super::client::browse::Record;
 use super::client::{Client, TopicInfo};
@@ -337,10 +338,10 @@ async fn group(c: &mut Client, name: &str) -> Result<Vec<u8>> {
     let partitions: Vec<serde_json::Value> = committed
         .iter()
         .map(|(at, done)| {
-            let end = ends.get(at).copied().unwrap_or(*done);
-            let lag = (end - done).max(0);
+            let end = ends.get(at).copied();
+            let lag = lag(*done, end).behind();
             total += lag;
-            serde_json::json!({"topic": at.0, "partition": at.1, "committed": done, "end": end, "lag": lag})
+            serde_json::json!({"topic": at.0, "partition": at.1, "committed": done, "end": end.unwrap_or(*done), "lag": lag})
         })
         .collect();
     let doc = serde_json::json!({

@@ -8,8 +8,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::MetaError;
+use crate::codec;
 
 const VERSION: u8 = 2;
+/// What a record of this kind is called in an error.
+const WHAT: &str = "transaction record";
 
 /// Which transaction protocol a request spoke (Kafka's `TransactionVersion`, the `transaction.version` feature).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,19 +142,15 @@ impl TxnRecord {
     }
 
     pub(crate) fn encode(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, vec![VERSION])
-            .map_err(|e| MetaError::Corrupt(format!("a transaction record cannot be written: {e}")))
+        codec::encode(self, VERSION, WHAT)
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, MetaError> {
-        let corrupt = |why: &str| MetaError::Corrupt(format!("transaction record: {why}"));
-        let (version, body) = bytes.split_first().ok_or_else(|| corrupt("empty"))?;
-        match *version {
-            VERSION => postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string())),
-            1 => postcard::from_bytes::<V1>(body)
-                .map(Self::from)
-                .map_err(|e| corrupt(&e.to_string())),
-            _ => Err(corrupt(&format!("version {version} is not known"))),
+        let (version, body) = codec::split(bytes, WHAT)?;
+        match version {
+            VERSION => codec::body(body, WHAT),
+            1 => codec::body::<V1>(body, WHAT).map(Self::from),
+            _ => Err(codec::unknown_version(WHAT, version)),
         }
     }
 }

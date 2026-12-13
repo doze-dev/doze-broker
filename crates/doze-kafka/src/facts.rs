@@ -122,8 +122,8 @@ fn no_default(arg: &Arg) -> &'static str {
     match long(arg) {
         "advertised-host" => "the listen address",
         "advertised-port" => "the port bound",
-        "console-addr" => "127.0.0.1:9093",
-        "schema-registry-addr" => "127.0.0.1:8081",
+        "console-addr" => crate::addresses::CONSOLE_ADDR,
+        "schema-registry-addr" => crate::addresses::REGISTRY_ADDR,
         _ if matches!(arg.get_action(), ArgAction::Append) => "none",
         _ => "unset",
     }
@@ -134,7 +134,7 @@ fn pretty(name: &str, text: &str) -> String {
     if (name.ends_with("-bytes") || name.ends_with("-ms"))
         && let Ok(n) = text.parse::<i64>()
     {
-        return kafka_console::format::number(n);
+        return kafka_broker::amounts::number(n);
     }
     text.to_owned()
 }

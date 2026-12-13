@@ -50,12 +50,6 @@ struct GoOffset {
     at: Option<i64>,
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-}
-
 fn rename_note(dir: &Path) -> std::io::Result<()> {
     let go = dir.join("transactions");
     if go.is_file() {
@@ -232,7 +226,10 @@ fn offsets(go: &Db, meta: &MetaStore, left: &mut Vec<String>) -> Result<usize, S
                     offset: o.offset,
                     leader_epoch: -1,
                     metadata: o.metadata.unwrap_or_default(),
-                    committed_ms: o.at.filter(|at| *at > 0).unwrap_or_else(now_ms),
+                    committed_ms: o
+                        .at
+                        .filter(|at| *at > 0)
+                        .unwrap_or_else(|| kafka_wire::ids::TimestampMs::now().get()),
                 },
             });
     }

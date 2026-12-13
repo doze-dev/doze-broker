@@ -13,7 +13,7 @@ use kafka_wire::messages::{
 };
 
 use super::consumer_group_heartbeat::by_topic;
-use crate::groups::{Partitions, kafka_order};
+use crate::groups::{GroupState, Partitions, kafka_order};
 use crate::handlers::group_guard::Guard;
 use crate::{Broker, Caller, Outcome};
 
@@ -106,7 +106,7 @@ impl<F: Fs> Broker<F> {
                 .flatten()
                 .and_then(|l| l.consumer);
             if let Some(c) = kept {
-                out.group_state = StrBytes::from_static_str("Empty");
+                out.group_state = StrBytes::from_static_str(GroupState::Empty.word());
                 out.group_epoch = c.epoch;
                 out.assignment_epoch = c.assignment_epoch;
                 out.assignor_name = StrBytes::from_string(c.assignor);
@@ -122,7 +122,7 @@ impl<F: Fs> Broker<F> {
                 format!("Group {name} is not a consumer group."),
             );
         };
-        out.group_state = StrBytes::from_static_str(view.state);
+        out.group_state = StrBytes::from_static_str(view.state.word());
         out.group_epoch = view.epoch;
         out.assignment_epoch = view.assignment_epoch;
         out.assignor_name = StrBytes::from_static_str(view.assignor);

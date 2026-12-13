@@ -149,8 +149,8 @@ pub fn drop_form(clients: &[(String, usize)], target: &str, how: &str) -> LabOnc
             value: c.clone(),
             label: c.clone(),
             desc: Some(format!(
-                "{n} connection{} open now",
-                if *n == 1 { "" } else { "s" }
+                "{} open now",
+                kafka_broker::amounts::count(*n, "connection", "connections")
             )),
         })
         .collect();

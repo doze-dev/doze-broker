@@ -16,7 +16,7 @@ impl Source {
     pub async fn settings(&self) -> SettingsView {
         match self {
             Self::Live(l) => {
-                let now = super::now_ms();
+                let now = kafka_wire::ids::TimestampMs::now().get();
                 // The tape names the clients; a console with no recorder names none.
                 let heard = l
                     .recorder

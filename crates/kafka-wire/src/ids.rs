@@ -9,6 +9,7 @@ pub use group::{GroupId, GroupIdError, InstanceId, MAX_GROUP_ID_LEN, MemberId};
 
 pub use topic::{
     MAX_TOPIC_NAME_LEN, PartitionCount, PartitionId, TopicId, TopicName, TopicNameError,
+    is_topic_name_byte,
 };
 
 /// A position in a partition's log.
@@ -96,6 +97,16 @@ impl TimestampMs {
     #[must_use]
     pub fn get(self) -> i64 {
         self.0
+    }
+
+    /// Now, by the system's wall clock: the one place the broker, the console, the registry and the module read it
+    /// (0 for a clock set before 1970).
+    #[must_use]
+    pub fn now() -> Self {
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        Self(ms)
     }
 }
 

@@ -8,12 +8,13 @@ use kafka_broker::{GroupDetail, GroupKind};
 use super::configs;
 use super::group_read::{self as read, Commits, Described};
 use crate::backend::Backend;
-use crate::lag::{bar_percent, lag};
+use kafka_wire::lag::lag;
+
+use crate::lag::bar_percent;
 use crate::model::{
     GroupHead, GroupLagView, GroupMemberRow, GroupPhase, GroupProtocol, GroupRebalance,
     GroupShareView, LagRow, LagState, LagTopic, ShareRow,
 };
-use crate::source::now_ms;
 
 /// The most chips the switch-group row carries.
 const MOST_CHIPS: usize = 8;
@@ -47,12 +48,11 @@ pub async fn load(b: &Backend, id: &str) -> Option<Loaded> {
 }
 
 fn phase_and_protocol(l: &Loaded) -> (GroupPhase, GroupProtocol) {
-    let word = l
+    let state = l
         .detail
         .as_ref()
-        .map(|d| d.state.as_str())
-        .or_else(|| l.described.as_ref().map(|d| d.state.as_str()))
-        .unwrap_or("Empty");
+        .map(|d| d.state)
+        .or_else(|| l.described.as_ref().and_then(|d| d.state));
     let protocol = match (&l.detail, &l.described) {
         (Some(d), _) if d.kind == GroupKind::Consumer => GroupProtocol::Consumer,
         (Some(d), _) if d.kind == GroupKind::Share => GroupProtocol::Share,
@@ -60,7 +60,7 @@ fn phase_and_protocol(l: &Loaded) -> (GroupPhase, GroupProtocol) {
         (_, Some(d)) => d.protocol,
         _ => GroupProtocol::Classic,
     };
-    (GroupPhase::of(word), protocol)
+    (state.map_or(GroupPhase::Empty, GroupPhase::of), protocol)
 }
 
 /// The members, the protocol's rows with the hidden facts joined by id.
@@ -239,7 +239,7 @@ fn head(id: &str, l: &Loaded, chips: Vec<String>, topics: &[LagTopic]) -> GroupH
         commits: l.commits.len(),
         last_commit_ms,
         empty_since_ms: detail.and_then(|d| d.empty_since_ms),
-        now_ms: detail.map_or_else(now_ms, |d| d.now_ms),
+        now_ms: detail.map_or_else(|| kafka_wire::ids::TimestampMs::now().get(), |d| d.now_ms),
         session_ms: None,
         story: crate::story::facts_of(l.events.as_ref(), protocol),
     }
@@ -248,7 +248,7 @@ fn head(id: &str, l: &Loaded, chips: Vec<String>, topics: &[LagTopic]) -> GroupH
 /// Which state of the Lag page the data calls for; `expiring` is what the address asked for.
 #[must_use]
 pub fn lag_state(topics: &[LagTopic], expiring: bool) -> LagState {
-    use crate::lag::Lag;
+    use kafka_wire::lag::Lag;
     let any = |f: fn(Lag) -> bool| topics.iter().flat_map(|t| &t.rows).any(|r| f(r.lag));
     if expiring {
         LagState::Expiring

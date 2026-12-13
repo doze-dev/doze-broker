@@ -6,7 +6,8 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::Result;
-use kafka_broker::{DataUsage, bytes_words};
+use kafka_broker::DataUsage;
+use kafka_broker::amounts::bytes;
 use kafka_storage::fs::{Fs, RealFs};
 use kafka_storage::usage::walk_data_dir;
 
@@ -54,8 +55,8 @@ fn volume(dir: &Path) -> String {
     match RealFs.space(dir) {
         Ok(Some(s)) => format!(
             "the volume has {} free of {}",
-            bytes_words(s.free),
-            bytes_words(s.total)
+            bytes(s.free),
+            bytes(s.total)
         ),
         _ => "the volume's room is not known here".to_owned(),
     }
@@ -64,12 +65,7 @@ fn volume(dir: &Path) -> String {
 /// The two lines every report starts with: where, and how much of the volume.
 fn head(out: &mut dyn Write, dir: &Path, total: u64) -> Result<()> {
     writeln!(out, "Data directory  {}", dir.display())?;
-    writeln!(
-        out,
-        "On disk         {} ({})",
-        bytes_words(total),
-        volume(dir)
-    )?;
+    writeln!(out, "On disk         {} ({})", bytes(total), volume(dir))?;
     writeln!(out)?;
     Ok(())
 }
@@ -98,7 +94,7 @@ pub(super) fn stopped(u: &DataUsage, subjects: Option<usize>, out: &mut dyn Writ
             let unbounded = if t.keeps.unbounded() { "UNBOUNDED" } else { "" };
             vec![
                 t.name.clone(),
-                bytes_words(t.bytes),
+                bytes(t.bytes),
                 share(t.bytes, u.total()),
                 t.partitions.to_string(),
                 t.segments.to_string(),
@@ -132,26 +128,26 @@ fn stopped_kinds(u: &DataUsage, subjects: Option<usize>) -> Vec<Vec<String>> {
     let mut kinds = vec![
         vec![
             "Topics".to_owned(),
-            bytes_words(u.topics_bytes()),
+            bytes(u.topics_bytes()),
             format!(
                 "{}, {}",
                 count(u.topics.len(), "topic"),
                 count(partitions, "partition")
             ),
         ],
-        vec!["Metadata store".to_owned(), bytes_words(u.meta_bytes), held],
+        vec!["Metadata store".to_owned(), bytes(u.meta_bytes), held],
     ];
     if !u.strays.is_empty() {
         let names: Vec<&str> = u.strays.iter().map(|s| s.name.as_str()).collect();
         kinds.push(vec![
             "Belonging to no topic".to_owned(),
-            bytes_words(u.stray_bytes()),
+            bytes(u.stray_bytes()),
             names.join(", "),
         ]);
     }
     kinds.push(vec![
         "Other files".to_owned(),
-        bytes_words(u.other_bytes),
+        bytes(u.other_bytes),
         count(u.other_files, "file"),
     ]);
     kinds
@@ -160,7 +156,7 @@ fn stopped_kinds(u: &DataUsage, subjects: Option<usize>) -> Vec<Vec<String>> {
 /// Why each topic holds what it holds, and the way to give it back.
 fn why(u: &DataUsage, out: &mut dyn Write) -> Result<()> {
     writeln!(out, "\nWhy each holds what it holds:")?;
-    let now = now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let width = u
         .topics
         .iter()
@@ -176,12 +172,6 @@ fn why(u: &DataUsage, out: &mut dyn Write) -> Result<()> {
         "\nJudged with the broker's default flags: a broker started with --retention-ms or --retention-bytes bounds the topics that set no retention of their own.\nTo give space back (broker stopped): doze-kafka data empty --topic NAME, data empty --all-topics, data erase --everything."
     )?;
     Ok(())
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 /// With the broker running: the files alone, nothing opened for writing, the metadata store not opened at all.
@@ -209,7 +199,7 @@ pub(super) fn running(dir: &Path, out: &mut dyn Write) -> Result<()> {
         &[
             vec![
                 "Partitions".to_owned(),
-                bytes_words(partition_bytes),
+                bytes(partition_bytes),
                 format!(
                     "{} of {}",
                     counted(walked.partitions.len(), "directory", "directories"),
@@ -218,12 +208,12 @@ pub(super) fn running(dir: &Path, out: &mut dyn Write) -> Result<()> {
             ],
             vec![
                 "Metadata store".to_owned(),
-                bytes_words(walked.meta_bytes),
+                bytes(walked.meta_bytes),
                 "meta.redb".to_owned(),
             ],
             vec![
                 "Other files".to_owned(),
-                bytes_words(walked.other_bytes),
+                bytes(walked.other_bytes),
                 count(walked.other_files, "file"),
             ],
         ],
@@ -233,10 +223,10 @@ pub(super) fn running(dir: &Path, out: &mut dyn Write) -> Result<()> {
     }
     let rows: Vec<Vec<String>> = by_size
         .iter()
-        .map(|(name, (bytes, parts, segs))| {
+        .map(|(name, (size, parts, segs))| {
             let cells = [
-                bytes_words(*bytes),
-                share(*bytes, total),
+                bytes(*size),
+                share(*size, total),
                 parts.to_string(),
                 segs.to_string(),
             ];

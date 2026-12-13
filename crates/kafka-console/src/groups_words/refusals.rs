@@ -1,49 +1,9 @@
-//! Kafka's own descriptions of the codes a group write answers, and the console's reading of each refusal.
+//! The console's reading of each refused group write.
+
+use kafka_wire::ResponseError as E;
 
 use super::span_ms;
 use crate::model::{GroupHead, GroupSpan as S, RefusalStep};
-use crate::refusal::{code_name, refusal};
-
-// --- Kafka's words and the console's reading of a refusal ---
-
-/// Kafka's own description of the codes a group write can answer (its `Errors.java`).
-#[must_use]
-pub fn description(code: i16) -> &'static str {
-    match code {
-        3 => "This server does not host this topic-partition.",
-        12 => "The metadata field of the offset request was too large.",
-        14 => "The coordinator is loading and hence can't process requests.",
-        15 => "The coordinator is not available.",
-        16 => "This is not the correct coordinator.",
-        22 => "Specified group generation id is not valid.",
-        24 => "The configured groupId is invalid.",
-        25 => "The coordinator is not aware of this member.",
-        27 => "The group is rebalancing, so a rejoin is needed.",
-        29 => "Topic authorization failed.",
-        30 => "Group authorization failed.",
-        68 => "The group is not empty.",
-        69 => "The group id does not exist.",
-        82 => {
-            "The broker rejected this static consumer since another consumer with the same group.instance.id has registered with a different member.id."
-        }
-        86 => {
-            "Deleting offsets of a topic is forbidden while the consumer group is actively subscribed to it."
-        }
-        113 => {
-            "The member epoch is stale. The member must retry after receiving its updated member epoch via the ConsumerGroupHeartbeat API."
-        }
-        _ => "The server experienced an unexpected error when processing the request.",
-    }
-}
-
-/// Kafka's code and sentence for an answer to a group write.
-#[must_use]
-pub fn kafka_refusal(code: i16) -> crate::model::Refusal {
-    let mut r = refusal(code, None);
-    r.name = code_name(code);
-    description(code).clone_into(&mut r.message);
-    r
-}
 
 fn members_now(h: &GroupHead) -> String {
     match h.members.len() {
@@ -79,8 +39,8 @@ fn leave_step(h: &GroupHead, then: &str) -> RefusalStep {
 /// The rule and the steps for a reset that Kafka refused.
 #[must_use]
 pub fn reset_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
-    match code {
-        25 | 22 | 27 => (
+    match E::try_from_code(code) {
+        Some(E::UnknownMemberId | E::IllegalGeneration | E::RebalanceInProgress) => (
             vec![S::text(format!(
                 "A commit with no generation, which is what a reset is, is accepted only while the group has no members. {} {}, so Kafka asks which member is committing.",
                 h.id,
@@ -121,8 +81,8 @@ pub fn reset_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
 /// The rule and the steps for a group delete that Kafka refused.
 #[must_use]
 pub fn delete_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
-    match code {
-        68 => (
+    match E::try_from_code(code) {
+        Some(E::NonEmptyGroup) => (
             vec![S::text(
                 "DeleteGroups checks in this order: a group with members is refused; an empty one is deleted with its offsets; a group with nothing in it is not found (GROUP_ID_NOT_FOUND, 69).",
             )],
@@ -133,7 +93,7 @@ pub fn delete_reading(h: &GroupHead, code: i16) -> (Vec<S>, Vec<RefusalStep>) {
                 value: members_now(h),
             }],
         ),
-        69 => (
+        Some(E::GroupIdNotFound) => (
             vec![S::text(
                 "The group has no members, no committed offsets and no record: there is nothing to delete.",
             )],

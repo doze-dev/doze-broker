@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clockUtc, duration, hhmmUtc, number, plural } from "./format";
+import { bytes, clockUtc, duration, hhmmUtc, number, plural } from "./format";
 import { intervalMs, parseInterval } from "./refresh";
 import { parseRecents, pushRecent } from "./recents";
 
@@ -22,6 +22,27 @@ describe("format", () => {
     expect(duration(3 * 86400_000 + 4 * 3600_000)).toBe("3 d 4 h");
     expect(duration(-5)).toBe("0 s");
   });
+  test("bytes: the server's table (kafka-broker/src/amounts.rs)", () => {
+    const table: [number, string][] = [
+      [0, "0 B"],
+      [1023, "1023 B"],
+      [1024, "1 KiB"],
+      [1536, "1.5 KiB"],
+      [10 * 1024 - 1, "9.9 KiB"],
+      [10 * 1024, "10 KiB"],
+      [1024 * 1024 - 1, "1023 KiB"],
+      [1024 * 1024, "1 MiB"],
+      [8_283_750, "7.8 MiB"],
+      [41_628_876, "39 MiB"],
+      [2 ** 30, "1 GiB"],
+      [5 * 2 ** 40, "5 TiB"],
+      [3 * 2 ** 50, "3072 TiB"],
+    ];
+    for (const [n, want] of table) expect(bytes(n)).toBe(want);
+    expect(bytes(4_200_000, true)).toBe("4.2 MB");
+    expect(bytes(999, true)).toBe("999 B");
+  });
+
   test("plural", () => {
     expect(plural(1, "topic")).toBe("1 topic");
     expect(plural(1200, "topic")).toBe("1,200 topics");

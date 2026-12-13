@@ -9,6 +9,7 @@
 mod support;
 
 use kafka_wire::batch::build::BatchBuilder;
+use kafka_wire::ids::TimestampMs;
 use support::{records, rig, stored, topic, with_config};
 
 fn rec(delta: i64, key: bool) -> kafka_wire::batch::build::Rec {
@@ -19,13 +20,6 @@ fn rec(delta: i64, key: bool) -> kafka_wire::batch::build::Rec {
         value: Some(b"v".to_vec()),
         headers: vec![],
     }
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64
 }
 
 #[tokio::test]
@@ -39,7 +33,9 @@ async fn a_topic_that_compacts_refuses_a_record_with_no_key_in_kafkas_words() {
         false,
     )
     .await;
-    let batch = BatchBuilder::from_records(now_ms(), &[rec(0, true), rec(0, false)]).build();
+    let batch =
+        BatchBuilder::from_records(TimestampMs::now().get(), &[rec(0, true), rec(0, false)])
+            .build();
     let r = rig.produce(1, "log", 0, batch.clone()).await;
     assert_eq!(
         (r.error_code, r.base_offset, r.log_start_offset),
@@ -69,7 +65,9 @@ async fn a_create_time_record_outside_the_topics_bounds_of_the_clock_is_invalid_
         "60000",
     );
     rig.create(vec![bounded], false).await;
-    let at = |delta: i64| BatchBuilder::from_records(now_ms() + delta, &[rec(0, true)]).build();
+    let at = |delta: i64| {
+        BatchBuilder::from_records(TimestampMs::now().get() + delta, &[rec(0, true)]).build()
+    };
     assert_eq!(rig.produce(1, "t", 0, at(0)).await.error_code, 0);
     for (label, delta) in [("too far ahead", 600_000), ("too far behind", -600_000)] {
         let r = rig.produce(1, "t", 0, at(delta)).await;
@@ -90,7 +88,7 @@ async fn a_malformed_record_is_invalid_record_and_nothing_is_stored() {
     let one = kafka_wire::batch::build::encode_records(&[rec(0, true)]);
     let batch = BatchBuilder::new()
         .records(3)
-        .timestamps(now_ms(), now_ms())
+        .timestamps(TimestampMs::now().get(), TimestampMs::now().get())
         .body(one)
         .build();
     let r = rig.produce(1, "t", 0, batch).await;
@@ -109,7 +107,7 @@ async fn a_malformed_record_is_invalid_record_and_nothing_is_stored() {
 async fn the_newest_timestamp_a_log_keeps_is_the_records_and_not_the_producers_claim() {
     let rig = rig();
     rig.create(vec![topic("t", 1)], false).await;
-    let first = now_ms() - 10_000;
+    let first = TimestampMs::now().get() - 10_000;
     // The header claims a time a day ahead; the records say 7 seconds after the first.
     let claim = BatchBuilder::from_records(first, &[rec(0, true), rec(7_000, true)])
         .timestamps(first, first + 86_400_000)
@@ -138,7 +136,7 @@ async fn a_compressed_batch_is_read_and_stored_as_it_came() {
     let batch = BatchBuilder::new()
         .records(2)
         .attributes(1)
-        .timestamps(now_ms(), now_ms() + 3)
+        .timestamps(TimestampMs::now().get(), TimestampMs::now().get() + 3)
         .body(body.clone())
         .build();
     let r = rig.produce(-1, "t", 0, batch).await;
@@ -170,7 +168,9 @@ fn drop_cut() -> kafka_storage::sim::Cut {
 async fn a_topic_with_no_bounds_of_its_own_refuses_a_record_stamped_more_than_an_hour_ahead() {
     let rig = rig();
     rig.create(vec![topic("t", 1)], false).await;
-    let at = |delta: i64| BatchBuilder::from_records(now_ms() + delta, &[rec(0, true)]).build();
+    let at = |delta: i64| {
+        BatchBuilder::from_records(TimestampMs::now().get() + delta, &[rec(0, true)]).build()
+    };
     assert_eq!(
         rig.produce(1, "t", 0, at(3_000_000)).await.error_code,
         0,
@@ -218,7 +218,7 @@ async fn a_topic_that_stores_another_codec_has_the_batch_written_again_in_it_and
     let batch = BatchBuilder::new()
         .records(5)
         .attributes(1)
-        .timestamps(now_ms(), now_ms() + 4)
+        .timestamps(TimestampMs::now().get(), TimestampMs::now().get() + 4)
         .body(gz.finish().unwrap())
         .build();
     assert!(batch.len() < 2000, "it is within the limit as it arrives");
@@ -247,7 +247,7 @@ async fn a_topic_that_stores_another_codec_has_the_batch_written_again_in_it_and
 async fn a_transactional_bit_on_a_batch_with_no_producer_is_stored_like_any_other() {
     let rig = rig();
     rig.create(vec![topic("t", 1)], false).await;
-    let batch = BatchBuilder::from_records(now_ms(), &[rec(0, true)])
+    let batch = BatchBuilder::from_records(TimestampMs::now().get(), &[rec(0, true)])
         .attributes(0x10)
         .build();
     // (With a transactional id: without one the request is refused whole, as Kafka does.)

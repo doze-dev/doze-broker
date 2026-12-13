@@ -7,7 +7,8 @@ pub use super::group_span::GroupSpan;
 use super::group_states::GroupStates;
 use super::group_streams::GroupStreamsView;
 use super::write::{Lines, Refusal};
-use crate::lag::Lag;
+use kafka_broker::GroupState;
+use kafka_wire::lag::Lag;
 
 /// Which protocol the group speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -41,16 +42,16 @@ pub enum GroupPhase {
 }
 
 impl GroupPhase {
-    /// Kafka's state word, mapped: unknown words are the nearest honest one.
+    /// The phase a group's state is shown as (a Dead group, which only an API of another kind reports, as Empty).
     #[must_use]
-    pub fn of(word: &str) -> Self {
-        match word {
-            "Stable" => Self::Stable,
-            "PreparingRebalance" | "CompletingRebalance" => Self::Rebalancing,
-            "Assigning" => Self::Assigning,
-            "Reconciling" => Self::Reconciling,
-            "NotReady" => Self::NotReady,
-            _ => Self::Empty,
+    pub const fn of(state: GroupState) -> Self {
+        match state {
+            GroupState::Stable => Self::Stable,
+            GroupState::PreparingRebalance | GroupState::CompletingRebalance => Self::Rebalancing,
+            GroupState::Assigning => Self::Assigning,
+            GroupState::Reconciling => Self::Reconciling,
+            GroupState::NotReady => Self::NotReady,
+            GroupState::Empty | GroupState::Dead => Self::Empty,
         }
     }
 

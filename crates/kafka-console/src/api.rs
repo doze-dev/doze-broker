@@ -331,7 +331,7 @@ async fn jump(State(s): State<Shared>, RawQuery(query): RawQuery) -> Response {
         .unwrap_or("")
         .trim()
         .chars()
-        .take(249)
+        .take(kafka_wire::ids::MAX_TOPIC_NAME_LEN)
         .collect();
     let want = q.to_lowercase();
     let topics: Vec<String> = s

@@ -35,7 +35,10 @@ pub async fn read(b: &Backend) -> AccessQuotas {
         Ok(Response::DescribeClientQuotas(r)) => {
             Err(refusal(r.error_code, r.error_message.as_deref()))
         }
-        _ => Err(refusal(-1, Some("The broker did not answer."))),
+        _ => Err(refusal(
+            kafka_wire::ResponseError::UnknownServerError.code(),
+            Some("The broker did not answer."),
+        )),
     };
     let clients = b
         .client_quotas()
@@ -167,9 +170,15 @@ pub async fn alter(b: &Backend, p: &QuotaPost) -> Result<(), Refusal> {
         Ok(Response::AlterClientQuotas(r)) => match r.entries.first() {
             Some(e) if e.error_code != 0 => Err(refusal(e.error_code, e.error_message.as_deref())),
             Some(_) => Ok(()),
-            None => Err(refusal(-1, Some("The broker answered for no entity."))),
+            None => Err(refusal(
+                kafka_wire::ResponseError::UnknownServerError.code(),
+                Some("The broker answered for no entity."),
+            )),
         },
-        _ => Err(refusal(-1, Some("The broker did not answer."))),
+        _ => Err(refusal(
+            kafka_wire::ResponseError::UnknownServerError.code(),
+            Some("The broker did not answer."),
+        )),
     }
 }
 
@@ -240,6 +249,6 @@ mod tests {
         assert_eq!(rows[0].client_id, "b");
         assert_eq!((rows[0].muted_ms, rows[1].muted_ms), (500, 0));
         assert_eq!(rows[0].share, Some(200));
-        assert_eq!(rows[0].rate, "2.0 KiB/s");
+        assert_eq!(rows[0].rate, "2 KiB/s");
     }
 }

@@ -8,14 +8,13 @@ use crate::backend::Backend;
 use crate::data_words;
 use crate::growth::{Growth, Rates};
 use crate::model::{DataTopicRow, DataView, EmptyTopicView, VolumeView};
-use crate::source::now_ms;
 
 /// The Data page; `None` if the console may not describe the cluster. `subjects` is the registry's count, if there is one.
 pub async fn view(b: &Backend, growth: &Growth, subjects: Option<usize>) -> Option<DataView> {
     let usage = b.data_usage().await?;
     let ongoing = txns::ongoing(b).await;
     let readers = readers::all(b).await;
-    let now = now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let sizes: Vec<(String, u64)> = usage
         .topics
         .iter()
@@ -55,7 +54,7 @@ pub async fn alarm(b: &Backend, growth: &Growth) -> Option<crate::model::DiskAla
         .iter()
         .map(|t| (t.name.clone(), t.bytes))
         .collect();
-    growth.note(now_ms(), &sizes);
+    growth.note(kafka_wire::ids::TimestampMs::now().get(), &sizes);
     let alarm = data_words::alarm(&usage);
     growth.set_alarm(alarm.clone());
     alarm

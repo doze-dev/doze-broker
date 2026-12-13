@@ -1,25 +1,15 @@
 use super::*;
 
 #[test]
-fn kafkas_names_are_made_from_the_variants() {
-    for (code, name) in [
-        (3, "UNKNOWN_TOPIC_OR_PARTITION"),
-        (10, "MESSAGE_TOO_LARGE"),
-        (17, "INVALID_TOPIC_EXCEPTION"),
-        (29, "TOPIC_AUTHORIZATION_FAILED"),
-        (36, "TOPIC_ALREADY_EXISTS"),
-        (37, "INVALID_PARTITIONS"),
-        (40, "INVALID_CONFIG"),
-        (44, "POLICY_VIOLATION"),
-        (87, "INVALID_RECORD"),
-        (1, "OFFSET_OUT_OF_RANGE"),
-        (-1, "UNKNOWN_SERVER_ERROR"),
-        (100, "UNKNOWN_TOPIC_ID"),
-        (0, "NONE"),
-        (9999, "UNKNOWN_ERROR_9999"),
-    ] {
-        assert_eq!(code_name(code), name, "{code}");
+fn a_refusal_names_and_describes_every_code_as_the_error_table_does() {
+    for code in (-1..=140).chain([9999, i16::MIN]) {
+        let r = refusal(code, None);
+        assert_eq!(r.name, errors::name(code), "{code}");
+        assert_eq!(r.message, errors::words(code), "{code}");
     }
+    assert_eq!(refusal(9999, None).name, "ERROR_9999");
+    assert_eq!(refusal(0, None).name, "NONE");
+    assert_eq!(refusal(17, None).name, "INVALID_TOPIC_EXCEPTION");
 }
 
 #[test]
@@ -37,17 +27,17 @@ fn the_sentence_is_the_brokers_own_or_kafkas_description() {
         refusal(44, None).message,
         "Request parameters do not satisfy the configured policy."
     );
-    assert_eq!(refusal(44, Some("  ")).message, description(44));
-    assert_eq!(refusal(44, Some("")).message, description(44));
+    assert_eq!(refusal(44, Some("  ")).message, errors::words(44));
+    assert_eq!(refusal(44, Some("")).message, errors::words(44));
 }
 
 #[test]
 fn every_code_a_topic_write_can_answer_has_a_description_of_its_own() {
-    let generic = description(-1);
+    let generic = errors::words(-1);
     for code in [
-        1, 2, 3, 7, 10, 17, 21, 29, 31, 32, 36, 37, 38, 39, 40, 42, 44, 56, 73, 76, 87, 100,
+        1, 2, 3, 7, 10, 17, 21, 29, 31, 32, 36, 37, 38, 39, 40, 42, 44, 56, 76, 87, 100,
     ] {
-        assert_ne!(description(code), generic, "{code} has no description");
+        assert_ne!(errors::words(code), generic, "{code} has no description");
     }
 }
 

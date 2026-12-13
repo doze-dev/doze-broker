@@ -8,7 +8,7 @@ use kafka_wire::StrBytes;
 use kafka_wire::messages::list_groups_response::ListedGroup;
 use kafka_wire::messages::{GroupId as WireGroupId, ListGroupsRequest, ListGroupsResponse};
 
-use super::describe_groups::state_name;
+use crate::groups::GroupState;
 use crate::{Broker, Caller, Outcome, blocking};
 
 impl<F: Fs> Broker<F> {
@@ -22,11 +22,14 @@ impl<F: Fs> Broker<F> {
         let sees_all = guard.cluster(Operation::Describe);
         let mut resp = ListGroupsResponse::default();
         // (protocol type, state, group type)
-        let mut all: BTreeMap<String, (String, &'static str, &'static str)> = BTreeMap::new();
+        let mut all: BTreeMap<String, (String, GroupState, &'static str)> = BTreeMap::new();
         match blocking::run(|| self.meta.groups_with_offsets()) {
             Ok(ids) => {
                 for id in ids {
-                    all.insert(id.to_string(), (String::new(), "Empty", "classic"));
+                    all.insert(
+                        id.to_string(),
+                        (String::new(), GroupState::Empty, "classic"),
+                    );
                 }
             }
             Err(e) => {
@@ -45,7 +48,10 @@ impl<F: Fs> Broker<F> {
             } else {
                 "classic"
             };
-            all.insert(id.to_string(), (life.protocol_type, "Empty", kind));
+            all.insert(
+                id.to_string(),
+                (life.protocol_type, GroupState::Empty, kind),
+            );
         }
         for (id, d) in self.groups.list().await {
             let listed = match (&d.consumer, &d.share, &d.streams) {
@@ -54,7 +60,7 @@ impl<F: Fs> Broker<F> {
                 (None, None, Some(s)) => (String::from("streams"), s.state, "streams"),
                 (None, None, None) => (
                     d.protocol_type.unwrap_or_default(),
-                    state_name(d.state),
+                    GroupState::from(d.state),
                     "classic",
                 ),
             };
@@ -78,7 +84,7 @@ impl<F: Fs> Broker<F> {
             let mut g = ListedGroup::default();
             g.group_id = WireGroupId(StrBytes::from_string(id));
             g.protocol_type = StrBytes::from_string(protocol_type);
-            g.group_state = StrBytes::from_static_str(state);
+            g.group_state = StrBytes::from_static_str(state.word());
             g.group_type = StrBytes::from_static_str(group_type);
             resp.groups.push(g);
         }
@@ -89,9 +95,9 @@ impl<F: Fs> Broker<F> {
 /// What a state filter is matched against. A streams group's states are matched as Kafka's `StreamsGroupState` spells
 /// them in lower case (`not_ready`), so a filter of `NotReady` (what Kafka's Admin client sends) matches nothing, as on
 /// Kafka 4.4.0; the other kinds' states are matched as they are named.
-fn state_key(group_type: &str, state: &'static str) -> &'static str {
+fn state_key(group_type: &str, state: GroupState) -> &'static str {
     match (group_type, state) {
-        ("streams", "NotReady") => "not_ready",
-        _ => state,
+        ("streams", GroupState::NotReady) => "not_ready",
+        _ => state.word(),
     }
 }

@@ -4,8 +4,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::MetaError;
+use crate::codec;
 
 const VERSION: u8 = 1;
+/// What a record of this kind is called in an error.
+const WHAT: &str = "ACL record";
 
 /// One ACL. Two records with the same seven fields are the same ACL.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -30,22 +33,15 @@ impl AclRecord {
     /// What the table is keyed by: the seven fields and nothing else, so that a repeat lands on the same row
     /// whatever version wrote it.
     pub(crate) fn key(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, Vec::new())
-            .map_err(|e| MetaError::Corrupt(format!("an ACL cannot be written: {e}")))
+        codec::key(self, WHAT)
     }
 
     pub(crate) fn encode(&self) -> Result<Vec<u8>, MetaError> {
-        postcard::to_extend(self, vec![VERSION])
-            .map_err(|e| MetaError::Corrupt(format!("an ACL cannot be written: {e}")))
+        codec::encode(self, VERSION, WHAT)
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, MetaError> {
-        let corrupt = |why: &str| MetaError::Corrupt(format!("ACL record: {why}"));
-        let (version, body) = bytes.split_first().ok_or_else(|| corrupt("empty"))?;
-        if *version != VERSION {
-            return Err(corrupt(&format!("version {version} is not known")));
-        }
-        postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string()))
+        codec::decode(bytes, VERSION, WHAT)
     }
 }
 

@@ -275,10 +275,11 @@ pub async fn produce(w: &World, topic: &str, partition: i32, n: usize) {
             headers: vec![],
         })
         .collect();
-    let batch = BatchBuilder::from_records(kafka_console::source::now_ms() - 10_000, &recs)
-        .last_offset_delta(i32::try_from(n).unwrap() - 1)
-        .attributes(0)
-        .build();
+    let batch =
+        BatchBuilder::from_records(kafka_wire::ids::TimestampMs::now().get() - 10_000, &recs)
+            .last_offset_delta(i32::try_from(n).unwrap() - 1)
+            .attributes(0)
+            .build();
     let mut p = PartitionProduceData::default();
     p.index = partition;
     p.records = Some(batch);

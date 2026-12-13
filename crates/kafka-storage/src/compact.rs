@@ -3,7 +3,6 @@
 //! change, leaving the log as it is; the writer puts them in place one segment at a time, safe against a stop between
 //! any two steps (see `log/compact.rs`).
 
-mod checkpoint;
 mod job;
 mod offset_map;
 pub mod plan;
@@ -13,13 +12,11 @@ mod source;
 mod txn;
 mod types;
 
-pub(crate) use checkpoint::{read as read_checkpoint, write as write_checkpoint};
-
 /// Where cleaning last got to in the partition whose files are in `dir`: the first offset not yet cleaned (0 if no round
 /// has put its work in place). Read-only; for the console.
 #[must_use]
 pub fn checkpoint_of<F: crate::fs::Fs>(fs: &F, dir: &std::path::Path) -> i64 {
-    read_checkpoint(fs, dir).get()
+    crate::offset_file::CLEANER_CHECKPOINT.read(fs, dir).get()
 }
 pub use plan::{Facts, Limit, Params, Plan, Reading, judge, next_due, reading};
 pub use txn::AbortedTxn;

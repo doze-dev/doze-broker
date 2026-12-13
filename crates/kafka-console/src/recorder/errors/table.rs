@@ -1,13 +1,13 @@
 //! Every error code the broker serves, -1 to 133, in code order.
 
-use super::{Bad, Denied, Refused, Row, Warn, r};
+use super::{Bad, Denied, Refused, Row, UNKNOWN_WORDS, Warn, r};
 
 pub(super) const ROWS: &[Row] = &[
     r(
         -1,
         "UNKNOWN_SERVER_ERROR",
         Bad,
-        "The server experienced an unexpected error when processing the request.",
+        UNKNOWN_WORDS,
         "The broker failed on this request in a way it has no better word for.",
         "",
     ),

@@ -29,9 +29,8 @@ pub async fn choices(backend: &Backend, recorder: Option<&Recorder>) -> Choices 
             value: t.name.clone(),
             label: t.name.clone(),
             desc: Some(format!(
-                "{} partition{}{}.",
-                t.partitions,
-                if t.partitions == 1 { "" } else { "s" },
+                "{}{}.",
+                kafka_broker::amounts::count(t.partitions, "partition", "partitions"),
                 if t.cleanup == Cleanup::Delete {
                     ""
                 } else {
@@ -214,10 +213,9 @@ pub async fn rebalance_form(backend: &Backend, target: &str) -> LabOnceForm {
                 value: g.id.clone(),
                 label: g.id.clone(),
                 desc: Some(format!(
-                    "{}, {} member{}, generation {}",
+                    "{}, {}, generation {}",
                     d.state,
-                    d.members.len(),
-                    if d.members.len() == 1 { "" } else { "s" },
+                    kafka_broker::amounts::count(d.members.len(), "member", "members"),
                     d.generation
                 )),
             });

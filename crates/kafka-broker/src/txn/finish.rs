@@ -4,11 +4,12 @@ use kafka_meta::{OffsetCommit, StoredOffset};
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
 use kafka_wire::batch::{Batch, Marker, TimestampType};
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::ids::{GroupId, PartitionId, ProducerEpoch, ProducerId, TopicName};
 
 use super::entries::Entry;
 use crate::partitions::Written;
-use crate::{Broker, blocking, clock};
+use crate::{Broker, blocking};
 
 /// What went wrong and why, for the log.
 type Failure = (String, String);
@@ -60,7 +61,7 @@ impl<F: Fs> Broker<F> {
                 .filter(|(t, id)| id.get() < t.partitions.get());
             // A topic that was deleted has nothing to end.
             let Some((t, id)) = found else { continue };
-            let marker = Batch::parse(kind.batch(producer, epoch, 0, clock::now()))
+            let marker = Batch::parse(kind.batch(producer, epoch, 0, TimestampMs::now()))
                 .map_err(|err| failure("could not build a transaction marker", err))?;
             let partition =
                 self.partitions.get(&t, id).await.map_err(|err| {
@@ -88,7 +89,7 @@ impl<F: Fs> Broker<F> {
         marker: Batch,
     ) -> Result<(), Failure> {
         let pending = partition
-            .submit(marker, clock::now(), TimestampType::Create, true)
+            .submit(marker, TimestampMs::now(), TimestampType::Create, true)
             .await
             .map_err(|err| failure("could not write a transaction marker", err))?;
         match pending.await {
@@ -131,7 +132,7 @@ impl<F: Fs> Broker<F> {
                             offset: o.offset,
                             leader_epoch: o.leader_epoch,
                             metadata: o.metadata.clone(),
-                            committed_ms: clock::now().get(),
+                            committed_ms: TimestampMs::now().get(),
                         },
                     })
                 })

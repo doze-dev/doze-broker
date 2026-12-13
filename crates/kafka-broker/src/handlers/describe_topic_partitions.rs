@@ -32,7 +32,6 @@ use kafka_wire::messages::{
     TopicName as WireName,
 };
 
-use super::streams_group_heartbeat::valid_topic_name;
 use crate::{Broker, Caller};
 
 /// Kafka's `max.request.partition.size.limit` default: the most partitions one answer holds.
@@ -123,7 +122,7 @@ impl<F: Fs> Broker<F> {
                 .and_then(|n| self.meta.topic(&n));
             let Some(topic) = topic else {
                 if !all {
-                    let error = if valid_topic_name(name) {
+                    let error = if TopicName::parse(name).is_ok() {
                         ResponseError::UnknownTopicOrPartition
                     } else {
                         ResponseError::InvalidTopicException

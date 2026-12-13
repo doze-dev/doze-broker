@@ -9,6 +9,7 @@ use kafka_wire::ids::{InstanceId, MemberId};
 
 use super::topology::{Subtopology, TopicInfo, Topology};
 use super::{StreamsAnswer, StreamsGroup, StreamsHeartbeat, StreamsTiming, Task, Tasks};
+use crate::groups::GroupState;
 use crate::groups::consumer::{TopicInfo as Topic, Topics};
 use crate::groups::machine::{Answer, Effect, Millis, TimerKey, TimerKind, Token};
 
@@ -219,7 +220,7 @@ impl World {
                 assert!(a.error.is_none(), "{m}: {:?}", a.error);
                 last.insert((*m).to_owned(), a);
             }
-            if self.group.state() == "Stable" {
+            if self.group.state() == GroupState::Stable {
                 break;
             }
             self.advance(1_000);

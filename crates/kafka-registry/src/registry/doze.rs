@@ -10,7 +10,7 @@ use crate::format::SchemaType;
 
 /// Now, as [`rfc3339`] writes it.
 pub(crate) fn rfc3339_now() -> String {
-    rfc3339(super::now_ms())
+    rfc3339(kafka_wire::ids::TimestampMs::now().get())
 }
 
 /// Unix milliseconds as RFC 3339 UTC with millisecond precision; `None` for 0 (never recorded).

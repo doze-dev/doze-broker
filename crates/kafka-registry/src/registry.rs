@@ -172,12 +172,6 @@ pub struct Registry {
     clock: fn() -> i64,
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-}
-
 /// A schema's identity: its language, stored text, references and contract (Confluent's MD5 of a schema counts its
 /// metadata and rule set, so the same text with another contract is another schema).
 fn fingerprint(kind: SchemaType, text: &str, refs: &[Reference], contract: &Contract) -> [u8; 32] {
@@ -265,7 +259,7 @@ impl Registry {
             state: Mutex::new(s),
             store,
             formats,
-            clock: now_ms,
+            clock: || kafka_wire::ids::TimestampMs::now().get(),
         })
     }
 

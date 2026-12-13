@@ -47,17 +47,7 @@ impl<F: Fs> Broker<F> {
 
 /// A fresh instance id: a version 4 UUID, as the broker assigns to a client that has none.
 fn new_instance_id() -> [u8; 16] {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut bytes = [0_u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        // Without randomness two ids must still differ: the time and a count will do for a local broker.
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        bytes[..8].copy_from_slice(&COUNTER.fetch_add(1, Ordering::Relaxed).to_be_bytes());
-        bytes[8..].copy_from_slice(&now.to_be_bytes()[8..]);
-    }
+    let mut bytes = crate::random_id::random_id();
     // Version 4, variant 10: the fixed bits of a random UUID.
     if let Some(b) = bytes.get_mut(6) {
         *b = (*b & 0x0f) | 0x40;

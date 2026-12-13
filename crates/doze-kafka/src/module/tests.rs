@@ -283,6 +283,26 @@ fn a_topic_name_is_what_kafka_takes() {
     assert!(bad_topic_name(".").is_some());
     assert!(bad_topic_name("..").is_some());
     assert!(bad_topic_name(&"a".repeat(249)).is_none());
+    // The module, the broker and the console judge a name by one rule: kafka-wire's.
+    for name in [
+        "",
+        ".",
+        "..",
+        "...",
+        "a b",
+        "é",
+        "ok",
+        "a/b",
+        "_-.",
+        &"x".repeat(249),
+        &"x".repeat(250),
+    ] {
+        assert_eq!(
+            bad_topic_name(name).is_none(),
+            kafka_wire::ids::TopicName::parse(name).is_ok(),
+            "{name}"
+        );
+    }
     assert!(bad_topic_name(&"a".repeat(250)).is_some());
     assert!(bad_topic_name("ünïcode").is_some());
 }

@@ -1,5 +1,5 @@
-//! The words of the Groups pages: the sentence under a group's name, the lag sentences, the list's rebalancing line, Kafka's own
-//! descriptions of the codes a group write can answer, and the console's reading of each refusal.
+//! The words of the Groups pages: the sentence under a group's name, the lag sentences, the list's rebalancing line, and the
+//! console's reading of each refused write.
 //!
 //! The sentences say what the group machine says now and, where the broker's ring of notes has it, why the
 //! newest rebalance began; a group the broker has no notes of gives no cause, and nothing is made up.
@@ -23,7 +23,7 @@ pub fn span_precise(ms: u64) -> String {
 
 mod refusals;
 mod story;
-pub use refusals::{delete_reading, description, kafka_refusal, reset_reading};
+pub use refusals::{delete_reading, reset_reading};
 pub use story::attention_sentence;
 
 #[cfg(test)]

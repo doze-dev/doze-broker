@@ -17,7 +17,9 @@ fn leftovers_of_interrupted_operations_are_removed() {
 #[test]
 fn segments_below_the_recorded_start_are_removed_at_open() {
     let (fs, dir) = written(6, 2 * one()); // three segments: 0, 2, 4
-    crate::logstart::write(&fs, &dir, offset(3)).unwrap(); // the crash came after this, before the removals
+    crate::offset_file::LOG_START
+        .write(&fs, &dir, offset(3))
+        .unwrap(); // the crash came after this, before the removals
     let log = reopen(&fs, &dir);
     assert_eq!(log.start_offset(), offset(3));
     let names = fs.names(&dir);
@@ -66,7 +68,9 @@ fn a_recorded_start_beyond_the_records_that_survived_is_carried_on_from_never_re
     // DeleteRecords is recorded durably; the records it covered may not have been. Offsets below the recorded
     // start must never be handed out again, so the log carries on from it.
     let (fs, dir) = written(3, NEVER);
-    crate::logstart::write(&fs, &dir, offset(50)).unwrap();
+    crate::offset_file::LOG_START
+        .write(&fs, &dir, offset(50))
+        .unwrap();
     let mut log = reopen(&fs, &dir);
     assert_eq!(
         (log.start_offset(), log.end_offset()),

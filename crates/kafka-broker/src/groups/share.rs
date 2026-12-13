@@ -98,7 +98,7 @@ pub(crate) struct ShareMemberView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ShareView {
     /// `Empty` or `Stable`: Kafka sets no other.
-    pub(crate) state: &'static str,
+    pub(crate) state: crate::groups::GroupState,
     pub(crate) epoch: i32,
     pub(crate) assignment_epoch: i32,
     pub(crate) members: Vec<ShareMemberView>,

@@ -157,8 +157,8 @@ async fn records(State(s): State<Shared>, Path(topic): Path<String>, body: Bytes
             low_watermark: d.low_watermark,
         }),
         RecordsResult::Refused(r) => {
-            let n = crate::format::number(r.log_start);
-            let sentence = if r.refusal.code == 44 {
+            let n = kafka_broker::amounts::number(r.log_start);
+            let sentence = if r.refusal.code == kafka_wire::ResponseError::PolicyViolation.code() {
                 format!(
                     "Delete records on a topic that only compacts. The partition was not touched: log start is still {n}."
                 )

@@ -20,8 +20,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { number } from "@/lib/format";
-import { bytes } from "@/lib/kafka";
+import { bytes, number } from "@/lib/format";
 import type { DataSearch } from "@/lib/search";
 import { FieldError, RefusalCallout, StickyFooter } from "../topics/writes/parts";
 

@@ -6,8 +6,8 @@
 //! compacted topic too. DeleteRecords moves each log start; a topic whose cleanup.policy is only `compact` refuses it with
 //! POLICY_VIOLATION, as Kafka does, and the dialog says so before the button and points at the Data page.
 
-use crate::format::{bytes, number};
 use crate::model::{Lines, Refusal, Span};
+use kafka_broker::amounts::{bytes, count, number};
 
 /// One partition: where its log starts and ends now, and what goes.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -85,11 +85,7 @@ pub enum EmptyResult {
     NoTopic,
 }
 
-fn plural(n: i64, one: &str, many: &str) -> String {
-    format!("{} {}", number(n), if n == 1 { one } else { many })
-}
-
-/// "Removes 1,204 records (812.0 KiB on disk) from 6 partitions, each up to its high watermark."
+/// "Removes 1,204 records (812 KiB on disk) from 6 partitions, each up to its high watermark."
 #[must_use]
 pub fn summary(v: &EmptyRecordsView) -> Vec<Span> {
     if v.records == 0 {
@@ -100,13 +96,13 @@ pub fn summary(v: &EmptyRecordsView) -> Vec<Span> {
     let held = v.parts.iter().filter(|p| p.records > 0).count();
     let mut out = vec![
         Span::text(if v.compact_only { "Holds " } else { "Removes " }),
-        Span::strong(plural(v.records, "record", "records")),
+        Span::strong(count(v.records, "record", "records")),
     ];
     if let Some(b) = v.bytes {
         out.push(Span::text(format!(" ({} on disk)", bytes(b))));
     }
     out.push(Span::text(if v.compact_only { " in " } else { " from " }));
-    out.push(Span::strong(plural(
+    out.push(Span::strong(count(
         i64::try_from(held).unwrap_or(0),
         "partition",
         "partitions",
@@ -138,7 +134,7 @@ pub fn groups_warning(v: &EmptyRecordsView) -> Vec<Span> {
         out.push(Span::text(format!(
             " ({} unread on {})",
             number(g.unread),
-            plural(
+            count(
                 i64::try_from(g.below.len()).unwrap_or(0),
                 "partition",
                 "partitions"
@@ -188,7 +184,7 @@ pub fn button(v: &EmptyRecordsView) -> String {
 /// The sentence of a refusal, after which the partitions are as they were.
 #[must_use]
 pub fn refused_sentence(r: &Refusal) -> String {
-    if r.code == 44 {
+    if r.code == kafka_wire::ResponseError::PolicyViolation.code() {
         "A topic whose cleanup.policy is only compact refuses DeleteRecords, as Kafka does: nothing was removed. The Data page's Empty removes its records anyway.".to_owned()
     } else {
         format!(
@@ -245,7 +241,7 @@ mod tests {
         let v = view(&[1200, 0, 4], vec![g("fulfilment", 1203), g("audit", 1)]);
         assert_eq!(
             text(&summary(&v)),
-            "Removes 1,204 records (2.0 KiB on disk) from 2 partitions, each up to its high watermark."
+            "Removes 1,204 records (2 KiB on disk) from 2 partitions, each up to its high watermark."
         );
         assert_eq!(
             text(&groups_warning(&v)),
@@ -261,7 +257,7 @@ mod tests {
         compact.compact_only = true;
         assert_eq!(
             text(&summary(&compact)),
-            "Holds 3 records (2.0 KiB on disk) in 1 partition. DeleteRecords cannot remove them: the topic only compacts."
+            "Holds 3 records (2 KiB on disk) in 1 partition. DeleteRecords cannot remove them: the topic only compacts."
         );
     }
 }

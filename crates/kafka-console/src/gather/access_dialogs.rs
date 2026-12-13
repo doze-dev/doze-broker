@@ -167,7 +167,10 @@ pub async fn create(b: &Backend, f: &AclFields<'_>) -> AclCreateResult {
     }
     let Ok(Response::CreateAcls(r)) = b.call(acls::create(&e)).await else {
         let mut v = create_view(version, input, None);
-        v.refused = Some(refusal(-1, Some("The broker did not answer.")));
+        v.refused = Some(refusal(
+            kafka_wire::ResponseError::UnknownServerError.code(),
+            Some("The broker did not answer."),
+        ));
         return AclCreateResult::Refused(Box::new(v));
     };
     match r.results.first() {
@@ -230,7 +233,10 @@ pub async fn delete_form(b: &Backend, target: AclEntry) -> AclDeleteView {
 pub async fn delete(b: &Backend, target: AclEntry) -> AclDeleteResult {
     let Ok(Response::DeleteAcls(r)) = b.call(acls::delete_exact(&target)).await else {
         let mut v = delete_form(b, target).await;
-        v.refused = Some(refusal(-1, Some("The broker did not answer.")));
+        v.refused = Some(refusal(
+            kafka_wire::ResponseError::UnknownServerError.code(),
+            Some("The broker did not answer."),
+        ));
         return AclDeleteResult::Refused(Box::new(v));
     };
     let Some(x) = r.filter_results.first() else {

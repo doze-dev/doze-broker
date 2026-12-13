@@ -356,9 +356,9 @@ pub fn request_by_id(id: u64) -> Option<(WireDetail, RequestLimits)> {
         return request("fenced");
     }
     let row = steady_rows().into_iter().find(|r| r.id == id)?;
-    request(match row.code {
-        87 => "refused",
-        10 => "too-large",
+    request(match kafka_wire::ResponseError::try_from_code(row.code) {
+        Some(kafka_wire::ResponseError::InvalidRecord) => "refused",
+        Some(kafka_wire::ResponseError::MessageTooLarge) => "too-large",
         _ if row.api == "Fetch" => "detail",
         _ => return Some((detail_of(row, |_| {}), RequestLimits::default())),
     })

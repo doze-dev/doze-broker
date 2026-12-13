@@ -258,7 +258,8 @@ fn refused(
     CreateResult::Refused(Box::new(CreateRefused {
         request: calls::create_topics(version, &draft.name, &draft.partitions, &configs, false),
         answer: calls::create_topics_answer(version, &draft.name, &r),
-        existing: (r.code == 36).then(|| draft.name.clone()),
+        existing: (r.code == kafka_wire::ResponseError::TopicAlreadyExists.code())
+            .then(|| draft.name.clone()),
         draft: draft.clone(),
         most,
         refusal: r,

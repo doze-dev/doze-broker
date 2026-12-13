@@ -1,6 +1,7 @@
 //! A share group as ShareGroupDescribe and the console see it.
 
 use super::{ShareGroup, ShareMemberView, ShareView};
+use crate::groups::GroupState;
 use crate::groups::consumer::Topics;
 #[cfg(feature = "inspect")]
 use crate::groups::machine::Millis;
@@ -10,9 +11,9 @@ impl ShareGroup {
     pub(crate) fn view(&self, topics: &Topics) -> ShareView {
         ShareView {
             state: if self.members.is_empty() {
-                "Empty"
+                GroupState::Empty
             } else {
-                "Stable"
+                GroupState::Stable
             },
             epoch: self.epoch,
             assignment_epoch: self.assignment_epoch,

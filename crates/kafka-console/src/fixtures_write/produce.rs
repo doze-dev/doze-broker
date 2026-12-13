@@ -1,12 +1,14 @@
 //! The Produce dialog over the market, and a stand-in for the broker's answer to a produce.
 
+use kafka_wire::partitioner;
+
 use super::{SENT_MS, topic};
 use crate::calls::{self, Outcome, RecordText};
 use crate::model::write::{RecordRow, TopicHead};
 use crate::model::{
     ProduceErrors, ProduceInput, ProduceRefused, ProduceResult, ProduceView, Produced, Visibility,
 };
-use crate::{partitioner, refusal, validate};
+use crate::{refusal, validate};
 
 const VERSION: i16 = 9;
 /// The topic's `max.message.bytes` in the market (Kafka's default).
@@ -130,7 +132,7 @@ pub fn produce_send(name: &str, input: &ProduceInput) -> ProduceResult {
         .as_ref()
         .map_or(0, |v| i64::try_from(v.len()).unwrap_or(i64::MAX));
     if let Some(reading) = refusal_of(&view, key.as_ref(), partition, size) {
-        if reading.code == 87 {
+        if reading.code == kafka_wire::ResponseError::InvalidRecord.code() {
             view.errors.key = Some("A compacted topic needs a key on every record.".to_owned());
         }
         let outcome = Outcome {

@@ -1,6 +1,7 @@
 //! The task that owns one group's machine: it turns requests into events, timers into events, and effects into
 //! answers on the channels the requests came with.
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -303,7 +304,7 @@ fn apply(
 
 /// Now, in milliseconds since the Unix epoch.
 fn wall_ms() -> i64 {
-    crate::clock::now().get()
+    TimestampMs::now().get()
 }
 
 async fn sleep_or_wait_forever(until: Option<Instant>) {

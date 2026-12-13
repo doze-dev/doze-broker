@@ -1,5 +1,6 @@
 //! doze-kafka: a Kafka broker for local development.
 
+mod addresses;
 mod cli;
 mod control;
 mod data;

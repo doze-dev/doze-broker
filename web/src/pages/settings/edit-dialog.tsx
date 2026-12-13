@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { byteSize, duration, number } from "@/lib/format";
+import { bytes, duration, number } from "@/lib/format";
 import { DYNAMIC_KEYS } from "@/lib/search";
 import { useSettingsEdit } from "@/api/admin-pages";
 import { CallBox, RefusalPanel } from "@/components/app/call-box";
@@ -30,7 +30,7 @@ export function unitHint(key: string, typed: string): string | null {
   const ms = key.endsWith(".ms");
   if (n === -1 && (key === "log.retention.ms" || key === "log.retention.bytes")) return `${ms ? "ms" : "B"} = no limit`;
   if (n < 0) return null;
-  return ms ? `ms = ${duration(n)}` : `B = ${n < 1024 ? `${number(n)} B` : byteSize(n)}`;
+  return ms ? `ms = ${duration(n)}` : `B = ${n < 1024 ? `${number(n)} B` : bytes(n)}`;
 }
 
 function Line({ label, line }: { label: string; line: SettingsLine }) {

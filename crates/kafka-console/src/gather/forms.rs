@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use kafka_broker::GroupState;
 use kafka_wire::Uuid;
 use kafka_wire::api::Response;
 
@@ -198,20 +199,16 @@ pub(crate) async fn in_use(b: &Backend, topic: &str, partitions: &[i32]) -> InUs
     if reading.is_empty() {
         return out;
     }
-    let Ok(Response::DescribeGroups(d)) = b.call(forms::describe_groups(&reading)).await else {
-        return out;
-    };
-    out.groups = d
-        .groups
+    // Described by whichever protocol knows each group (a KIP-848 consumer group is Dead to DescribeGroups); one no
+    // protocol describes is shown as Dead, with no members.
+    let described = super::group_read::describe(b, &reading).await;
+    out.groups = reading
         .into_iter()
-        // (A group the classic API does not describe is Dead, from v6 with GROUP_ID_NOT_FOUND: shown as Dead either way.)
-        .filter(|g| matches!(g.error_code, 0 | 69))
-        .map(|g| {
-            (
-                g.group_id.0.to_string(),
-                g.group_state.to_string(),
-                g.members.len(),
-            )
+        .map(|id| {
+            let (state, members) = described.get(&id).map_or((GroupState::Dead, 0), |d| {
+                (d.state.unwrap_or(GroupState::Dead), d.members.len())
+            });
+            (id, state.word().to_owned(), members)
         })
         .collect();
     out

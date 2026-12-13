@@ -2,6 +2,7 @@
 //! cleaned (its writer says, knowing what the log holds), the round is run away from the writer on the segments' own
 //! readers, and the writer puts what it made in place.
 
+use kafka_wire::ids::TimestampMs;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,13 +13,13 @@ use kafka_storage::fs::Fs;
 use kafka_wire::ids::PartitionId;
 
 use crate::partitions::{Chore, Upkeep, Verdict, settings_print};
-use crate::{Broker, clock, topic_config};
+use crate::{Broker, topic_config};
 
 impl<F: Fs> Broker<F> {
     /// Cleans every compacted topic's partitions that are due, once, now. A partition that is not open and has never been
     /// written to is left as it is.
     pub async fn check_cleaner(&self) {
-        self.log_notes.looked(clock::now().get());
+        self.log_notes.looked(TimestampMs::now().get());
         for topic in self.meta.topics() {
             if !topic_config::compacts(&topic.config) {
                 continue;
@@ -31,7 +32,7 @@ impl<F: Fs> Broker<F> {
                     self.log_notes.failed(
                         topic.id,
                         id.get(),
-                        clock::now().get(),
+                        TimestampMs::now().get(),
                         &error.to_string(),
                     );
                     if self
@@ -57,7 +58,7 @@ impl<F: Fs> Broker<F> {
         let params = topic_config::cleaner(
             &self.defaults.get(),
             &topic.config,
-            clock::now().get(),
+            TimestampMs::now().get(),
             self.config.cleaner_map_bytes,
         );
         let settings = settings_print(&(
@@ -121,7 +122,7 @@ impl<F: Fs> Broker<F> {
                 return Ok(());
             }
         };
-        let (began, clock_began) = (std::time::Instant::now(), clock::now().get());
+        let (began, clock_began) = (std::time::Instant::now(), TimestampMs::now().get());
         self.log_notes.running(topic.id, id.get(), clock_began);
         let stop = Arc::clone(&self.stop_cleaning);
         let cleaned = tokio::task::spawn_blocking(move || job.run_until(&stop))
@@ -136,7 +137,7 @@ impl<F: Fs> Broker<F> {
             topic.id,
             id.get(),
             crate::log_notes::RoundNote {
-                at_ms: clock::now().get(),
+                at_ms: TimestampMs::now().get(),
                 took_ms: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
                 read,
                 kept,

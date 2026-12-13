@@ -1,5 +1,6 @@
 //! The broker: one decoded request in, one outcome out.
 
+use kafka_wire::ids::TimestampMs;
 use std::sync::Arc;
 
 use kafka_meta::{FileMode, MetaStore};
@@ -242,7 +243,7 @@ impl<F: Fs> Broker<F> {
             shares: crate::share::Shares::new(crate::group_configs::defaults::MAX_SESSIONS),
             group_configs,
             streams_topic_failures: crate::handlers::StreamsTopicFailures::default(),
-            started_ms: crate::clock::now().get(),
+            started_ms: TimestampMs::now().get(),
             first_start,
             topics_changed: tokio::sync::watch::channel(0).0,
             stop,

@@ -15,7 +15,8 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use kafka_auth::Principal;
-use kafka_broker::{Broker, Caller, Config, DataRefusal, bytes_words};
+use kafka_broker::amounts::bytes;
+use kafka_broker::{Broker, Caller, Config, DataRefusal};
 use kafka_storage::fs::RealFs;
 
 /// What is using the disk, and giving it back.
@@ -153,7 +154,7 @@ async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Wr
                 e.topic,
                 count(e.offsets, "record"),
                 count(e.partitions, "partition"),
-                bytes_words(e.freed_bytes)
+                bytes(e.freed_bytes)
             )?;
             Ok(())
         }
@@ -162,7 +163,7 @@ async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Wr
                 out,
                 "This would empty {} and free about {}. Topics, partitions, configs and committed offsets stay.\nRun it again with --yes to go ahead.",
                 count(usage.topics.len(), "topic"),
-                bytes_words(usage.topics_bytes())
+                bytes(usage.topics_bytes())
             )?;
             bail!("nothing was emptied: --yes was not given")
         }
@@ -173,7 +174,7 @@ async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Wr
                 "Emptied {}: {}, {} freed.",
                 count(e.topics.len(), "topic"),
                 count(e.offsets(), "record"),
-                bytes_words(e.freed_bytes())
+                bytes(e.freed_bytes())
             )?;
             Ok(())
         }
@@ -182,7 +183,7 @@ async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Wr
                 out,
                 "This would delete {} ({}), the committed offsets of {}, {}{}.\nACLs, users and the broker's settings stay. Run it again with --yes to go ahead.",
                 count(usage.topics.len(), "topic"),
-                bytes_words(usage.topics_bytes() + usage.stray_bytes()),
+                bytes(usage.topics_bytes() + usage.stray_bytes()),
                 count(usage.groups, "group"),
                 count(usage.transactional_ids, "transactional id"),
                 subjects.map_or_else(String::new, |n| format!(" and {n} schema subjects")),
@@ -199,7 +200,7 @@ async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Wr
                 count(e.groups, "group"),
                 count(e.transactional_ids, "transactional id"),
                 gone.map_or_else(String::new, |n| format!(", {n} schema subjects")),
-                bytes_words(e.freed_bytes)
+                bytes(e.freed_bytes)
             )?;
             Ok(())
         }

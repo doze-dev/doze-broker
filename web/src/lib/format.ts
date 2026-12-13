@@ -43,15 +43,17 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${number(n)} ${n === 1 ? one : many}`;
 }
 
-/** `128 MiB`, `4.0 MB`: bytes as a person reads them, binary or (with `si`) decimal. */
-export function byteSize(n: number, si = false): string {
-  const unit = si ? 1000 : 1024;
-  const names = si ? ["B", "kB", "MB", "GB", "TB"] : ["B", "KiB", "MiB", "GiB", "TiB"];
-  let v = n;
-  let i = 0;
-  while (v >= unit && i < names.length - 1) {
-    v /= unit;
-    i++;
-  }
-  return i === 0 ? `${v} ${names[0]}` : `${v.toFixed(v < 10 ? 1 : 0)} ${names[i]}`;
+/** `512 B`, `1 KiB`, `4.5 KiB`, `128 MiB` (with `si`, decimal: `4.2 MB`): a size by the server's rule
+ * (kafka-broker's `amounts::bytes`). The largest unit there is at least one of; below ten of it a tenth unless it is
+ * zero, from ten up whole units; always rounded down, so a size never reads as more than it is. */
+export function bytes(n: number, si = false): string {
+  const step = si ? 1000 : 1024;
+  const names = si ? ["kB", "MB", "GB", "TB"] : ["KiB", "MiB", "GiB", "TiB"];
+  if (n < step) return `${n} B`;
+  let unit = 0;
+  while (unit + 1 < names.length && n >= step ** (unit + 2)) unit++;
+  const size = step ** (unit + 1);
+  const whole = Math.floor(n / size);
+  const tenths = Math.floor(((n - whole * size) * 10) / size);
+  return whole >= 10 || tenths === 0 ? `${whole} ${names[unit]}` : `${whole}.${tenths} ${names[unit]}`;
 }

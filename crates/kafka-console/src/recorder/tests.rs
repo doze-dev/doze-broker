@@ -95,7 +95,10 @@ fn a_request_becomes_a_row_with_its_answer_and_class() {
     open(&rec, 1);
     let (q, a) = produce("orders", 3, 87);
     play(&rec, 1, "admin-cli", &q, Answer::Response(&a), 9);
-    let tape = rec.tape(&WireQuery::default(), now_ms());
+    let tape = rec.tape(
+        &WireQuery::default(),
+        kafka_wire::ids::TimestampMs::now().get(),
+    );
     assert_eq!(tape.rows.len(), 1);
     let r = &tape.rows[0];
     assert_eq!(
@@ -134,7 +137,7 @@ fn heartbeats_fold_into_one_row_that_idle_hiding_hides_and_refusals_stand_alone(
             hide_idle: false,
             ..WireQuery::default()
         },
-        now_ms(),
+        kafka_wire::ids::TimestampMs::now().get(),
     );
     assert_eq!(all.rows.len(), 3);
     assert_eq!(all.rows.iter().map(|r| r.count).sum::<u32>(), 202);
@@ -146,7 +149,10 @@ fn heartbeats_fold_into_one_row_that_idle_hiding_hides_and_refusals_stand_alone(
             .iter()
             .any(|r| r.class == WireClass::Told && r.code == 27)
     );
-    let hidden = rec.tape(&WireQuery::default(), now_ms());
+    let hidden = rec.tape(
+        &WireQuery::default(),
+        kafka_wire::ids::TimestampMs::now().get(),
+    );
     assert_eq!(
         hidden.rows.len(),
         2,
@@ -172,7 +178,7 @@ fn filters_by_client_api_topic_group_and_refusal() {
                 hide_idle: false,
                 ..q
             },
-            now_ms(),
+            kafka_wire::ids::TimestampMs::now().get(),
         )
         .rows
         .len()
@@ -237,7 +243,10 @@ fn the_page_back_and_the_paused_page_are_cut_by_row_id() {
         let (q, a) = produce(&format!("t{i}"), 1, 0);
         play(&rec, 1, "app", &q, Answer::Response(&a), 9);
     }
-    let first = rec.tape(&WireQuery::default(), now_ms());
+    let first = rec.tape(
+        &WireQuery::default(),
+        kafka_wire::ids::TimestampMs::now().get(),
+    );
     assert_eq!((first.rows.len(), first.matched), (16, 40));
     let older = first.older.unwrap();
     let next = rec.tape(
@@ -245,7 +254,7 @@ fn the_page_back_and_the_paused_page_are_cut_by_row_id() {
             before: Some(older),
             ..WireQuery::default()
         },
-        now_ms(),
+        kafka_wire::ids::TimestampMs::now().get(),
     );
     assert!(next.rows.iter().all(|r| r.id < older));
     assert_eq!(next.rows.len(), 16);
@@ -278,7 +287,10 @@ fn a_900_kib_reason_is_clipped_and_cannot_exceed_the_byte_budget() {
         rec.high_water()
     );
     assert!(rows > 100, "hundreds of such rows fit: {rows}");
-    let tape = rec.tape(&WireQuery::default(), now_ms());
+    let tape = rec.tape(
+        &WireQuery::default(),
+        kafka_wire::ids::TimestampMs::now().get(),
+    );
     assert!(tape.rows[0].client.len() <= clip::NAME);
     assert!(tape.rows[0].detail.len() <= clip::TEXT + 20);
 }
@@ -305,7 +317,10 @@ fn a_closed_connection_is_a_row_that_says_why() {
             fault: None,
         },
     );
-    let tape = rec.tape(&WireQuery::default(), now_ms());
+    let tape = rec.tape(
+        &WireQuery::default(),
+        kafka_wire::ids::TimestampMs::now().get(),
+    );
     assert_eq!(tape.rows[0].class, WireClass::Closed);
     assert!(tape.rows[0].detail.contains("out of order"));
 }
@@ -318,15 +333,24 @@ fn clients_are_the_connections_that_are_open_grouped_by_client_id() {
     let (q, a) = produce("orders", 1, 0);
     play(&rec, 1, "orders", &q, Answer::Response(&a), 9);
     play(&rec, 2, "orders", &q, Answer::Response(&a), 7);
-    let c = rec.clients(now_ms());
+    let c = rec.clients(kafka_wire::ids::TimestampMs::now().get());
     assert_eq!((c.connections, c.rows.len()), (2, 1));
     assert_eq!((c.rows[0].more, c.rows[0].requests), (1, 2));
     assert_eq!(c.rows[0].apis, vec![("Produce", 9)]);
     rec.closed(ConnId(1), "the client closed the connection");
     rec.closed(ConnId(2), "the client closed the connection");
-    assert_eq!(rec.clients(now_ms()).connections, 0);
     assert_eq!(
-        rec.tape(&WireQuery::default(), now_ms()).rows.len(),
+        rec.clients(kafka_wire::ids::TimestampMs::now().get())
+            .connections,
+        0
+    );
+    assert_eq!(
+        rec.tape(
+            &WireQuery::default(),
+            kafka_wire::ids::TimestampMs::now().get()
+        )
+        .rows
+        .len(),
         2,
         "its requests stay on the wire"
     );
@@ -371,7 +395,7 @@ fn a_fetch_names_its_topic_by_id_and_the_recorder_learns_the_name_from_metadata(
             hide_idle: false,
             ..WireQuery::default()
         },
-        now_ms(),
+        kafka_wire::ids::TimestampMs::now().get(),
     );
     let fetch = tape.rows.iter().find(|r| r.api == "Fetch").unwrap();
     assert_eq!(fetch.target, "payments.settled-1");
@@ -383,7 +407,11 @@ fn a_fetch_names_its_topic_by_id_and_the_recorder_learns_the_name_from_metadata(
 fn the_state_is_quiet_until_a_request_arrives() {
     let rec = Recorder::new();
     assert_eq!(
-        rec.tape(&WireQuery::default(), now_ms()).state,
+        rec.tape(
+            &WireQuery::default(),
+            kafka_wire::ids::TimestampMs::now().get()
+        )
+        .state,
         LiveState::Quiet
     );
     assert_eq!(rec.held(), (0, 0));
@@ -391,7 +419,11 @@ fn the_state_is_quiet_until_a_request_arrives() {
     let (q, a) = heartbeat("g", 0);
     play(&rec, 1, "c", &q, Answer::Response(&a), 4);
     assert_eq!(
-        rec.tape(&WireQuery::default(), now_ms()).state,
+        rec.tape(
+            &WireQuery::default(),
+            kafka_wire::ids::TimestampMs::now().get()
+        )
+        .state,
         LiveState::Steady
     );
 }
@@ -415,7 +447,8 @@ fn since_returns_what_changed_after_a_cursor_including_a_fold() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].count, 2);
     assert_eq!(
-        rec.tape(&all, now_ms()).cursor,
+        rec.tape(&all, kafka_wire::ids::TimestampMs::now().get())
+            .cursor,
         next,
         "the page and the tail count from the same version"
     );

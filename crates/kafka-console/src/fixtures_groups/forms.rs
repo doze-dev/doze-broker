@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 
 use super::{ends, group};
 use crate::gather::{Bounds, plan_rows};
-use crate::groups_words::{delete_reading, kafka_refusal, reset_reading};
+use crate::groups_words::{delete_reading, reset_reading};
 use crate::model::{
     GroupDeleteView, GroupLagView, GroupRefused, OffsetDeleteView, ResetMode, ResetView,
 };
+use crate::refusal::refusal;
 use crate::{calls_groups as calls, gather};
 
 fn bounds_for(topic: &str, n: usize, at: Option<i64>) -> Bounds {
@@ -88,7 +89,13 @@ fn unchanged(g: &GroupLagView) -> String {
         .topics
         .iter()
         .filter(|t| t.behind > 0)
-        .map(|t| format!("{} behind on {}", crate::format::number(t.behind), t.name))
+        .map(|t| {
+            format!(
+                "{} behind on {}",
+                kafka_broker::amounts::number(t.behind),
+                t.name
+            )
+        })
         .collect();
     behind.join(", ")
 }
@@ -97,7 +104,7 @@ fn unchanged(g: &GroupLagView) -> String {
 #[must_use]
 pub fn reset_refused(id: &str) -> Option<GroupRefused> {
     let g = group(id, false)?;
-    let refusal = kafka_refusal(25);
+    let refusal = refusal(kafka_wire::ResponseError::UnknownMemberId.code(), None);
     let moves: Vec<(i32, i64)> = g
         .topics
         .iter()
@@ -150,7 +157,7 @@ pub fn delete_form(id: &str) -> Option<GroupDeleteView> {
 #[must_use]
 pub fn delete_refused(id: &str) -> Option<GroupRefused> {
     let g = group(id, false)?;
-    let refusal = kafka_refusal(68);
+    let refusal = refusal(kafka_wire::ResponseError::NonEmptyGroup.code(), None);
     let (rule, steps) = delete_reading(&g.head, 68);
     Some(GroupRefused {
         what: "Delete group".to_owned(),

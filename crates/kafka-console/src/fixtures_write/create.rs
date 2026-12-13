@@ -67,7 +67,8 @@ fn refused(draft: &Draft, r: crate::model::Refusal) -> CreateResult {
     CreateResult::Refused(Box::new(CreateRefused {
         request: calls::create_topics(7, &draft.name, &draft.partitions, &configs, false),
         answer: calls::create_topics_answer(7, &draft.name, &r),
-        existing: (r.code == 36).then(|| draft.name.clone()),
+        existing: (r.code == kafka_wire::ResponseError::TopicAlreadyExists.code())
+            .then(|| draft.name.clone()),
         draft: draft.clone(),
         most: Some(1000),
         refusal: r,

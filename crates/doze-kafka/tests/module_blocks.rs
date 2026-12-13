@@ -187,7 +187,7 @@ async fn a_message_opens_with_its_headers_and_a_group_with_its_lag() {
     .await
     .unwrap();
     // The key chose the partition, as a Java client's would.
-    let p = kafka_console::partitioner::for_key(Some(b"order-7"), 2);
+    let p = kafka_wire::partitioner::for_key(Some(b"order-7"), 2);
     assert_eq!(said, format!("produced to orders, partition {p} offset 0"));
     let leaf = children(&b, &format!("t/orders/{p}"), "", None)
         .await

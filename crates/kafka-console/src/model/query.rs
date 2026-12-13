@@ -28,6 +28,15 @@ impl Reading {
             Self::Committed => "read_committed",
         }
     }
+
+    /// The isolation a Fetch or ListOffsets asks for to read this way.
+    #[must_use]
+    pub const fn isolation(self) -> kafka_wire::isolation::Isolation {
+        match self {
+            Self::Uncommitted => kafka_wire::isolation::Isolation::ReadUncommitted,
+            Self::Committed => kafka_wire::isolation::Isolation::ReadCommitted,
+        }
+    }
 }
 
 /// The most partitions one query names.

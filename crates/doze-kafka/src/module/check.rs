@@ -6,13 +6,12 @@ use std::collections::BTreeMap;
 
 use doze_module::proto::msg::error::Diagnostic;
 use doze_module::proto::msg::value::PathSeg;
+use kafka_wire::ids::{MAX_TOPIC_NAME_LEN, TopicName, TopicNameError, is_topic_name_byte};
 
 use super::KafkaSpec;
 
 /// The most partitions one topic may have: the broker's `--max-partitions`, which the module leaves at its default.
 pub(crate) const MAX_PARTITIONS: i32 = 1000;
-/// The longest topic name Kafka allows.
-const MAX_NAME: usize = 249;
 
 fn key(k: &str) -> PathSeg {
     PathSeg::Key(k.into())
@@ -71,29 +70,24 @@ pub(crate) fn retention_ms(text: &str) -> Result<i64, String> {
     i64::try_from(d.as_millis()).map_err(|_| format!("{text:?} is too long"))
 }
 
-/// Why Kafka would refuse a topic name, if it would (`Topic.validate` in Kafka: 1 to 249 of `[a-zA-Z0-9._-]`, not
-/// `.` or `..`).
+/// Why Kafka would refuse a topic name, if it would: `TopicName::parse`'s verdict, said for doze.hcl.
 pub(crate) fn bad_topic_name(name: &str) -> Option<String> {
-    if name.is_empty() {
-        return Some("a topic needs a name".into());
-    }
-    if name == "." || name == ".." {
-        return Some(format!("{name:?} cannot be a topic's name"));
-    }
-    if name.len() > MAX_NAME {
-        return Some(format!(
-            "a topic name is at most {MAX_NAME} characters; this one is {}",
+    Some(match TopicName::parse(name).err()? {
+        TopicNameError::Empty => "a topic needs a name".into(),
+        TopicNameError::Reserved => format!("{name:?} cannot be a topic's name"),
+        TopicNameError::TooLong => format!(
+            "a topic name is at most {MAX_TOPIC_NAME_LEN} characters; this one is {}",
             name.len()
-        ));
-    }
-    let bad: Vec<char> = name
-        .chars()
-        .filter(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
-        .collect();
-    (!bad.is_empty()).then(|| {
-        format!(
-            "topic {name:?} has {bad:?}: a topic name holds only letters, digits, '.', '_' and '-'"
-        )
+        ),
+        _ => {
+            let bad: Vec<char> = name
+                .chars()
+                .filter(|c| !u8::try_from(*c).is_ok_and(is_topic_name_byte))
+                .collect();
+            format!(
+                "topic {name:?} has {bad:?}: a topic name holds only letters, digits, '.', '_' and '-'"
+            )
+        }
     })
 }
 

@@ -26,12 +26,12 @@ pub use inspect::{CleanOutcome, ConsoleLab, LabOutcome};
 #[cfg(feature = "inspect")]
 mod inspect {
     use kafka_auth::authz::{Operation, ResourceType};
-    use kafka_wire::ids::{GroupId, MemberId, PartitionId, TopicName};
+    use kafka_wire::ids::{GroupId, MemberId, PartitionId, TimestampMs, TopicName};
 
     use super::{Broker, Fs};
     use crate::groups::Force;
     use crate::log_notes::RoundNote;
-    use crate::{Caller, clock, topic_config};
+    use crate::{Caller, topic_config};
 
     /// What came of forcing a step on a group.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,11 +162,11 @@ mod inspect {
             if !topic_config::compacts(&t.config) {
                 return CleanOutcome::NotCompacted;
             }
-            let began = clock::now().get();
+            let began = TimestampMs::now().get();
             if let Err(e) = b.clean_partition(&t, id).await {
                 let why = e.to_string();
                 b.log_notes
-                    .failed(t.id, partition, clock::now().get(), &why);
+                    .failed(t.id, partition, TimestampMs::now().get(), &why);
                 return CleanOutcome::Failed(why);
             }
             match b.log_notes.cleaner_of(t.id, partition).and_then(|n| n.last) {

@@ -138,7 +138,7 @@ fn detail(id: &str, kind: GroupKind, state: &str) -> GroupDetail {
     GroupDetail {
         id: id.to_owned(),
         kind,
-        state: state.to_owned(),
+        state: kafka_broker::GroupState::parse(state).unwrap_or(kafka_broker::GroupState::Empty),
         protocol_type: Some("consumer".to_owned()),
         protocol: None,
         generation: 0,
@@ -199,7 +199,7 @@ fn described(
         .collect();
     Described {
         protocol,
-        state: state.to_owned(),
+        state: kafka_broker::GroupState::parse(state),
         protocol_type: Some("consumer".to_owned()),
         assignor: assignor.map(str::to_owned),
         generation: 0,

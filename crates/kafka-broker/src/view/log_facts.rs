@@ -10,11 +10,12 @@ use kafka_storage::compact::{Plan, Reading, judge, reading};
 use kafka_storage::fs::Fs;
 use kafka_storage::topic_dirs::partition_dir;
 use kafka_storage::{Budget, SegmentWalk, Tombstone};
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::ids::{PartitionId, TopicName};
 
 use super::{ConsoleView, LastStop};
 use crate::log_notes::{CleanerNote, PassNote, RoundNote};
-use crate::{Caller, clock, topic_config};
+use crate::{Caller, topic_config};
 
 /// What a topic's `cleanup.policy` asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,7 +191,7 @@ impl<F: Fs> ConsoleView<'_, F> {
             topic: topic.name.to_string(),
             partition,
             partitions: topic.partitions.get(),
-            now_ms: clock::now().get(),
+            now_ms: TimestampMs::now().get(),
             policy: LogPolicy {
                 compact: kinds.iter().any(|k| k == "compact"),
                 delete: kinds.iter().any(|k| k == "delete") || kinds.is_empty(),

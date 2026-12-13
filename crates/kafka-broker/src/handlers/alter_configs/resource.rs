@@ -9,9 +9,10 @@ use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
 use kafka_wire::ids::{GroupId, TopicName};
 
-use crate::configs::{self, Change, Refusal};
+use crate::configs::{self, Change};
 use crate::guard::{CLUSTER_DENIED, GROUP_DENIED, TOPIC_DENIED};
 use crate::handlers::create_topics::name_message;
+use crate::refusal::Refusal;
 use crate::{Broker, Caller, blocking};
 
 pub(crate) const TOPIC: i8 = 2;
@@ -30,17 +31,10 @@ pub(super) struct Resource {
     pub(super) bad_op: Option<i8>,
 }
 
-fn refuse(code: E, message: impl Into<String>) -> Refusal {
-    Refusal {
-        code,
-        message: message.into(),
-    }
-}
-
 /// An operation number IncrementalAlterConfigs does not have, if the request gave one.
 fn bad_operation(r: &Resource) -> Result<(), Refusal> {
     match r.bad_op {
-        Some(op) => Err(refuse(
+        Some(op) => Err(Refusal::new(
             E::InvalidRequest,
             format!("Unknown operations type {op}"),
         )),
@@ -54,9 +48,9 @@ pub(crate) fn unsupported(kind: i8) -> Refusal {
         8 => "BROKER_LOGGER",
         16 => "CLIENT_METRICS",
         32 => "GROUP",
-        _ => return refuse(E::InvalidRequest, format!("Unknown resource type {kind}")),
+        _ => return Refusal::new(E::InvalidRequest, format!("Unknown resource type {kind}")),
     };
-    refuse(
+    Refusal::new(
         E::InvalidRequest,
         format!("Unsupported resource type: {name}"),
     )
@@ -83,7 +77,7 @@ impl<F: Fs> Broker<F> {
                 .get(&(r.kind, r.name.as_str()))
                 .is_some_and(|n| *n > 1);
             out.push(if twice {
-                Some(refuse(
+                Some(Refusal::new(
                     E::InvalidRequest,
                     "Each resource must appear at most once.",
                 ))
@@ -138,7 +132,7 @@ impl<F: Fs> Broker<F> {
             .unwrap_or_default();
         let next = crate::group_configs::apply(&r.name, &current, &r.changes, replace)?;
         let Some(group) = group else {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidRequest,
                 format!("Group {} is not valid.", r.name),
             ));
@@ -148,7 +142,7 @@ impl<F: Fs> Broker<F> {
         }
         blocking::run(|| self.meta.set_group_configs(&group, &next)).map_err(|e| {
             tracing::error!(group = %r.name, error = %e, "configs: could not store a group's configs");
-            refuse(E::UnknownServerError, "The configs could not be stored.")
+            Refusal::new(E::UnknownServerError, "The configs could not be stored.")
         })?;
         self.group_configs.set(&group, next);
         Ok(())
@@ -178,7 +172,9 @@ impl<F: Fs> Broker<F> {
             ),
             _ => return Ok(()),
         };
-        allowed.then_some(()).ok_or_else(|| refuse(error, message))
+        allowed
+            .then_some(())
+            .ok_or_else(|| Refusal::new(error, message))
     }
 
     async fn alter_topic(
@@ -188,13 +184,13 @@ impl<F: Fs> Broker<F> {
         replace: bool,
     ) -> Result<(), Refusal> {
         if r.name.is_empty() {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidRequest,
                 "Default topic resources are not allowed.",
             ));
         }
         let name = TopicName::parse(&r.name)
-            .map_err(|e| refuse(E::InvalidTopicException, name_message(e, &r.name)))?;
+            .map_err(|e| Refusal::new(E::InvalidTopicException, name_message(e, &r.name)))?;
         let existing = self.meta.topic(&name);
         let current = existing
             .as_ref()
@@ -204,7 +200,7 @@ impl<F: Fs> Broker<F> {
         // The configs are judged before the topic's absence is.
         let next = configs::apply(&self.defaults.get(), &current, &r.changes)?;
         let missing = || {
-            refuse(
+            Refusal::new(
                 E::UnknownTopicOrPartition,
                 format!("The topic '{}' does not exist.", r.name),
             )
@@ -221,7 +217,7 @@ impl<F: Fs> Broker<F> {
         })
         .map_err(|e| {
             tracing::error!(topic = %r.name, error = %e, "configs: could not store a topic's configs");
-            refuse(E::UnknownServerError, "The configs could not be stored.")
+            Refusal::new(E::UnknownServerError, "The configs could not be stored.")
         })?
         .ok_or_else(missing)?;
         self.partitions.reconfigure(Some(changed.id)).await;
@@ -238,13 +234,13 @@ impl<F: Fs> Broker<F> {
         let node = self.config.node_id;
         if !r.name.is_empty() {
             let id: i32 = r.name.parse().map_err(|_| {
-                refuse(
+                Refusal::new(
                     E::InvalidRequest,
                     format!("Node id must be an integer, but it is: {}", r.name),
                 )
             })?;
             if id != node {
-                return Err(refuse(
+                return Err(Refusal::new(
                     E::InvalidRequest,
                     format!(
                         "Unexpected broker id, expected {node}, but received {}",
@@ -282,7 +278,7 @@ impl<F: Fs> Broker<F> {
         };
         blocking::run(|| self.meta.set_broker_configs(&key, stored)).map_err(|e| {
             tracing::error!(error = %e, "configs: could not store the broker's configs");
-            refuse(E::UnknownServerError, "The configs could not be stored.")
+            Refusal::new(E::UnknownServerError, "The configs could not be stored.")
         })?;
         self.defaults.set(dynamic);
         self.partitions.reconfigure(None).await;

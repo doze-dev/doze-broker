@@ -3,6 +3,7 @@
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
+use kafka_wire::lag::lag;
 use serde::Serialize;
 
 use super::{fields, no_topic, partition_of, valid};
@@ -17,7 +18,7 @@ use crate::state::Shared;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LogToCome {
-    /// `dirty over 15.2 MiB`'s figure.
+    /// `dirty over 15 MiB`'s figure.
     pub needs: String,
     pub has: String,
     pub coming: Vec<Span>,
@@ -125,8 +126,10 @@ fn held_readers(
             Some(HeldReader {
                 group: r.id.clone(),
                 committed,
-                behind: (part.end - committed).max(0),
-                held: (part.end - committed.max(part.last_stable)).max(0),
+                behind: lag(committed, Some(part.end)).behind(),
+                // What a read-committed reader at its commit cannot pass yet: from the later of its commit and the last
+                // stable offset to the end.
+                held: lag(committed.max(part.last_stable), Some(part.end)).behind(),
             })
         })
         .collect();
@@ -252,10 +255,9 @@ pub(super) async fn compact(
                 .and_then(|v| v.compaction.and_then(|c| c.last))
             {
                 Some(r) => format!(
-                    "Ran the cleaner on {name}-{partition}: {} segment{} replaced, checkpoint at {}.",
-                    r.replaced,
-                    if r.replaced == 1 { "" } else { "s" },
-                    crate::format::number(r.clean_to)
+                    "Ran the cleaner on {name}-{partition}: {} replaced, checkpoint at {}.",
+                    kafka_broker::amounts::count(r.replaced, "segment", "segments"),
+                    kafka_broker::amounts::number(r.clean_to)
                 ),
                 None => format!("Ran the cleaner on {name}-{partition}."),
             };

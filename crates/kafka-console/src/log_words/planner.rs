@@ -2,8 +2,9 @@
 //! of what the next round will do, and what would make a log that is not due, due.
 
 use super::{dirty_segments, every, flag, next_look_ms, number_of, pct, ratio_text};
-use crate::format::{bytes, number, span_ms};
+use crate::format::span_ms;
 use crate::model::{LogCleaner, LogCompaction, LogLimit, LogView, Span};
+use kafka_broker::amounts::{bytes, number};
 
 /// Whether a rule lets the cleaner go on (`ok`, a check) or stops it (`no`, a warning).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -298,7 +299,7 @@ pub fn rules(v: &LogView) -> Vec<Rule> {
     ]
 }
 
-/// `A round will rewrite segments 5 to 7 (24.0 MiB) in place, ...`: what the next round does, for a log that is due.
+/// `A round will rewrite segments 5 to 7 (24 MiB) in place, ...`: what the next round does, for a log that is due.
 #[must_use]
 pub fn would_rewrite(v: &LogView) -> Vec<Span> {
     let Some(c) = &v.compaction else {

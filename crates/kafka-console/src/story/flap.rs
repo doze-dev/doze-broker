@@ -5,6 +5,7 @@
 use super::words::{lasted, member_label};
 use crate::format::clock;
 use crate::model::{StoryCause, StoryFlap, StoryGen, StoryRule};
+use kafka_broker::amounts::count;
 
 /// How many cycles make flapping.
 pub const NEEDS: usize = 3;
@@ -40,10 +41,6 @@ pub fn cycles(gens: &[StoryGen], since: i64) -> usize {
         }
     }
     n
-}
-
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 fn who(g: &StoryGen) -> String {
@@ -83,9 +80,9 @@ impl Window<'_> {
     fn said(&self, c: StoryCause, one: &str, many: &str) -> String {
         let n = self.count(c);
         match self.in_it.iter().rev().find(|g| g.cause == c) {
-            Some(g) if n == 1 => format!("{} ({})", plural(n, one, many), clock(g.at_ms)),
-            Some(g) => format!("{} (last {})", plural(n, one, many), clock(g.at_ms)),
-            None => plural(n, one, many),
+            Some(g) if n == 1 => format!("{} ({})", count(n, one, many), clock(g.at_ms)),
+            Some(g) => format!("{} (last {})", count(n, one, many), clock(g.at_ms)),
+            None => count(n, one, many),
         }
     }
 }
@@ -100,7 +97,7 @@ fn cycle_row(found: usize, w: &Window<'_>) -> StoryRule {
             w.said(StoryCause::MemberLeft, "clean leave", "clean leaves"),
             w.said(StoryCause::SessionExpired, "expiry", "expiries"),
         ),
-        value: plural(found, "cycle", "cycles"),
+        value: count(found, "cycle", "cycles"),
     }
 }
 

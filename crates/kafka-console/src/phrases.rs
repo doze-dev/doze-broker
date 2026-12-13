@@ -1,8 +1,9 @@
 //! The sentences of the topic write pages that are built from numbers: when a record was acknowledged, what a topic
 //! holds, what a transaction holds back. Pure functions (tables of cases in `tests.rs`).
 
-use crate::format::{civil, number};
+use crate::format::civil;
 use crate::model::Span;
+use kafka_broker::amounts::number;
 
 /// `22:14:41.208`, the time of day in UTC with milliseconds.
 #[must_use]

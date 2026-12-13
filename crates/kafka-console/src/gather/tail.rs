@@ -9,7 +9,7 @@ use super::meta::{self, TopicMeta};
 use super::read;
 use super::walk::{Keep, Raw};
 use crate::backend::Backend;
-use crate::backend::requests::{self, Ask as OffsetAsk, EARLIEST, Isolation, LATEST};
+use crate::backend::requests::{self, Ask as OffsetAsk, EARLIEST, LATEST};
 use crate::model::Reading;
 use crate::tail::{
     Follow, Hit, LOOK_BYTES, LOOK_FETCHES, Looked, MOST_PARTITIONS, MOST_TOPICS, Place, SKIP_PAST,
@@ -24,13 +24,6 @@ const KEEP: Keep = Keep {
 };
 /// Kafka's OFFSET_OUT_OF_RANGE: the log start moved past where a partition stood.
 const OUT_OF_RANGE: i16 = 1;
-
-fn isolation(r: Reading) -> Isolation {
-    match r {
-        Reading::Uncommitted => Isolation::ReadUncommitted,
-        Reading::Committed => Isolation::ReadCommitted,
-    }
-}
 
 /// The offset each of `parts` answers for `at` (earliest or latest), by partition.
 async fn offsets(
@@ -48,7 +41,7 @@ async fn offsets(
         })
         .collect();
     let Ok(Response::ListOffsets(r)) = b
-        .call(requests::list_offsets(topic, &asks, isolation(reading)))
+        .call(requests::list_offsets(topic, &asks, reading.isolation()))
         .await
     else {
         return HashMap::new();

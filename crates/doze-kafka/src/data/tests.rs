@@ -71,7 +71,7 @@ fn with_the_broker_running_it_reads_the_files_alone_and_the_actions_are_refused(
     );
     assert!(
         text.lines()
-            .any(|l| l.starts_with("orders") && l.contains("2.0 KiB")),
+            .any(|l| l.starts_with("orders") && l.contains("2 KiB")),
         "{text}"
     );
     for action in [

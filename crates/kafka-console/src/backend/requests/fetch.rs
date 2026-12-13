@@ -3,32 +3,13 @@
 use kafka_wire::StrBytes;
 use kafka_wire::Uuid;
 use kafka_wire::api::Request;
+pub use kafka_wire::isolation::Isolation;
 use kafka_wire::messages::FetchRequest;
 use kafka_wire::messages::fetch_request::{FetchPartition, FetchTopic};
 use kafka_wire::messages::{BrokerId, TopicName};
 
 /// What a table of records reads from one partition at a time: 256 KiB.
 pub const TABLE_BYTES: i32 = 256 << 10;
-
-/// The isolation level of a read: what a consumer of that level is given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Isolation {
-    /// Everything up to the high watermark (0).
-    ReadUncommitted,
-    /// Up to the last stable offset, skipping what was aborted (1).
-    ReadCommitted,
-}
-
-impl Isolation {
-    /// The protocol's number.
-    #[must_use]
-    pub const fn level(self) -> i8 {
-        match self {
-            Self::ReadUncommitted => 0,
-            Self::ReadCommitted => 1,
-        }
-    }
-}
 
 /// A Fetch of one partition of topic `topic_id` from `offset`, returning at most `max_bytes` (the first batch is
 /// whole whatever its size), at once: `max_wait 0`, so an empty partition answers empty.
@@ -93,11 +74,5 @@ mod tests {
             "orders",
             "a version before 13 reads the name"
         );
-    }
-
-    #[test]
-    fn the_isolation_levels_are_the_protocols_numbers() {
-        assert_eq!(Isolation::ReadUncommitted.level(), 0);
-        assert_eq!(Isolation::ReadCommitted.level(), 1);
     }
 }

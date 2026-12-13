@@ -7,7 +7,7 @@ use kafka_wire::ids::GroupId;
 use kafka_wire::messages::describe_groups_response::{DescribedGroup, DescribedGroupMember};
 use kafka_wire::messages::{DescribeGroupsRequest, DescribeGroupsResponse};
 
-use crate::groups::{Description, State, kafka_order};
+use crate::groups::{Description, GroupState, State, kafka_order};
 use crate::{Broker, Caller, Outcome, blocking};
 
 impl<F: Fs> Broker<F> {
@@ -91,7 +91,7 @@ impl<F: Fs> Broker<F> {
             if !known {
                 return not_found(out, name, "not found");
             }
-            out.group_state = StrBytes::from_static_str("Empty");
+            out.group_state = StrBytes::from_static_str(GroupState::Empty.word());
             if let Some(life) = life {
                 out.protocol_type = StrBytes::from_string(life.protocol_type);
             }
@@ -110,14 +110,14 @@ impl<F: Fs> Broker<F> {
 /// A group this API does not describe: Dead, and from v6 GROUP_ID_NOT_FOUND with `Group <id> <why>.` (the caller clears
 /// both below v6).
 fn not_found(mut out: DescribedGroup, name: &str, why: &str) -> DescribedGroup {
-    out.group_state = StrBytes::from_static_str("Dead");
+    out.group_state = StrBytes::from_static_str(GroupState::Dead.word());
     out.error_code = kafka_wire::ResponseError::GroupIdNotFound.code();
     out.error_message = Some(StrBytes::from_string(format!("Group {name} {why}.")));
     out
 }
 
 fn fill(out: &mut DescribedGroup, d: Description) {
-    out.group_state = StrBytes::from_static_str(state_name(d.state));
+    out.group_state = StrBytes::from_static_str(GroupState::from(d.state).word());
     out.protocol_type = StrBytes::from_string(d.protocol_type.unwrap_or_default());
     // Only a Stable group shows its protocol and its members' metadata: in a rebalance, CompletingRebalance
     // included, Kafka leaves both out and shows the assignments as they are.
@@ -141,14 +141,4 @@ fn fill(out: &mut DescribedGroup, d: Description) {
             member
         })
         .collect();
-}
-
-/// The words Kafka uses for a group's state.
-pub(super) fn state_name(state: State) -> &'static str {
-    match state {
-        State::Empty => "Empty",
-        State::PreparingRebalance => "PreparingRebalance",
-        State::CompletingRebalance => "CompletingRebalance",
-        State::Stable => "Stable",
-    }
 }

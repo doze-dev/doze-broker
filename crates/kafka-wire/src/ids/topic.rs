@@ -6,6 +6,12 @@ use std::sync::Arc;
 /// Kafka's limit on a topic name's length.
 pub const MAX_TOPIC_NAME_LEN: usize = 249;
 
+/// Whether a byte may be in a topic name: ASCII letters and digits, `.`, `_` and `-`.
+#[must_use]
+pub const fn is_topic_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
+}
+
 /// Why a name cannot be a topic's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -49,8 +55,7 @@ impl TopicName {
             _ if name.len() > MAX_TOPIC_NAME_LEN => return Err(TopicNameError::TooLong),
             _ => {}
         }
-        let allowed = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-');
-        if name.bytes().all(allowed) {
+        if name.bytes().all(is_topic_name_byte) {
             Ok(Self(name.into()))
         } else {
             Err(TopicNameError::BadCharacter)

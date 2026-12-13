@@ -10,6 +10,7 @@ use doze_module::caps::{Admin, Console, Rows};
 use doze_module::proto::msg::console::{Action, Column, ConsoleSpec, Panel, Resource, Row};
 use doze_module::proto::msg::error::{Error, ErrorKind};
 use doze_module::{Cx, Result};
+use kafka_wire::lag::lag;
 
 use super::client::{Client, Fetched, TopicInfo};
 use super::{Kafka, KafkaSpec, forms};
@@ -18,10 +19,6 @@ use super::{Kafka, KafkaSpec, forms};
 const TAIL_BACK: i64 = 10;
 /// How much of a message's value is sent to the console (Go's).
 const MAX_VALUE: usize = 240;
-
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
-}
 
 /// The topics, then the consumer groups.
 pub(crate) async fn resources(c: &mut Client) -> Result<Vec<Resource>> {
@@ -39,7 +36,10 @@ pub(crate) async fn resources(c: &mut Client) -> Result<Vec<Resource>> {
         out.push(Resource {
             kind: "topic".into(),
             name: t.name.clone(),
-            status: format!("{n} partition{} · high-water {high}", plural(n)),
+            status: format!(
+                "{} · high-water {high}",
+                kafka_broker::amounts::count(n, "partition", "partitions")
+            ),
             info: BTreeMap::from([
                 ("partitions".into(), n.to_string()),
                 ("high".into(), high.to_string()),
@@ -58,13 +58,17 @@ pub(crate) async fn resources(c: &mut Client) -> Result<Vec<Resource>> {
         let committed = c.committed(&g.name).await?;
         let lag: i64 = committed
             .iter()
-            .map(|(at, done)| (ends.get(at).copied().unwrap_or(*done) - done).max(0))
+            .map(|(at, done)| lag(*done, ends.get(at).copied()).behind())
             .sum();
         let m = g.members;
         out.push(Resource {
             kind: "group".into(),
             name: g.name.clone(),
-            status: format!("lag {lag} · {m} member{} · {}", plural(m), g.state),
+            status: format!(
+                "lag {lag} · {} · {}",
+                kafka_broker::amounts::count(m, "member", "members"),
+                g.state
+            ),
             info: BTreeMap::from([
                 ("members".into(), m.to_string()),
                 ("state".into(), g.state.clone()),

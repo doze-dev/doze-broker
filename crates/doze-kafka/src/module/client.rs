@@ -13,14 +13,14 @@ use bytes::{Buf, Bytes, BytesMut};
 use doze_module::proto::msg::error::{Error, ErrorKind};
 use doze_module::proto::msg::instance::Instance;
 use doze_module::{Result, help};
-use kafka_protocol::messages::create_partitions_request::CreatePartitionsTopic;
-use kafka_protocol::messages::create_topics_request::{CreatableTopic, CreatableTopicConfig};
-use kafka_protocol::messages::{
+use kafka_wire::messages::create_partitions_request::CreatePartitionsTopic;
+use kafka_wire::messages::create_topics_request::{CreatableTopic, CreatableTopicConfig};
+use kafka_wire::messages::{
     ApiKey, ApiVersionsRequest, ApiVersionsResponse, CreatePartitionsRequest,
     CreatePartitionsResponse, CreateTopicsRequest, CreateTopicsResponse, MetadataRequest,
     MetadataResponse, RequestHeader, ResponseHeader, TopicName,
 };
-use kafka_protocol::protocol::{Decodable, Encodable, StrBytes};
+use kafka_wire::{Decodable, Encodable, ResponseError, StrBytes};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(crate) mod browse;
@@ -36,8 +36,6 @@ pub(crate) const FETCH_WAIT: Duration = Duration::from_millis(500);
 /// The largest answer read (a fetch asks for at most `FETCH_BYTES`).
 const MOST: usize = 16 << 20;
 const FETCH_BYTES: i32 = 1 << 20;
-/// Kafka's code for a topic that already exists.
-const TOPIC_ALREADY_EXISTS: i16 = 36;
 /// The resource type of a topic in DescribeConfigs and AlterConfigs.
 const TOPIC_RESOURCE: i8 = 2;
 /// The config source of a config set on the topic itself (DescribeConfigs v1).
@@ -221,13 +219,13 @@ impl Client {
                 format!("topic {name}: CreateTopics answered nothing"),
             ));
         };
-        match r.error_code {
-            0 => Ok(true),
-            TOPIC_ALREADY_EXISTS => Ok(false),
-            code => Err(refused(
+        match ResponseError::try_from_code(r.error_code) {
+            None => Ok(true),
+            Some(ResponseError::TopicAlreadyExists) => Ok(false),
+            Some(e) => Err(refused(
                 name,
                 "cannot be created",
-                code,
+                e.code(),
                 r.error_message.as_ref(),
             )),
         }

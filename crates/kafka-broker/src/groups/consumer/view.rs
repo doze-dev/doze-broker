@@ -1,15 +1,16 @@
 //! How a consumer group is shown.
 
 use super::{ConsumerGroup, ConsumerView, MemberView};
+use crate::groups::GroupState;
 
 impl ConsumerGroup {
     /// `Empty`, `Assigning` (the members are behind the group's epoch: the targets are yet to be computed),
     /// `Reconciling` (some member is not yet where its target is) or `Stable`.
-    fn state_name(&self) -> &'static str {
+    fn state(&self) -> GroupState {
         if self.members.is_empty() {
-            "Empty"
+            GroupState::Empty
         } else if self.target_epoch < self.epoch {
-            "Assigning"
+            GroupState::Assigning
         } else if self.members.values().any(|m| {
             // A static member that has gone away to restart is not at the group's epoch.
             m.left
@@ -17,16 +18,16 @@ impl ConsumerGroup {
                 || !m.revoking.is_empty()
                 || m.assigned != m.target
         }) {
-            "Reconciling"
+            GroupState::Reconciling
         } else {
-            "Stable"
+            GroupState::Stable
         }
     }
 
     #[must_use]
     pub(crate) fn view(&self) -> ConsumerView {
         ConsumerView {
-            state: self.state_name(),
+            state: self.state(),
             epoch: self.epoch,
             assignment_epoch: self.target_epoch,
             assignor: self.assignor.name(),

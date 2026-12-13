@@ -34,20 +34,6 @@ fn a_time_is_said_in_the_largest_unit_it_is_a_whole_number_of() {
 }
 
 #[test]
-fn bytes_are_said_in_powers_of_1024_with_a_tenth_below_ten() {
-    for (n, said) in [
-        (0, "0 B"),
-        (1023, "1023 B"),
-        (1536, "1.5 KiB"),
-        (128 << 20, "128 MiB"),
-        (1 << 30, "1.0 GiB"),
-        (5 << 40, "5.0 TiB"),
-    ] {
-        assert_eq!(bytes_words(n), said);
-    }
-}
-
-#[test]
 fn what_a_topic_keeps_comes_from_its_own_configs_then_the_brokers() {
     let k = keeps(&[], open());
     assert!(k.unbounded() && !k.own);
@@ -103,7 +89,7 @@ fn why_says_what_is_kept_and_when_the_oldest_goes() {
         (
             &[("retention.bytes", "1073741824")],
             Some(1_000),
-            "Retention 1.0 GiB per partition: whole segments past it are deleted.",
+            "Retention 1 GiB per partition: whole segments past it are deleted.",
         ),
         (
             &[
@@ -112,7 +98,7 @@ fn why_says_what_is_kept_and_when_the_oldest_goes() {
                 ("cleanup.policy", "compact,delete"),
             ],
             Some(90 * 60_000),
-            "Retention 1 hour or 1.0 MiB per partition, whichever comes first: compacted, and whole segments past it are deleted. The oldest goes in about 90 minutes.",
+            "Retention 1 hour or 1 MiB per partition, whichever comes first: compacted, and whole segments past it are deleted. The oldest goes in about 90 minutes.",
         ),
     ];
     for (own, due, said) in cases {

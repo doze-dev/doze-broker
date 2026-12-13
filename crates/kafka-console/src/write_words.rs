@@ -2,9 +2,9 @@
 //! field, a button's label, the warning of Delete records, the "in use" sentence of Delete topic. Pure functions, outside
 //! the page layer, so the JSON API (`api/topic_writes.rs`) say the same thing one way.
 
-use crate::format::number;
 use crate::model::{AddView, DeleteRecordsView, InUse, ProduceView, Span, Teach};
 use crate::phrases::{positions, removed};
+use kafka_broker::amounts::number;
 
 /// The teaching under acks in the Produce dialog.
 #[must_use]

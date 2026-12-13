@@ -170,7 +170,7 @@ pub struct AccessQuota {
     pub key: String,
     /// The value as `kafka-configs.sh` takes it: `1048576`, `12.5`.
     pub value: String,
-    /// The limit in words: `1.0 MiB/s produced`.
+    /// The limit in words: `1 MiB/s produced`.
     pub limit: String,
     /// Who it holds, in words: `every client id of user alice, together`.
     pub applies: String,

@@ -68,10 +68,9 @@ pub async fn run(lab: &Lab, backend: &Backend, mut v: LabCompact) -> Result<(), 
         CleanOutcome::Done(r) => (
             true,
             format!(
-                "Ran the cleaner on {name}: {} segment{} replaced, checkpoint at {}.",
-                r.replaced,
-                if r.replaced == 1 { "" } else { "s" },
-                crate::format::number(r.clean_to)
+                "Ran the cleaner on {name}: {} replaced, checkpoint at {}.",
+                kafka_broker::amounts::count(r.replaced, "segment", "segments"),
+                kafka_broker::amounts::number(r.clean_to)
             ),
         ),
         CleanOutcome::Denied => (

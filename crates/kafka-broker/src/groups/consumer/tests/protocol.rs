@@ -3,6 +3,7 @@
 use kafka_wire::ResponseError as E;
 
 use super::*;
+use crate::groups::GroupState;
 
 fn refused(a: &HeartbeatAnswer) -> (E, &str) {
     let (e, m) = a.error.as_ref().expect("refused");
@@ -16,7 +17,10 @@ fn the_first_member_of_a_new_group_is_at_epoch_2_and_is_given_everything() {
     assert!(a.error.is_none());
     assert_eq!((a.epoch, a.assignment), (2, Some(parts(&[0, 1, 2]))));
     let v = r.view();
-    assert_eq!((v.state, v.epoch, v.assignment_epoch), ("Stable", 2, 2));
+    assert_eq!(
+        (v.state, v.epoch, v.assignment_epoch),
+        (GroupState::Stable, 2, 2)
+    );
 }
 
 #[test]
@@ -37,15 +41,18 @@ fn a_join_a_moment_after_the_last_targets_waits_for_a_heartbeat_past_the_interva
     let b = r.beat(join("b"));
     assert_eq!((b.epoch, b.assignment), (2, Some(parts(&[]))));
     let v = r.view();
-    assert_eq!((v.state, v.epoch, v.assignment_epoch), ("Assigning", 3, 2));
+    assert_eq!(
+        (v.state, v.epoch, v.assignment_epoch),
+        (GroupState::Assigning, 3, 2)
+    );
     // Nothing happens without a heartbeat, however long it is.
     r.advance(2_000);
-    assert_eq!(r.view().state, "Assigning");
+    assert_eq!(r.view().state, GroupState::Assigning);
     // The first heartbeat past the interval computes them: a is told to give up one.
     let a = r.beat(poll_owning("a", 2, &[0, 1]));
     assert_eq!((a.epoch, a.assignment), (2, Some(parts(&[0]))));
     assert_eq!(r.view().assignment_epoch, 3);
-    assert_eq!(r.view().state, "Reconciling");
+    assert_eq!(r.view().state, GroupState::Reconciling);
 }
 
 #[test]
@@ -67,7 +74,10 @@ fn a_leave_and_an_expiry_move_the_epoch_but_compute_nothing() {
     });
     assert_eq!((left.error.is_none(), left.epoch), (true, -1));
     let v = r.view();
-    assert_eq!((v.state, v.epoch, v.assignment_epoch), ("Assigning", 4, 3));
+    assert_eq!(
+        (v.state, v.epoch, v.assignment_epoch),
+        (GroupState::Assigning, 4, 3)
+    );
     // And a member that stops heartbeating goes when its session runs out, the same way.
     r.beat(join("y"));
     r.advance(SESSION + 1);
@@ -159,7 +169,7 @@ fn a_static_member_that_leaves_keeps_its_seat_and_a_new_incarnation_takes_it() {
     assert_eq!((gone.error.is_none(), gone.epoch), (true, -2));
     let m = r.member("old");
     assert_eq!((m.epoch, m.assigned), (-2, parts(&[0, 1])));
-    assert_eq!(r.view().state, "Reconciling");
+    assert_eq!(r.view().state, GroupState::Reconciling);
     // Another member joining past the interval is not given them.
     r.advance(1_500);
     let b = r.beat(join("b"));
@@ -209,7 +219,7 @@ fn a_static_member_that_does_not_return_is_removed_when_its_session_ends() {
     assert_eq!(r.view().members.len(), 1);
     r.advance(2);
     assert!(r.view().members.is_empty());
-    assert_eq!(r.view().state, "Empty");
+    assert_eq!(r.view().state, GroupState::Empty);
 }
 
 #[test]

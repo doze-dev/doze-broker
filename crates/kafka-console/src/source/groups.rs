@@ -123,9 +123,13 @@ impl Source {
             #[cfg(any(test, feature = "examples"))]
             Self::Fixture => match crate::fixtures_groups::offset_delete_form(id, chosen) {
                 Some(v) if v.chosen.is_empty() => OffsetDeleteResult::Nothing(Box::new(v)),
-                Some(v) if !v.head.members.is_empty() => {
-                    OffsetDeleteResult::Refused(Box::new(v), crate::groups_words::kafka_refusal(86))
-                }
+                Some(v) if !v.head.members.is_empty() => OffsetDeleteResult::Refused(
+                    Box::new(v),
+                    crate::refusal::refusal(
+                        kafka_wire::ResponseError::GroupSubscribedToTopic.code(),
+                        None,
+                    ),
+                ),
                 Some(v) => OffsetDeleteResult::Done(
                     v.topics
                         .iter()

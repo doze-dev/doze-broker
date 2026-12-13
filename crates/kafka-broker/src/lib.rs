@@ -2,13 +2,13 @@
 //! transactions, the ACLs that say who may do what, and the SCRAM credentials stored over the API. No sockets here: the server hands a decoded request in and gets an [`Outcome`] back.
 
 mod alarm;
+pub mod amounts;
 mod authorizer;
 mod background;
 mod blocking;
 mod broker;
 mod caller;
 mod cleaner;
-mod clock;
 mod config;
 mod configs;
 mod data;
@@ -27,6 +27,8 @@ mod outcome;
 mod partitions;
 mod producers;
 mod quotas;
+mod random_id;
+mod refusal;
 mod retention;
 mod share;
 mod telemetry;
@@ -44,11 +46,10 @@ pub use caller::Caller;
 pub use config::{Config, Defaults, TxnVersion};
 pub(crate) use configs::Live;
 pub use data::{
-    DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage, bytes_words,
-    duration_words,
+    DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage, duration_words,
 };
 pub use error::BrokerError;
-pub use groups::Cause;
+pub use groups::{Cause, GroupState};
 pub use kafka_meta::{QuotaEntity, QuotaName};
 #[cfg(feature = "inspect")]
 pub use lab::{CleanOutcome, ConsoleLab, LabOutcome};

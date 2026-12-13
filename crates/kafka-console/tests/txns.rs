@@ -16,7 +16,6 @@ use std::time::Duration;
 use kafka_console::api::HomeResponse;
 use kafka_console::gather;
 use kafka_console::model::HomeState;
-use kafka_console::source::now_ms;
 use support::{api_get, send};
 use world::{World, world};
 
@@ -62,7 +61,7 @@ async fn twenty_five_open_transactions_are_all_looked_at() {
     long_ones(&w, 24).await;
     w.open_txn("z-last", 900).await;
     tokio::time::sleep(Duration::from_millis(700)).await;
-    let seen = gather::nearest(&w.backend, now_ms()).await;
+    let seen = gather::nearest(&w.backend, kafka_wire::ids::TimestampMs::now().get()).await;
     let a = seen.attention.expect("the 25th is near its timeout");
     assert_eq!((a.count, a.transactional_id.as_str()), (1, "z-last"));
     assert_eq!(seen.unchecked, 0);
@@ -76,7 +75,8 @@ async fn where_it_has_to_stop_looking_it_says_so_and_never_claims_the_all_clear(
     long_ones(&w, 12).await;
     short_ones(&w).await;
     // A cap of ten: the first ten ids are described, five open transactions are not.
-    let seen = gather::nearest_capped(&w.backend, now_ms(), 10).await;
+    let seen =
+        gather::nearest_capped(&w.backend, kafka_wire::ids::TimestampMs::now().get(), 10).await;
     assert_eq!(seen.unchecked, 5);
     assert!(
         seen.attention.is_none(),

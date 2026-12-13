@@ -8,6 +8,7 @@ use kafka_wire::ids::{PartitionCount, TopicId, TopicName};
 use serde::{Deserialize, Serialize};
 
 use crate::MetaError;
+use crate::codec;
 use crate::settings::TopicSettings;
 
 const VERSION: u8 = 1;
@@ -90,18 +91,13 @@ impl Topic {
             partitions: self.partitions.get(),
             config: &self.config,
         };
-        postcard::to_extend(&stored, vec![VERSION]).map_err(|e| {
-            MetaError::Corrupt(format!("topic '{}' cannot be written: {e}", self.name))
-        })
+        codec::encode(&stored, VERSION, &format!("topic '{}'", self.name))
     }
 
     pub(crate) fn decode(name: &str, bytes: &[u8]) -> Result<Self, MetaError> {
-        let corrupt = |why: &str| MetaError::Corrupt(format!("topic '{name}': {why}"));
-        let (version, body) = bytes.split_first().ok_or_else(|| corrupt("empty"))?;
-        if *version != VERSION {
-            return Err(corrupt(&format!("version {version} is not known")));
-        }
-        let stored: Read = postcard::from_bytes(body).map_err(|e| corrupt(&e.to_string()))?;
+        let what = format!("topic '{name}'");
+        let corrupt = |why: &str| codec::corrupt(&what, why);
+        let stored: Read = codec::decode(bytes, VERSION, &what)?;
         Ok(Self::new(
             TopicName::parse(name).map_err(|e| corrupt(&e.to_string()))?,
             TopicId::from_bytes(stored.id),

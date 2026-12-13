@@ -15,9 +15,9 @@ use crate::compact::plan::{self, Facts, Params};
 use crate::compact::{
     AbortedTxn, CleanJob, Cleaned, Input, LastOf, Planned, Replacement, temporary,
 };
-use crate::compact::{read_checkpoint, write_checkpoint};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
+use crate::offset_file::CLEANER_CHECKPOINT;
 use crate::segment::{SealedSegment, index_path, log_path, remove_files};
 
 impl<F: Fs> PartitionLog<F> {
@@ -84,7 +84,7 @@ impl<F: Fs> PartitionLog<F> {
         }
         // A checkpoint past the end of the log (the log was cut back, or the file is not this log's) is no place to go on from:
         // cleaning begins again from the start (source: `LogCleanerManager.cleanableOffsets`).
-        let recorded = read_checkpoint(&self.fs, &self.dir);
+        let recorded = CLEANER_CHECKPOINT.read(&self.fs, &self.dir);
         let checkpoint = if recorded > self.end {
             self.start
         } else {
@@ -146,10 +146,12 @@ impl<F: Fs> PartitionLog<F> {
         }
         result?;
         if let (true, Some(to)) = (
-            cleaned.clean_to > read_checkpoint(&self.fs, &self.dir).get(),
+            cleaned.clean_to > CLEANER_CHECKPOINT.read(&self.fs, &self.dir).get(),
             Offset::new(cleaned.clean_to),
         ) {
-            write_checkpoint(&self.fs, &self.dir, to).doing("recording how far cleaning got")?;
+            CLEANER_CHECKPOINT
+                .write(&self.fs, &self.dir, to)
+                .doing("recording how far cleaning got")?;
         }
         Ok(replaced)
     }

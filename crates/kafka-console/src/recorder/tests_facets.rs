@@ -25,7 +25,9 @@ fn each_option_counts_the_rows_it_would_leave_among_the_other_filters() {
     let counts = |v: &[crate::model::Facet]| -> Vec<(String, usize)> {
         v.iter().map(|f| (f.value.clone(), f.count)).collect()
     };
-    let all = rec.tape(&q(""), now_ms()).facets;
+    let all = rec
+        .tape(&q(""), kafka_wire::ids::TimestampMs::now().get())
+        .facets;
     assert_eq!(
         counts(&all.topics),
         [
@@ -40,7 +42,12 @@ fn each_option_counts_the_rows_it_would_leave_among_the_other_filters() {
     );
     assert_eq!(counts(&all.apis), [("Produce".into(), 4)]);
     // With a client chosen, the topics count what that client left; the clients count what the topics left (their own kind is not applied).
-    let by_client = rec.tape(&q("client=catalog"), now_ms()).facets;
+    let by_client = rec
+        .tape(
+            &q("client=catalog"),
+            kafka_wire::ids::TimestampMs::now().get(),
+        )
+        .facets;
     assert_eq!(
         counts(&by_client.topics),
         [("inventory".into(), 1), ("orders".into(), 1)]
@@ -49,7 +56,10 @@ fn each_option_counts_the_rows_it_would_leave_among_the_other_filters() {
         counts(&by_client.clients),
         [("catalog".into(), 2), ("orders".into(), 2)]
     );
-    let both = rec.tape(&q("client=catalog&topic=orders"), now_ms());
+    let both = rec.tape(
+        &q("client=catalog&topic=orders"),
+        kafka_wire::ids::TimestampMs::now().get(),
+    );
     assert_eq!(both.rows.len(), 1);
     assert_eq!(
         counts(&both.facets.clients),
@@ -67,8 +77,11 @@ fn live_counts_clients_as_the_clients_sheet_does() {
     let (q, a) = produce("orders", 1, 0);
     play(&rec, 1, "orders", &q, Answer::Response(&a), 9);
     play(&rec, 2, "orders", &q, Answer::Response(&a), 9);
-    let sheet = rec.clients(now_ms());
-    let tape = rec.tape(&WireQuery::default(), now_ms());
+    let sheet = rec.clients(kafka_wire::ids::TimestampMs::now().get());
+    let tape = rec.tape(
+        &WireQuery::default(),
+        kafka_wire::ids::TimestampMs::now().get(),
+    );
     assert_eq!(
         (tape.clients, tape.connections),
         (sheet.rows.len(), sheet.connections)

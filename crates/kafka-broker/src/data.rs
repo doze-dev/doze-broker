@@ -21,7 +21,7 @@ mod words;
 pub use empty::{Emptied, EmptiedAll};
 pub use erase::Erased;
 pub use usage::{DataUsage, Keeps, Stray, TopicUsage};
-pub use words::{bytes_words, duration_words};
+pub use words::duration_words;
 
 use kafka_wire::ResponseError;
 

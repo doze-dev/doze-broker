@@ -1,7 +1,7 @@
 //! The file-size gate: every `.rs` file stays under a hard line limit; files over a
 //! soft limit are listed so they are split by responsibility before they hit it. A split
-//! is named for what it holds: a size name (`cases_more.rs`, `table_a.rs`) fails the gate
-//! (`size_names`).
+//! is named for what it holds: a size name (`cases_more.rs`, `table_a.rs`, `console_r4.rs`) fails the
+//! gate (`size_names`).
 
 use std::fs;
 use std::io;
@@ -185,6 +185,8 @@ mod tests {
     #[test]
     fn a_size_name_fails_and_none_passes() {
         assert!(report_names(&[]));
-        assert!(!report_names(&[PathBuf::from("web/src/pages/r4")]));
+        assert!(!report_names(&[PathBuf::from(
+            "web/src/pages/console_r4.tsx"
+        )]));
     }
 }

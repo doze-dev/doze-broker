@@ -1,4 +1,4 @@
-//! Numbers, sizes, ages and clock times as the pages write them. Pure functions: the same input, the same words.
+//! Ages and clock times as the pages write them (numbers, counts and sizes are `kafka_broker::amounts`). Pure functions: the same input, the same words.
 //!
 //! Times are UTC and say so: the process has no portable, safe way to ask for the local zone, and a console that
 //! guessed it would be wrong twice a year.
@@ -35,42 +35,6 @@ pub fn span_ms(ms: i64) -> String {
     span(ms / 1000)
 }
 
-/// A whole number with thousands separators: `16,104`.
-#[must_use]
-pub fn number(n: i64) -> String {
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 1);
-    if n < 0 {
-        out.push('-');
-    }
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// A size in bytes, in binary units, one decimal above a kilobyte: `512 B`, `4.5 KiB`, `4.7 MiB`.
-#[must_use]
-pub fn bytes(n: u64) -> String {
-    const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
-    if n < 1024 {
-        return format!("{n} B");
-    }
-    // The largest unit that leaves at least one of it; tenths are rounded down, so no size reads `1024.0` of the
-    // unit below.
-    let mut unit = 0;
-    while unit + 1 < UNITS.len() && n >> (10 * (unit + 2)) > 0 {
-        unit += 1;
-    }
-    let shift = 10 * (unit + 1);
-    let tenths = ((n & ((1 << shift) - 1)) * 10) >> shift;
-    let name = UNITS.get(unit).copied().unwrap_or("TiB");
-    format!("{}.{tenths} {name}", n >> shift)
-}
-
 /// Milliseconds as the rules of the probe write them: `2 ms`, `1.4 s`.
 #[must_use]
 pub fn millis(ms: u64) -> String {
@@ -79,16 +43,6 @@ pub fn millis(ms: u64) -> String {
     } else {
         format!("{}.{} s", ms / 1000, ms % 1000 / 100)
     }
-}
-
-/// `1 topic`, `3 topics`.
-#[must_use]
-pub fn count(n: usize, one: &str, many: &str) -> String {
-    format!(
-        "{} {}",
-        number(i64::try_from(n).unwrap_or(i64::MAX)),
-        if n == 1 { one } else { many }
-    )
 }
 
 /// A civil date and time (UTC) from milliseconds since the epoch.

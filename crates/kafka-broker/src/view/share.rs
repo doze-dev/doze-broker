@@ -5,6 +5,7 @@
 //! A share-partition in memory is described as it is now; one not in memory (not fetched since the broker started) as it
 //! was stored, with nothing held (a lock does not outlive the broker).
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::BTreeMap;
 
 use kafka_auth::authz::{Operation, ResourceType};
@@ -15,7 +16,7 @@ use kafka_wire::ids::GroupId;
 use super::ConsoleView;
 use crate::share::partition::{RecordState, SharePartition};
 use crate::share::{Key, limits_of};
-use crate::{Caller, blocking, clock};
+use crate::{Caller, blocking};
 
 /// One share-partition.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,7 +127,7 @@ impl<F: Fs> ConsoleView<'_, F> {
         }
         let id = GroupId::parse(group).ok()?;
         let stored = blocking::run(|| b.meta.share_states(&id)).ok()?;
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let partitions = stored
             .iter()
             .filter(|(t, _, _)| b.topic_allows(caller, t.as_str(), Operation::Describe))

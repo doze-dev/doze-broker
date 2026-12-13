@@ -13,6 +13,7 @@ use super::{error, json};
 use crate::backend::Backend;
 use crate::gather::lab as g;
 use crate::lab::Lab;
+use crate::lab::form::cut;
 use crate::model::lab::{
     LabCompact, LabFields, LabForm, LabHome, LabKind, LabMade, LabOnceDone, LabOnceForm, LabRule,
 };
@@ -208,12 +209,6 @@ fn kind_of(word: &str) -> Option<LabKind> {
     }
 }
 
-const MOST_TEXT: usize = 249;
-
-fn cut(s: &str) -> String {
-    s.trim().chars().take(MOST_TEXT).collect()
-}
-
 fn cut_fields(f: &LabFields) -> LabFields {
     LabFields {
         api: cut(&f.api),
@@ -237,7 +232,7 @@ pub(super) async fn home(State(s): State<Shared>) -> Response {
             &LabResponse {
                 home: LabHome {
                     off: true,
-                    now_ms: crate::source::now_ms(),
+                    now_ms: kafka_wire::ids::TimestampMs::now().get(),
                     active: Vec::new(),
                     ended: Vec::new(),
                     once: Vec::new(),
