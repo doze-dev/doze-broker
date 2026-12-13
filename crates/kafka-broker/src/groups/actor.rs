@@ -202,7 +202,7 @@ pub(super) async fn run(
                 let Some(Command { req, reply }) = command else { break };
                 // What the group has said of itself is the task's to answer: no machine is asked, nothing changes.
                 if matches!(req, Req::Events) {
-                    let _ = reply.send(Reply::Answer(Answer::Events(events.look(now()))));
+                    reply.send(Reply::Answer(Answer::Events(events.look(now())))).ok();
                     continue;
                 }
                 tokens += 1;
@@ -226,7 +226,7 @@ pub(super) async fn run(
             if let Some((token, refused)) = unavailable(&event)
                 && let Some(reply) = waiting.remove(&token)
             {
-                let _ = reply.send(Reply::Answer(refused));
+                reply.send(Reply::Answer(refused)).ok();
             }
             continue;
         }
@@ -238,7 +238,7 @@ pub(super) async fn run(
         if apply(effects, &mut waiting, &mut timers, &mut events) {
             commands.close();
             while let Some(Command { req, reply }) = commands.recv().await {
-                let _ = reply.send(Reply::Retired(req));
+                reply.send(Reply::Retired(req)).ok();
             }
             break;
         }
@@ -259,7 +259,7 @@ fn apply(
                 deleted |= matches!(answer, Answer::Delete(None));
                 if let Some(reply) = waiting.remove(&token) {
                     // A client that went away is not told, and the group does not mind.
-                    let _ = reply.send(Reply::Answer(answer));
+                    reply.send(Reply::Answer(answer)).ok();
                 }
             }
             Effect::Forget(token) => {

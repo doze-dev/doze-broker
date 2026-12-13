@@ -65,7 +65,7 @@ fn a_broker_started_with_a_certificate_serves_tls_refuses_plaintext_and_prints_n
     ));
     plain.write_all(&request).unwrap();
     let mut said = Vec::new();
-    let _ = plain.read_to_end(&mut said);
+    plain.read_to_end(&mut said).ok();
     assert!(said.len() <= 8, "{said:?}");
     // A stop with the TLS connection still open is clean.
     assert!(broker.terminate().success());
@@ -83,7 +83,7 @@ fn a_broker_started_with_a_certificate_serves_tls_refuses_plaintext_and_prints_n
         assert!(!log.contains(line), "key material in the log:\n{log}");
     }
     drop(s);
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -108,5 +108,5 @@ fn a_certificate_that_cannot_be_used_stops_the_start_and_no_plaintext_listener_i
             "it never got as far as a listener: {said}"
         );
     }
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }

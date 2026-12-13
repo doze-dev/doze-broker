@@ -32,7 +32,7 @@ fn acl_flags_that_cannot_work_stop_the_start_in_the_go_editions_words() {
         assert!(!output.status.success(), "{flags:?}");
         assert!(said.contains(why), "{flags:?}: {said}");
     }
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -79,5 +79,5 @@ fn a_deny_default_with_no_sasl_binds_the_anonymous_user_and_a_restart_keeps_the_
     let again: CreateAclsResponse = call(&mut c, ApiKey::CreateAcls, 3, &create);
     assert_eq!(again.results[0].error_code, 31, "nor use the ACL APIs");
     drop((c, broker));
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }

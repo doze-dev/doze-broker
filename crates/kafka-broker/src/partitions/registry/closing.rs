@@ -38,7 +38,7 @@ impl<F: Fs> Partitions<F> {
     pub(super) async fn discard(&self, key: Key) {
         let entry = self.registry().open.remove(&key);
         if let Some(partition) = entry.as_ref().and_then(|e| e.slot.get()) {
-            let _ = partition.close().await;
+            partition.close().await.ok();
         }
     }
 
@@ -247,7 +247,7 @@ impl<F: Fs> Partitions<F> {
         };
         for e in entries {
             if let Some(partition) = e.slot.get() {
-                let _ = partition.close().await;
+                partition.close().await.ok();
             }
         }
     }

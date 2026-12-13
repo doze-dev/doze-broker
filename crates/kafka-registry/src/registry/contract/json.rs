@@ -99,16 +99,24 @@ pub fn rule_set<S: serde::Serializer>(r: &Option<RuleSet>, s: S) -> Result<S::Ok
 #[must_use]
 pub fn metadata_text(m: &Metadata) -> String {
     let mut out = Vec::new();
-    let _ = metadata(&Some(m.clone()), &mut serde_json::Serializer::new(&mut out));
-    String::from_utf8(out).unwrap_or_default()
+    let written = metadata(&Some(m.clone()), &mut serde_json::Serializer::new(&mut out)).is_ok();
+    if written {
+        String::from_utf8(out).unwrap_or_default()
+    } else {
+        String::new()
+    }
 }
 
 /// A rule set's JSON text.
 #[must_use]
 pub fn rule_set_text(r: &RuleSet) -> String {
     let mut out = Vec::new();
-    let _ = rule_set(&Some(r.clone()), &mut serde_json::Serializer::new(&mut out));
-    String::from_utf8(out).unwrap_or_default()
+    let written = rule_set(&Some(r.clone()), &mut serde_json::Serializer::new(&mut out)).is_ok();
+    if written {
+        String::from_utf8(out).unwrap_or_default()
+    } else {
+        String::new()
+    }
 }
 
 /// Java's `toString` of a collection: `[a, b]`, and of a map `{k=v, l=w}`.

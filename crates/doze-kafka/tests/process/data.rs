@@ -90,5 +90,5 @@ fn data_reads_a_running_broker_and_empties_and_erases_a_stopped_one() {
     );
     let after = data(&dir, &[]);
     assert!(text(&after).contains("No topics."), "{}", text(&after));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }

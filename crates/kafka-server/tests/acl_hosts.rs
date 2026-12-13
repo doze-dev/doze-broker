@@ -1,7 +1,7 @@
 //! ACL host matching over a real socket, for an IPv4 and an IPv6 client: an ACL's host is compared as text
 //! with the peer's address as Java's `InetAddress.getHostAddress` writes it, so `127.0.0.1` matches an IPv4 peer and
 //! `0:0:0:0:0:0:0:1` an IPv6 one, and `::1` matches neither. The IPv6 test is skipped (and says so) on a machine with no
-//! IPv6 loopback.
+//! IPv6 loopback, and fails there instead where `DOZE_REQUIRE_TOOLS=1` (CI).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,6 +33,15 @@ async fn start(listen: SocketAddr) -> Option<Running> {
     broker.acl_default_allow = true;
     let broker = Broker::open(SimFs::new(), broker).unwrap();
     Server::bind(config, Arc::new(broker)).await.ok()
+}
+
+/// Says why the test does not run here; with `DOZE_REQUIRE_TOOLS=1` (CI), fails instead of passing quietly.
+fn skip(why: &str) {
+    assert!(
+        std::env::var_os("DOZE_REQUIRE_TOOLS").is_none_or(|v| v != "1"),
+        "{why}, and DOZE_REQUIRE_TOOLS=1 makes that a failure"
+    );
+    eprintln!("skipped: {why}");
 }
 
 fn text(s: &str) -> StrBytes {
@@ -112,7 +121,7 @@ async fn an_ipv4_peer_is_matched_as_dotted_decimal() {
 #[tokio::test]
 async fn an_ipv6_peer_is_matched_as_eight_groups_without_shortening() {
     let Some(server) = start(SocketAddr::from((Ipv6Addr::LOCALHOST, 0))).await else {
-        eprintln!("skipped: this machine has no IPv6 loopback to listen on");
+        skip("this machine has no IPv6 loopback to listen on");
         return;
     };
     let mut c = Client::connect(&server).await;

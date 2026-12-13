@@ -141,7 +141,7 @@ fn quote(s: &str) -> String {
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
             c if c.is_control() => {
-                let _ = write!(out, "\\x{:02x}", u32::from(c));
+                write!(out, "\\x{:02x}", u32::from(c)).ok();
             }
             c => out.push(c),
         }
@@ -175,12 +175,18 @@ struct Printer {
 }
 
 impl Printer {
+    /// Writes one line of the text. (A `String` takes every write: there is no failure to pass on.)
+    fn line(&mut self, text: std::fmt::Arguments<'_>) {
+        self.out.push_str(&text.to_string());
+        self.out.push('\n');
+    }
+
     fn file(&mut self, fd: &[(u64, V<'_>)]) -> Option<()> {
         if !self.proto2 {
-            let _ = writeln!(self.out, "syntax = {};", quote(&get_text(fd, 12)?));
+            self.line(format_args!("syntax = {};", quote(&get_text(fd, 12)?)));
         }
         if let Some(p) = get_text(fd, 2).filter(|p| !p.is_empty()) {
-            let _ = writeln!(self.out, "package {p};");
+            self.line(format_args!("package {p};"));
         }
         let (public, weak) = (ints(fd, 10), ints(fd, 11));
         for (i, dep) in all(fd, 3).enumerate() {
@@ -192,7 +198,7 @@ impl Printer {
             } else {
                 ""
             };
-            let _ = writeln!(self.out, "import {m}{};", quote(&text(dep)?));
+            self.line(format_args!("import {m}{};", quote(&text(dep)?)));
         }
         if let Some(o) = get(fd, 8).and_then(sub) {
             for (n, name, is_text) in [
@@ -209,7 +215,7 @@ impl Printer {
                     get_bool(&o, n).map(|b| b.to_string())
                 };
                 if let Some(v) = v {
-                    let _ = writeln!(self.out, "option {name} = {v};");
+                    self.line(format_args!("option {name} = {v};"));
                 }
             }
         }
@@ -226,7 +232,7 @@ impl Printer {
     }
 
     fn service(&mut self, s: &[(u64, V<'_>)]) -> Option<()> {
-        let _ = writeln!(self.out, "service {} {{", get_text(s, 1)?);
+        self.line(format_args!("service {} {{", get_text(s, 1)?));
         for m in all(s, 2) {
             let m = sub(m)?;
             let stream = |n| {
@@ -236,15 +242,14 @@ impl Printer {
                     ""
                 }
             };
-            let _ = writeln!(
-                self.out,
+            self.line(format_args!(
                 "  rpc {} ({}{}) returns ({}{});",
                 get_text(&m, 1)?,
                 stream(5),
                 get_text(&m, 2)?,
                 stream(6),
                 get_text(&m, 3)?
-            );
+            ));
         }
         self.out.push_str("}\n");
         Some(())
@@ -258,12 +263,12 @@ impl Printer {
         let name = get_text(m, 1)?;
         let map_entry = get(m, 7).and_then(sub).and_then(|o| get_bool(&o, 7)) == Some(true);
         if !map_entry && [2, 3, 4, 9, 10, 8].iter().all(|&n| get(m, n).is_none()) {
-            let _ = writeln!(self.out, "{pad}message {name} {{}}");
+            self.line(format_args!("{pad}message {name} {{}}"));
             return Some(());
         }
-        let _ = writeln!(self.out, "{pad}message {name} {{");
+        self.line(format_args!("{pad}message {name} {{"));
         if map_entry {
-            let _ = writeln!(self.out, "{pad}  option map_entry = true;");
+            self.line(format_args!("{pad}  option map_entry = true;"));
         }
         for r in all(m, 9) {
             let r = sub(r)?;
@@ -273,10 +278,10 @@ impl Printer {
             } else {
                 format!(" to {b}")
             };
-            let _ = writeln!(self.out, "{pad}  reserved {a}{to};");
+            self.line(format_args!("{pad}  reserved {a}{to};"));
         }
         for r in all(m, 10) {
-            let _ = writeln!(self.out, "{pad}  reserved {};", quote(&text(r)?));
+            self.line(format_args!("{pad}  reserved {};", quote(&text(r)?)));
         }
         let fs: Vec<_> = all(m, 2).map(sub).collect::<Option<_>>()?;
         let in_oneof = |f: &[(u64, V<'_>)]| get(f, 9).is_some() && get_bool(f, 17) != Some(true);
@@ -292,11 +297,11 @@ impl Printer {
             if members.is_empty() {
                 continue; // the synthetic oneof of a proto3 optional
             }
-            let _ = writeln!(self.out, "{pad}  oneof {} {{", get_text(&sub(o)?, 1)?);
+            self.line(format_args!("{pad}  oneof {} {{", get_text(&sub(o)?, 1)?));
             for f in members {
                 self.field(f, depth + 2, false)?;
             }
-            let _ = writeln!(self.out, "{pad}  }}");
+            self.line(format_args!("{pad}  }}"));
         }
         for n in all(m, 3) {
             self.message(&sub(n)?, depth + 1)?;
@@ -304,7 +309,7 @@ impl Printer {
         for e in all(m, 4) {
             self.enumeration(&sub(e)?, depth + 1)?;
         }
-        let _ = writeln!(self.out, "{pad}}}");
+        self.line(format_args!("{pad}}}"));
         Some(())
     }
 
@@ -343,32 +348,30 @@ impl Printer {
             [one] => format!(" [{one}]"),
             _ => format!(" [\n{pad}  {}\n{pad}]", opts.join(&format!(",\n{pad}  "))),
         };
-        let _ = writeln!(
-            self.out,
+        self.line(format_args!(
             "{pad}{prefix}{type_name} {} = {}{o};",
             get_text(f, 1)?,
             get(f, 3).and_then(int)?
-        );
+        ));
         Some(())
     }
 
     fn enumeration(&mut self, e: &[(u64, V<'_>)], depth: u32) -> Option<()> {
         let pad = "  ".repeat(depth as usize);
-        let _ = writeln!(self.out, "{pad}enum {} {{", get_text(e, 1)?);
+        self.line(format_args!("{pad}enum {} {{", get_text(e, 1)?));
         if let Some(a) = get(e, 3).and_then(sub).and_then(|o| get_bool(&o, 2)) {
-            let _ = writeln!(self.out, "{pad}  option allow_alias = {a};");
+            self.line(format_args!("{pad}  option allow_alias = {a};"));
         }
         for v in all(e, 2) {
             let v = sub(v)?;
             let n = get(&v, 2).and_then(int).unwrap_or(0);
-            let _ = writeln!(
-                self.out,
+            self.line(format_args!(
                 "{pad}  {} = {};",
                 get_text(&v, 1)?,
                 i32::try_from(n).ok()?
-            );
+            ));
         }
-        let _ = writeln!(self.out, "{pad}}}");
+        self.line(format_args!("{pad}}}"));
         Some(())
     }
 }

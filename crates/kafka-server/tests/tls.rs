@@ -74,9 +74,10 @@ async fn produce_and_fetch<S: AsyncRead + AsyncWrite + Unpin>(c: &mut Client<S>)
 /// Everything the server sends to `socket` until it closes it (or `wait` runs out).
 async fn drain(socket: &mut TcpStream, wait: Duration) -> Vec<u8> {
     let mut all = Vec::new();
-    let _ = timeout(wait, socket.read_to_end(&mut all))
+    timeout(wait, socket.read_to_end(&mut all))
         .await
-        .expect("the server closed the connection");
+        .expect("the server closed the connection")
+        .ok();
     all
 }
 

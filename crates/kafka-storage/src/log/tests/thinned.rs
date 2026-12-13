@@ -128,7 +128,7 @@ fn a_lookup_by_timestamp_goes_on_past_a_thinned_batch_that_ends_a_segment() {
                 .offset_for_timestamp(TimestampMs::from_wire(ms))
                 .unwrap()
         };
-        let _ = tx.send((found(101), found(150), found(201)));
+        tx.send((found(101), found(150), found(201))).ok();
     });
     let (inside, after, none) = rx
         .recv_timeout(std::time::Duration::from_secs(10))

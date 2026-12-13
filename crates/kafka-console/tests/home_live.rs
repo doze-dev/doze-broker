@@ -43,7 +43,7 @@ async fn counting_kafka() -> (u16, Arc<AtomicUsize>) {
                     return;
                 }
                 // Length 6: the correlation id the check sent (7) and error code 0.
-                let _ = s.write_all(&[0, 0, 0, 6, 0, 0, 0, 7, 0, 0]).await;
+                s.write_all(&[0, 0, 0, 6, 0, 0, 0, 7, 0, 0]).await.ok();
             });
         }
     });

@@ -44,7 +44,7 @@ pub struct World {
 
 pub async fn world(name: &str, tweak: impl FnOnce(&mut BrokerConfig, &mut ServerConfig)) -> World {
     let dir = std::env::temp_dir().join(format!("doze-console-w-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
     let mut bc = BrokerConfig::new(dir.clone());
     let mut sc = ServerConfig {
         listen: "127.0.0.1:0".parse().unwrap(),
@@ -219,7 +219,7 @@ impl World {
         if let Some(s) = self.server.take() {
             s.shutdown().await;
         }
-        let _ = std::fs::remove_dir_all(&self.dir);
+        std::fs::remove_dir_all(&self.dir).ok();
     }
 }
 

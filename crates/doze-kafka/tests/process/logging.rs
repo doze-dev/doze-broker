@@ -39,6 +39,6 @@ fn a_target_list_in_rust_log_and_a_level_in_log_level_are_both_honoured() {
         let said = broker.log.lock().unwrap().clone();
         assert!(said.contains("console flags"), "{flags:?} {env:?}: {said}");
         assert!(broker.terminate().success());
-        let _ = std::fs::remove_dir_all(&data);
+        std::fs::remove_dir_all(&data).ok();
     }
 }

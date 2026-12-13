@@ -182,7 +182,7 @@ async fn serve_connection(
     stop: CancellationToken,
     limits: Limits,
 ) {
-    let _ = stream.set_nodelay(true);
+    stream.set_nodelay(true).ok();
     let mut builder = http1::Builder::new();
     builder
         .timer(TokioTimer::new())
@@ -234,7 +234,7 @@ async fn refuse(mut stream: TcpStream) {
         while stream.read(&mut sink).await? > 0 {}
         io::Result::Ok(())
     };
-    let _ = tokio::time::timeout(REFUSAL_TIME, answer).await;
+    tokio::time::timeout(REFUSAL_TIME, answer).await.ok();
 }
 
 impl Running {

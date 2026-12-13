@@ -163,8 +163,8 @@ impl<F: Fs> PartitionLog<F> {
 
     fn discard(&self, r: &Replacement) {
         let (log, index) = temporary(&self.dir, r.base);
-        let _ = self.fs.remove_file(&log);
-        let _ = self.fs.remove_file(&index);
+        self.fs.remove_file(&log).ok();
+        self.fs.remove_file(&index).ok();
     }
 
     fn install_one(&mut self, r: &Replacement) -> Result<bool, StorageError> {

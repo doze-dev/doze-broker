@@ -19,9 +19,9 @@ use tokio::net::{TcpListener, TcpStream};
 async fn exchange(addr: std::net::SocketAddr, head: &str, body: &[u8]) -> String {
     let mut s = TcpStream::connect(addr).await.unwrap();
     s.write_all(head.as_bytes()).await.unwrap();
-    let _ = s.write_all(body).await;
+    s.write_all(body).await.ok();
     let mut out = Vec::new();
-    let _ = s.read_to_end(&mut out).await;
+    s.read_to_end(&mut out).await.ok();
     String::from_utf8_lossy(&out).into_owned()
 }
 

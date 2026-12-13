@@ -39,7 +39,7 @@ fn flags_that_cannot_be_honoured_stop_the_start_and_say_why() {
         assert!(said.contains(why), "{flags:?}: {said}");
         assert!(!said.contains("planted"), "{flags:?}: {said}");
     }
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 const PASSWORD: &str = "alice-planted-pw-8841";
@@ -98,7 +98,7 @@ fn a_broker_started_with_sasl_logs_a_client_in_and_serves_it_and_prints_no_passw
         "the password is in the log:\n{log}"
     );
     drop(broker);
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 /// A SCRAM login over the wire: the handshake for `kind`, the two tokens; the error code of each.
@@ -158,5 +158,5 @@ fn a_broker_started_with_scram_logs_a_client_in_with_either_hash_and_prints_no_p
     assert!(log.contains("SCRAM-SHA-512"), "{log}");
     assert!(!log.contains("planted"), "a secret is in the log:\n{log}");
     drop(broker);
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }

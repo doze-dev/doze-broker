@@ -188,7 +188,7 @@ impl<F: Fs> IndexWriter<F> {
         if self.written > keep {
             self.written = keep;
             self.dirty = true;
-            let _ = self.view.file.set_len(keep * ENTRY_BYTES);
+            self.view.file.set_len(keep * ENTRY_BYTES).ok();
         }
     }
 

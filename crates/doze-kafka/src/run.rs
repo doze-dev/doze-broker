@@ -201,7 +201,7 @@ fn stop_signal() -> impl std::future::Future<Output = ()> {
     #[cfg(not(any(unix, windows)))]
     {
         async {
-            let _ = tokio::signal::ctrl_c().await;
+            tokio::signal::ctrl_c().await.ok();
         }
     }
 }

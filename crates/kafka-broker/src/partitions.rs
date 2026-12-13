@@ -281,7 +281,7 @@ impl<F: Fs> Partition<F> {
                 Ok(n) => replaced += n,
                 Err(e) => {
                     for rest in parts {
-                        let _ = self.commands.send(Command::Discard(rest)).await;
+                        self.commands.send(Command::Discard(rest)).await.ok();
                     }
                     return Err(e);
                 }
@@ -293,7 +293,7 @@ impl<F: Fs> Partition<F> {
     /// Tells the writer to judge appends by `config` from now on, between two appends.
     pub(crate) async fn configure(&self, config: kafka_storage::LogConfig) {
         // A writer that has gone is a partition that is closing, and it will open with the config it is given then.
-        let _ = self.commands.send(Command::Configure(config)).await;
+        self.commands.send(Command::Configure(config)).await.ok();
     }
 
     /// Stops the writer after it has flushed what it has, and waits until it has. Says whether the flush worked.

@@ -168,14 +168,14 @@ mod tests {
     #[test]
     fn a_walk_sums_the_files_of_every_level_and_follows_no_link() {
         let dir = std::env::temp_dir().join(format!("doze-view-walk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(dir.join("a/b")).unwrap();
         std::fs::write(dir.join("x"), [0_u8; 10]).unwrap();
         std::fs::write(dir.join("a/y"), [0_u8; 20]).unwrap();
         std::fs::write(dir.join("a/b/z"), [0_u8; 400]).unwrap();
         let size = walk(&dir);
         assert_eq!((size.bytes, size.files, size.cut), (430, 3, false));
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).ok();
         assert_eq!(
             walk(&dir).bytes,
             0,

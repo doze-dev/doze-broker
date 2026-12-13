@@ -41,11 +41,11 @@ proptest! {
         let frame = Bytes::from(bytes.clone());
         for profile in profiles() {
             for features in FEATURES {
-                let _ = incoming::read(frame.clone(), profile, features);
+                incoming::read(frame.clone(), profile, features).ok();
             }
         }
-        let _ = Batch::parse(frame.clone());
-        let _ = Batch::from_produce(&frame, kafka_wire::batch::ProduceRules { version: 9, max_batch_bytes: 1 << 20 });
+        Batch::parse(frame.clone()).ok();
+        Batch::from_produce(&frame, kafka_wire::batch::ProduceRules { version: 9, max_batch_bytes: 1 << 20 }).ok();
         let _ = Batches::new(frame.clone()).count();
         let mut src = BytesMut::from(&bytes[..]);
         let mut d = FrameDecoder::new(Trust::Authenticated);
@@ -74,7 +74,7 @@ proptest! {
                 max_inflated: 1 << 16,
                 renumbering: false,
             };
-            let _ = batch.scan(&rules, &"t-0");
+            batch.scan(&rules, &"t-0").ok();
             let _ = batch.record_times(1 << 16).count();
         }
     }
@@ -97,7 +97,7 @@ proptest! {
                         p.put_u8(0); // empty tagged fields
                     }
                     p.put_slice(&body);
-                    let _ = incoming::read(p.freeze(), profile, FEATURES[1]);
+                    incoming::read(p.freeze(), profile, FEATURES[1]).ok();
                 }
             }
         }

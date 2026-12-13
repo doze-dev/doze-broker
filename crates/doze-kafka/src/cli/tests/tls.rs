@@ -74,7 +74,7 @@ fn a_key_file_others_can_read_is_warned_about_and_a_private_one_is_not() {
     assert!(open.server.tls.is_some(), "a warning, not a refusal");
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
     assert!(settings(&flags).unwrap().warnings.is_empty());
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

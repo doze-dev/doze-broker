@@ -186,7 +186,7 @@ impl Groups {
                 Found::Live(sender) => return Some(sender),
                 // Woken when the deletion lets go; then the table says what there is.
                 Found::Going(mut done) => {
-                    let _ = done.changed().await;
+                    done.changed().await.ok();
                 }
                 Found::Absent => return None,
                 Found::Begins => {
@@ -301,12 +301,12 @@ impl Groups {
             .collect();
         for sender in senders {
             let (reply, _) = oneshot::channel();
-            let _ = sender
+            sender
                 .send(Command {
                     req: Req::TopicsChanged,
                     reply,
                 })
-                .await;
+                .await.ok();
         }
     }
 
@@ -371,7 +371,7 @@ impl Groups {
                     }
                 }
             };
-            let _ = done.changed().await;
+            done.changed().await.ok();
         }
     }
 

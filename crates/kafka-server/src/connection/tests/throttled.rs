@@ -1,6 +1,7 @@
 //! A client over a quota (KIP-219): its answer comes at once with the throttle time, and nothing more is read from it until the
 //! throttle is over. Time is paused, so the waits cost nothing.
 
+use bytes::Buf;
 use kafka_broker::{Caller, Outcome};
 use kafka_wire::api::{Request, Response};
 use kafka_wire::batch::build::BatchBuilder;
@@ -100,9 +101,9 @@ async fn read_produce(client: &mut DuplexStream) -> ProduceResponse {
     let mut payload = vec![0; u32::from_be_bytes(len) as usize];
     client.read_exact(&mut payload).await.unwrap();
     let mut payload = Bytes::from(payload);
-    let _ = payload.split_to(4);
+    payload.advance(4);
     // Produce v9 is flexible: its response header has tagged fields after the correlation id.
-    let _ = payload.split_to(1);
+    payload.advance(1);
     ProduceResponse::decode(&mut payload, 9).unwrap()
 }
 

@@ -175,48 +175,50 @@ fn batch_rows(batch: &Batch, at: &Place, aborted: bool, rows: &mut Vec<Raw>) {
     let log_append = attrs.timestamp_type() == TimestampType::LogAppend;
     let transactional = attrs.is_transactional();
     // Errors end the batch: what was read before stays.
-    let _ = batch.each_record_full(INFLATE_CAP, |r| {
-        if r.offset < from {
-            return true;
-        }
-        let (key, key_len) = kept(r.key, keep.key);
-        let (value, value_len) = kept(r.value, keep.value);
-        rows.push(Raw {
-            partition,
-            offset: r.offset,
-            timestamp: r.timestamp,
-            key,
-            key_len,
-            value,
-            value_len,
-            headers: r
-                .headers
-                .iter()
-                .take(64)
-                .map(|(k, v)| {
-                    let (v, n) = kept(*v, keep.header);
+    batch
+        .each_record_full(INFLATE_CAP, |r| {
+            if r.offset < from {
+                return true;
+            }
+            let (key, key_len) = kept(r.key, keep.key);
+            let (value, value_len) = kept(r.value, keep.value);
+            rows.push(Raw {
+                partition,
+                offset: r.offset,
+                timestamp: r.timestamp,
+                key,
+                key_len,
+                value,
+                value_len,
+                headers: r
+                    .headers
+                    .iter()
+                    .take(64)
+                    .map(|(k, v)| {
+                        let (v, n) = kept(*v, keep.header);
+                        (
+                            k.get(..k.len().min(1024)).unwrap_or_default().to_vec(),
+                            v,
+                            n,
+                        )
+                    })
+                    .collect(),
+                producer: producer.map(|p| {
                     (
-                        k.get(..k.len().min(1024)).unwrap_or_default().to_vec(),
-                        v,
-                        n,
+                        p.id.get(),
+                        p.epoch.get(),
+                        p.base_sequence
+                            .map_or(-1, |s| i64::from(s) + (r.offset - base_offset)),
                     )
-                })
-                .collect(),
-            producer: producer.map(|p| {
-                (
-                    p.id.get(),
-                    p.epoch.get(),
-                    p.base_sequence
-                        .map_or(-1, |s| i64::from(s) + (r.offset - base_offset)),
-                )
-            }),
-            transactional,
-            log_append,
-            codec,
-            standing: standing(r.offset, lso, aborted),
-        });
-        rows.len() < limit
-    });
+                }),
+                transactional,
+                log_append,
+                codec,
+                standing: standing(r.offset, lso, aborted),
+            });
+            rows.len() < limit
+        })
+        .ok();
 }
 
 #[cfg(test)]

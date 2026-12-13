@@ -209,7 +209,7 @@ pub fn shell_word(s: &str) -> String {
             // Any other control character as its UTF-8 bytes, so nothing reaches the terminal as it is.
             c if c.is_control() => {
                 for b in c.encode_utf8(&mut [0; 4]).bytes() {
-                    let _ = write!(out, "\\x{b:02x}");
+                    write!(out, "\\x{b:02x}").ok();
                 }
             }
             c => out.push(c),
@@ -342,7 +342,13 @@ mod tests {
                 .arg(format!("printf %s {}", shell_word(text)))
                 .output()
             else {
-                return; // no bash here
+                // With DOZE_REQUIRE_TOOLS=1 (CI) a machine without bash fails instead of passing quietly.
+                assert!(
+                    std::env::var_os("DOZE_REQUIRE_TOOLS").is_none_or(|v| v != "1"),
+                    "no bash here, and DOZE_REQUIRE_TOOLS=1 makes that a failure"
+                );
+                eprintln!("skipped: no bash here");
+                return;
             };
             assert_eq!(
                 String::from_utf8_lossy(&out.stdout),

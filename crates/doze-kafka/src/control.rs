@@ -17,7 +17,7 @@ pub(crate) fn serve(broker: &Arc<Broker<RealFs>>) -> Option<tokio::task::JoinHan
     // A socket left by an earlier run would refuse the bind; anything else at the path is not ours to remove.
     if let Ok(found) = std::fs::symlink_metadata(&path) {
         if std::os::unix::fs::FileTypeExt::is_socket(&found.file_type()) {
-            let _ = std::fs::remove_file(&path);
+            std::fs::remove_file(&path).ok();
         } else {
             tracing::warn!("the test control path exists and is not a socket; not listening");
             return None;

@@ -59,7 +59,7 @@ async fn the_published_example_boots_on_the_broker_with_its_topics_and_stops_cle
     )
     .unwrap();
     let mut answer = String::new();
-    let _ = s.read_to_string(&mut answer);
+    s.read_to_string(&mut answer).ok();
     assert!(
         answer.starts_with("HTTP/1.1 200"),
         "{}",

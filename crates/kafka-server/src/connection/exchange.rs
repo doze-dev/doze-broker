@@ -383,7 +383,7 @@ async fn linger<S: AsyncRead + AsyncWrite + Unpin, F: Fs>(stream: &mut S, ctx: &
     }
     let mut sink = [0u8; 4096];
     let drain = async { while matches!(stream.read(&mut sink).await, Ok(n) if n > 0) {} };
-    let _ = timeout(LINGER, drain).await;
+    timeout(LINGER, drain).await.ok();
 }
 
 /// Encodes an answer, telling the watch (if any) how the request ended and how big its answer is.

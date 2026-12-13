@@ -212,10 +212,10 @@ impl<F: Fs> Broker<F> {
             let mut e = entry.write().await;
             match e.rec.state {
                 TxnState::PrepareCommit => {
-                    let _ = self.finish_txn(&mut e, true).await;
+                    self.finish_txn(&mut e, true).await.ok();
                 }
                 TxnState::PrepareAbort => {
-                    let _ = self.finish_txn(&mut e, false).await;
+                    self.finish_txn(&mut e, false).await.ok();
                 }
                 TxnState::Ongoing if rules::expired(&e.rec, clock::now().get()) => {
                     tracing::info!(transactional_id = %e.rec.id, timeout_ms = e.rec.timeout_ms, "transactions: aborting a transaction that timed out");

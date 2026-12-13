@@ -58,7 +58,7 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
             }
             let limits = limits_of(&self.share_settings(&key.group));
             // Kafka keeps a lock's end whether or not its write went through.
-            let _ = self.change_share(&key.group, &held, true, |p| Ok(p.expire(now, &limits)));
+            self.change_share(&key.group, &held, true, |p| Ok(p.expire(now, &limits))).ok();
         }
     }
 }

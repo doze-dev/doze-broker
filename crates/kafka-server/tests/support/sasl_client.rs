@@ -84,7 +84,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         self.id += 1;
         let request = framed(&request_payload(key, version, self.id, Some("t"), body));
         // A write to a connection the server has closed may fail; the read says what happened.
-        let _ = self.socket.write_all(&request).await;
+        self.socket.write_all(&request).await.ok();
     }
 
     /// The next frame, or `None` if the server closed the connection instead.
@@ -132,8 +132,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
     /// A raw SASL token, size-prefixed and nothing else; the server's raw reply, or `None` if it closed.
     pub(crate) async fn raw_token(&mut self, bytes: &[u8]) -> Option<Bytes> {
         let len = u32::try_from(bytes.len()).unwrap().to_be_bytes();
-        let _ = self.socket.write_all(&len).await;
-        let _ = self.socket.write_all(bytes).await;
+        self.socket.write_all(&len).await.ok();
+        self.socket.write_all(bytes).await.ok();
         self.read().await
     }
 

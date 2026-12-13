@@ -20,7 +20,7 @@ fn copy(from: &Path, to: &Path) {
 
 fn go_folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("doze-kafka-godata-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
     copy(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go-data"),
         &dir,

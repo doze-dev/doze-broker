@@ -128,7 +128,7 @@ fn a_count_equal_to_the_bytes_left_allocates_about_the_body() {
     uvarint((BODY - 4) as u64, &mut body); // Metadata v12: topics, claimed once per byte left
     body.resize(BODY, 0);
     let used = allocated(body.freeze(), |b| {
-        let _ = MetadataRequest::decode(b, 12);
+        MetadataRequest::decode(b, 12).ok();
     });
     assert!(
         used < 6 * BODY,

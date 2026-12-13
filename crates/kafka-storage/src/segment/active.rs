@@ -58,7 +58,7 @@ impl<F: Fs> ActiveSegment<F> {
             Ok(opened) => opened,
             Err(e) => {
                 if made_log {
-                    let _ = fs.remove_file(&log_path(dir, base));
+                    fs.remove_file(&log_path(dir, base)).ok();
                 }
                 return Err(e);
             }
@@ -191,7 +191,7 @@ impl<F: Fs> ActiveSegment<F> {
         // A cut that fails leaves bytes past the size the segment counts; the next append writes over them,
         // and recovery after a crash before then finds them as it would a torn tail.
         self.log_dirty = true;
-        let _ = self.view.log_file().set_len(size);
+        self.view.log_file().set_len(size).ok();
     }
 
     /// Makes everything appended so far visible to readers.
@@ -251,10 +251,11 @@ impl<F: Fs> ActiveSegment<F> {
 
     /// The segment, no longer written: from here it is immutable. The caller has flushed it.
     pub(crate) fn into_sealed(self) -> SealedSegment<F> {
-        let max_timestamp = OnceLock::new();
-        if self.max_timestamp_known {
-            let _ = max_timestamp.set(self.max_timestamp);
-        }
+        let max_timestamp = if self.max_timestamp_known {
+            OnceLock::from(self.max_timestamp)
+        } else {
+            OnceLock::new()
+        };
         SealedSegment::from_parts(self.view, self.size, self.modified_ms, max_timestamp)
     }
 }

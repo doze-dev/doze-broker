@@ -249,9 +249,9 @@ impl<F: Fs> Broker<F> {
             let Some(held) = self.shares.get(&key) else {
                 continue;
             };
-            let _ = self.change_share(group, &held, false, |p| {
+            self.change_share(group, &held, false, |p| {
                 Ok(p.release_member(member, &limits))
-            });
+            }).ok();
         }
     }
 
