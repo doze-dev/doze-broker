@@ -242,9 +242,12 @@ impl<F: Fs> Broker<F> {
         self.config.delegation_tokens.secret.as_ref()?;
         let broker = Arc::downgrade(self);
         let every = self.config.delegation_tokens.expiry_check_every;
-        Some(tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(every).await;
+        Some(self.background.spawn(|stop| async move {
+            while stop
+                .unless_stopping(tokio::time::sleep(every))
+                .await
+                .is_some()
+            {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };

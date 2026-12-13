@@ -920,3 +920,14 @@ The console's shared pieces that lived in `web/src/pages/r4/bits.tsx` moved to f
 few more, smaller chunks: the committed `web-dist` grew from 2,380,564 to 2,382,720 bytes across its files (+2,156 B, 162
 to 168 files), the price of a chunk's header and import list each. No code was added or removed, no package changed,
 and nothing new runs at idle. The weight lines do not move.
+
+## The broker's lifecycle fixes (2026-12-13)
+
+The clean-up's state fixes (topic creation window, partition config rounds, the stop order, the group's commit permit, the
+share-partition copy, converge's IncrementalAlterConfigs) measured on darwin arm64 against `main` the same hour:
+doze-kafka 9,956,480 → 10,022,640 B (+66,160 B; `__text` 8,181,020 → 8,234,272, +53,252 B), packages 142 → 142, idle
+7,312 → 7,328 KB (medians of three; noise). kafka-broker now names `tokio-util` (feature `rt`, for `TaskTracker` and
+`CancellationToken`), which the binary already linked through kafka-server, so no package is added. The bytes are the new
+code: the background-task handle, the registry's stop and catch-up, the permit, and the config client's two request
+shapes. Nothing new runs at idle: the background tasks are the seven that ran before, now stoppable. The weight lines do
+not move.

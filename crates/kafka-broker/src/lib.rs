@@ -3,6 +3,7 @@
 
 mod alarm;
 mod authorizer;
+mod background;
 mod blocking;
 mod broker;
 mod caller;

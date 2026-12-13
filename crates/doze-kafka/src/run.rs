@@ -125,13 +125,9 @@ pub(crate) async fn serve(
         .await
         .with_context(|| format!("listening on {}", server.listen))?;
     tracing::info!(addr = %running.local_addr(), "listening");
-    let _sweepers = (broker.start_offsets_sweeper(), broker.start_token_sweeper());
-    let _transactions = broker.start_transactions();
-    let _share_locks = broker.start_share_locks();
-    let _logs = broker.start_log_sweeper();
-    let _cleaner = broker.start_log_cleaner();
-    let _closer = broker.start_partition_closer();
-    let _control = crate::control::serve(&broker);
+    // The broker keeps its background tasks, and its shutdown ends them before it closes the partitions.
+    broker.start_background();
+    let control = crate::control::serve(&broker);
     // The registry before the console: the console reads it in this process.
     let (schemas, registry_status) = start_registry(registry_listener, &server, &broker)?;
     #[cfg(not(feature = "console"))]
@@ -158,6 +154,10 @@ pub(crate) async fn serve(
         web.shutdown().await;
     }
     running.shutdown().await;
+    // The test control socket asks the broker for things too: it goes before the broker stops.
+    if let Some(control) = control {
+        control.abort();
+    }
     broker.shutdown().await.context("stopping the broker")?;
     tracing::info!("stopped");
     Ok(())

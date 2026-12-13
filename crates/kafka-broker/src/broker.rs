@@ -149,6 +149,8 @@ pub struct Broker<F: Fs = RealFs> {
     pub(crate) quota_admin: tokio::sync::Mutex<()>,
     /// Set when the broker is stopping: a round of cleaning that is running gives up (it is looked at between batches).
     pub(crate) stop_cleaning: Arc<std::sync::atomic::AtomicBool>,
+    /// The background tasks, ended by a stop before it closes the partitions.
+    pub(crate) background: crate::background::Background,
     /// The clients that have reported on themselves, and the gate that keeps them to their interval. Empty, and
     /// allocating nothing, until a client first asks.
     pub(crate) telemetry: crate::telemetry::Telemetry,
@@ -255,14 +257,32 @@ impl<F: Fs> Broker<F> {
             quotas,
             quota_admin: tokio::sync::Mutex::new(()),
             stop_cleaning: Arc::default(),
+            background: crate::background::Background::default(),
             telemetry: crate::telemetry::Telemetry::default(),
             log_notes: crate::log_notes::LogNotes::default(),
             wakes: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
-    /// Stops cleanly: every open partition is flushed and closed, and the stop is recorded so that the next start
-    /// need not distrust what it finds. The caller has stopped the server first, so nothing new is opening.
+    /// Starts every background task: the offsets and token sweepers, the transactions' and the share locks' alarms, the
+    /// log sweeper and cleaner, and the closer of quiet partitions. [`Self::shutdown`] ends them before it closes the
+    /// partitions; the handles are the broker's to keep.
+    pub fn start_background(self: &Arc<Self>)
+    where
+        F: Send + Sync + 'static,
+    {
+        self.start_offsets_sweeper();
+        self.start_token_sweeper();
+        self.start_transactions();
+        self.start_share_locks();
+        self.start_log_sweeper();
+        self.start_log_cleaner();
+        self.start_partition_closer();
+    }
+
+    /// Stops cleanly: the background tasks end (each finishes the pass it is in), then every open partition is flushed
+    /// and closed and the registry opens none again, and the stop is recorded so that the next start need not distrust
+    /// what it finds. The caller has stopped the server first, so no request is opening one.
     ///
     /// # Errors
     /// The record of the stop could not be written; the next start then distrusts every partition, which is slower
@@ -270,6 +290,7 @@ impl<F: Fs> Broker<F> {
     pub async fn shutdown(&self) -> Result<(), BrokerError> {
         self.stop_cleaning
             .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.background.stop().await;
         let closed = self.partitions.close_all().await;
         let data = &self.config.data_dir;
         // What this stop cannot vouch for. A partition this run opened is as its last close left it, whatever the

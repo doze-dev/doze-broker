@@ -34,11 +34,28 @@ impl<F: Fs> Partitions<F> {
         }
     }
 
-    /// Closes a partition that was opened for a topic that has gone, and forgets it.
+    /// Closes a partition that was opened for a topic that has gone, and forgets it. Marked as closing meanwhile, like
+    /// every close, so that nothing opens its files again before the close is over.
     pub(super) async fn discard(&self, key: Key) {
-        let entry = self.registry().open.remove(&key);
-        if let Some(partition) = entry.as_ref().and_then(|e| e.slot.get()) {
-            partition.close().await.ok();
+        let partition = {
+            let mut registry = self.registry();
+            let partition = registry
+                .open
+                .remove(&key)
+                .and_then(|e| e.slot.get().cloned());
+            if partition.is_some() {
+                registry.closing.insert(key);
+            }
+            partition
+        };
+        if let Some(partition) = partition {
+            let done = Closing {
+                partitions: self,
+                key,
+            };
+            // Its files are about to go or belong to nobody: whether the flush worked says nothing to keep.
+            partition.close().await;
+            drop(done);
         }
     }
 
@@ -224,9 +241,10 @@ impl<F: Fs> Partitions<F> {
         victims
     }
 
-    /// Closes every open partition of `topic`, each after it has flushed, so that its files can be removed.
+    /// Closes every open partition of `topic`, each after it has flushed, so that its files can be removed. Each is marked
+    /// as closing until its close is over.
     pub(crate) async fn close_topic(&self, topic: TopicId) {
-        let entries: Vec<Entry<F>> = {
+        let entries: Vec<(Key, Entry<F>)> = {
             let mut registry = self.registry();
             let keys: Vec<_> = registry
                 .open
@@ -236,48 +254,78 @@ impl<F: Fs> Partitions<F> {
                 .collect();
             let entries: Vec<_> = keys
                 .iter()
-                .filter_map(|k| registry.open.remove(k))
+                .filter_map(|k| Some((*k, registry.open.remove(k)?)))
                 .collect();
             // The directories are about to go: what was known of them goes too.
-            for e in &entries {
+            for (k, e) in &entries {
                 registry.closed.remove(&e.name);
+                registry.closing.insert(*k);
             }
             registry.upkeep.retain(|(t, _), _| *t != topic);
             entries
         };
-        for e in entries {
+        // Every guard exists before the first close begins, so that dropping this future part way releases them all.
+        let work: Vec<_> = entries
+            .into_iter()
+            .map(|(key, e)| {
+                (
+                    Closing {
+                        partitions: self,
+                        key,
+                    },
+                    e,
+                )
+            })
+            .collect();
+        for (done, e) in work {
             if let Some(partition) = e.slot.get() {
-                partition.close().await.ok();
+                // The files go next: whether the flush worked says nothing to keep.
+                partition.close().await;
             }
+            drop(done);
         }
     }
 
-    /// Closes every open partition after it has flushed, and says, for each partition this run opened, whether its
-    /// last close left files the next start can trust. A partition this run never opened is not in the answer.
+    /// Stops the registry and closes every open partition after it has flushed, and says, for each partition this run
+    /// opened, whether its last close left files the next start can trust. A partition this run never opened is not in
+    /// the answer. From here on nothing opens (`get` answers that the broker is stopping); an open already under way is
+    /// waited for and its partition closed with the rest. A second call finds nothing open and answers what the first
+    /// left.
     pub(crate) async fn close_all(&self) -> HashMap<String, Trust> {
-        let entries: Vec<Entry<F>> = self.registry().open.drain().map(|(_, e)| e).collect();
+        let entries: Vec<Entry<F>> = {
+            let mut registry = self.registry();
+            registry.stopping = true;
+            registry.open.drain().map(|(_, e)| e).collect()
+        };
         let mut closing = JoinSet::new();
         for e in entries {
-            if let Some(partition) = e.slot.get().cloned() {
-                closing.spawn(async move {
-                    let flushed = partition.close().await;
-                    let trust = if flushed {
-                        Trust::Vouched
-                    } else {
-                        Trust::Unvouched
-                    };
-                    (e.name, trust)
-                });
-            }
+            closing.spawn(async move {
+                // Filled, or filled by the open under way (waited for); an open that fails leaves nothing to close.
+                let partition = e
+                    .slot
+                    .get_or_try_init(|| async { Err(super::stopped()) })
+                    .await
+                    .ok()?;
+                let trust = if partition.close().await {
+                    Trust::Vouched
+                } else {
+                    Trust::Unvouched
+                };
+                Some((e.name, trust))
+            });
         }
         let mut verdicts: HashMap<String, Trust> = self.registry().closed.clone();
         while let Some(done) = closing.join_next().await {
             // A close that panicked is a partition nobody can vouch for; its name went with it, and the directories
             // the last stop did not vouch for stay unvouched.
-            if let Ok((name, trust)) = done {
-                verdicts.insert(name, trust);
+            if let Ok(Some((name, trust))) = done {
+                verdicts.insert(name.clone(), trust);
+                self.registry().closed.insert(name, trust);
             }
         }
         verdicts
     }
 }
+
+#[cfg(test)]
+mod tests;

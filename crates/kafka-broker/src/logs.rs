@@ -95,7 +95,7 @@ impl<F: Fs> Broker<F> {
         let broker = Arc::downgrade(self);
         let quiet = self.config.partition_idle_close;
         let opened = self.partitions.opened_bell();
-        tokio::spawn(async move {
+        self.background.spawn(|stop| async move {
             if quiet.is_zero() {
                 return;
             }
@@ -107,10 +107,13 @@ impl<F: Fs> Broker<F> {
                     }
                     None => break,
                 };
-                match next {
+                let waited = match next {
                     // A partition opened meanwhile is due later than this.
-                    Some(at) => tokio::time::sleep_until(at).await,
-                    None => opened.notified().await,
+                    Some(at) => stop.unless_stopping(tokio::time::sleep_until(at)).await,
+                    None => stop.unless_stopping(opened.notified()).await,
+                };
+                if waited.is_none() {
+                    break;
                 }
             }
         })
@@ -123,9 +126,12 @@ impl<F: Fs> Broker<F> {
     {
         let broker = Arc::downgrade(self);
         let every: Duration = self.config.log_retention_check_every;
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(every).await;
+        self.background.spawn(|stop| async move {
+            while stop
+                .unless_stopping(tokio::time::sleep(every))
+                .await
+                .is_some()
+            {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };
