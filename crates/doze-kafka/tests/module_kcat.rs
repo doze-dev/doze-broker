@@ -2,7 +2,7 @@
 //! doze grants, which the broker advertises in Metadata. The core's proxy is not in this workspace yet, so the test
 //! stands in for it: a plain TCP forwarder on the granted address to the broker's backend.
 //!
-//! Needs `kcat` (or `kafkacat`); without it the test is skipped unless `DOZE_ACCEPTANCE` is set.
+//! Needs `kcat` (or `kafkacat`); without it the test is skipped, and fails where `DOZE_REQUIRE_TOOLS=1` (CI's modules job).
 #![cfg(all(feature = "module", feature = "console", unix))]
 #![allow(
     clippy::unwrap_used,
@@ -12,6 +12,7 @@
 )]
 
 mod module_support;
+mod skip;
 
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
@@ -28,10 +29,9 @@ fn kcat() -> Option<&'static str> {
             .output()
             .is_ok_and(|o| o.status.success())
     });
-    assert!(
-        found.is_some() || std::env::var_os("DOZE_ACCEPTANCE").is_none(),
-        "DOZE_ACCEPTANCE is set: kcat is needed"
-    );
+    if found.is_none() {
+        skip::skip("neither kcat nor kafkacat is on the PATH");
+    }
     found
 }
 
@@ -46,12 +46,12 @@ fn forward(listen: &str, to: String) {
             let (mut c2, mut s2) = (c.try_clone().unwrap(), s.try_clone().unwrap());
             let (mut c, mut s) = (c, s);
             std::thread::spawn(move || {
-                let _ = std::io::copy(&mut c2, &mut s2);
-                let _ = s2.shutdown(std::net::Shutdown::Write);
+                std::io::copy(&mut c2, &mut s2).ok();
+                s2.shutdown(std::net::Shutdown::Write).ok();
             });
             std::thread::spawn(move || {
-                let _ = std::io::copy(&mut s, &mut c);
-                let _ = c.shutdown(std::net::Shutdown::Write);
+                std::io::copy(&mut s, &mut c).ok();
+                c.shutdown(std::net::Shutdown::Write).ok();
             });
         }
     });

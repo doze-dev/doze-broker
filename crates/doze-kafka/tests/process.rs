@@ -41,7 +41,7 @@ trait OutputWithin {
 fn drain<R: Read + Send + 'static>(mut pipe: R) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        let _ = pipe.read_to_end(&mut bytes);
+        pipe.read_to_end(&mut bytes).ok();
         bytes
     })
 }
@@ -62,8 +62,8 @@ impl OutputWithin for Command {
                 break status;
             }
             if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
+                child.kill().ok();
+                child.wait().ok();
                 let said = String::from_utf8_lossy(&stderr.join().unwrap_or_default()).into_owned();
                 panic!("the process was still running after {limit:?}; stderr so far: {said}");
             }
@@ -86,7 +86,7 @@ struct Broker {
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("doze-process-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
     dir
 }
 
@@ -152,8 +152,8 @@ fn start_with_env(data: &Path, flags: &[&str], env: &[(&str, &str)]) -> Broker {
             };
         }
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    child.kill().ok();
+    child.wait().ok();
     panic!("the broker did not say it was listening");
 }
 
@@ -187,8 +187,8 @@ impl Broker {
 
 impl Drop for Broker {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.child.kill().ok();
+        self.child.wait().ok();
     }
 }
 
@@ -303,7 +303,7 @@ fn it_serves_a_client_stops_on_sigterm_and_comes_back_with_the_data() {
         3,
         "and the next offset carries on"
     );
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -320,7 +320,7 @@ fn an_acknowledged_write_survives_the_process_being_killed() {
     let second = start(&data);
     let mut s = second.connect();
     assert_eq!(&fetch(&mut s, "t")[8..], &sent[8..]);
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn a_second_broker_on_the_same_data_directory_is_refused() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[path = "process/acl.rs"]
@@ -355,6 +355,8 @@ mod data;
 mod logging;
 #[path = "process/sasl.rs"]
 mod sasl;
+#[cfg(feature = "console")]
+mod skip;
 #[cfg(feature = "tls")]
 #[path = "process/tls.rs"]
 mod tls;
