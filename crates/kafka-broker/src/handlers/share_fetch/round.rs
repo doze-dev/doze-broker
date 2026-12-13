@@ -155,6 +155,11 @@ impl<F: Fs> Broker<F> {
                 break;
             }
             let mut part = place.held.lock();
+            // A copy let go of since it was found acquires nothing: the records are the next copy's to hand out.
+            if place.held.retired() {
+                out.insert(place.part, Found::nothing());
+                continue;
+            }
             if !part.can_acquire(&limits) {
                 continue;
             }

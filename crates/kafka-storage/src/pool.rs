@@ -294,7 +294,7 @@ mod tests {
         let pool = pool();
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
         let trimmer = tokio::spawn(pool.trim_when_quiet(QUIET, async {
-            let _ = stopped.await;
+            stopped.await.ok();
         }));
         drop(pool.share(pool.take(1 << 20)));
         assert_eq!(lock(&pool.shelves).kept, 1 << 20, "kept for the next frame");
@@ -315,7 +315,7 @@ mod tests {
         drop(pool.share(pool.take(MIN)));
         tokio::time::sleep(QUIET + Duration::from_secs(1)).await;
         assert_eq!(lock(&pool.shelves).kept, 0);
-        let _ = stop.send(());
+        stop.send(()).ok();
         trimmer.await.unwrap();
     }
 
@@ -332,7 +332,7 @@ mod tests {
                     let buf = pool.take(len);
                     drop(pool.share(buf));
                 }
-                let _ = done.send(());
+                done.send(()).ok();
             });
         }
         for _ in 0..8 {

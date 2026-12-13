@@ -13,7 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LabTab } from "@/lib/search";
 import { cn } from "@/lib/utils";
-import { SectionHead } from "../r4/bits";
+import { SectionHead } from "@/components/app/section-head";
 
 /** How each rehearsal is drawn: its tab's word and icon, and whether it is a rule or happens once. */
 export const TAB_LOOK: Record<LabTab, { label: string; icon: LucideIcon; once: boolean }> = {

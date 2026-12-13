@@ -5,8 +5,7 @@
 //! the broker's source for every `ResponseError` it names and fails on a code that has no row here, and another checks every
 //! row's name against the protocol crate's own.
 
-mod table_a;
-mod table_b;
+mod table;
 
 /// How a result is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -54,9 +53,9 @@ pub(crate) const fn row(
 pub(crate) use Class::{Bad, Denied, Refused, Warn};
 pub(crate) use row as r;
 
-/// Every row, in code order within each half.
+/// Every row, in code order.
 pub fn all() -> impl Iterator<Item = &'static Row> {
-    table_a::ROWS.iter().chain(table_b::ROWS.iter())
+    table::ROWS.iter()
 }
 
 /// The row of a code; `None` for 0 and for a code this broker never serves.

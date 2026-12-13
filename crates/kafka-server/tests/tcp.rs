@@ -44,7 +44,7 @@ async fn ask(socket: &mut TcpStream) -> Option<Vec<i16>> {
     body.client_software_name = StrBytes::from_static_str("test");
     body.client_software_version = StrBytes::from_static_str("1");
     let request = framed(&request_payload(ApiKey::ApiVersions, 3, 1, None, &body));
-    let _ = socket.write_all(&request).await;
+    socket.write_all(&request).await.ok();
     let mut len = [0; 4];
     socket.read_exact(&mut len).await.ok()?;
     let mut payload = vec![0; u32::from_be_bytes(len) as usize];

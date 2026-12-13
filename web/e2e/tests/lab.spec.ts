@@ -1,7 +1,7 @@
 // The Lab against the real binary with traffic: a Slow rule for one client slows its requests and counts them; a Fail
 // rule on Produce answers the client with the code; switch off and on; remove; the rehearsals that happen once; Compact now.
 import { choose, expect, test } from "./fixtures";
-import { apiGet, apiPost, kafkaAddress, noMemory, noNativeSelect, traffic, widths } from "./r4";
+import { apiGet, apiPost, kafkaAddress, noMemory, noNativeSelect, traffic, widths } from "./admin-helpers";
 
 test.describe.configure({ mode: "serial" });
 

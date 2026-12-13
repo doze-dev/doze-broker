@@ -58,3 +58,8 @@ export async function api<T>(path: string, init: RequestInit = {}, signal?: Abor
   }
   return body as T;
 }
+
+/** A POST with a JSON body (the client adds the console's proof header). */
+export function post<T>(path: string, body: unknown): Promise<T> {
+  return api<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}

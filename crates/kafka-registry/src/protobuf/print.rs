@@ -319,13 +319,14 @@ impl Printer<'_> {
                 )
             };
             let mut t = String::new();
-            let _ = write!(
+            write!(
                 t,
                 "rpc {} ({}) returns ({})",
                 r.name,
                 end(&r.input),
                 end(&r.output)
-            );
+            )
+            .ok();
             if r.opts.is_empty() {
                 t.push(';');
                 self.line(1, &t);

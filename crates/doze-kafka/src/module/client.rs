@@ -15,18 +15,19 @@ use doze_module::proto::msg::instance::Instance;
 use doze_module::{Result, help};
 use kafka_protocol::messages::create_partitions_request::CreatePartitionsTopic;
 use kafka_protocol::messages::create_topics_request::{CreatableTopic, CreatableTopicConfig};
-use kafka_protocol::messages::describe_configs_request::DescribeConfigsResource;
 use kafka_protocol::messages::{
-    AlterConfigsRequest, AlterConfigsResponse, ApiKey, ApiVersionsRequest, ApiVersionsResponse,
-    CreatePartitionsRequest, CreatePartitionsResponse, CreateTopicsRequest, CreateTopicsResponse,
-    DescribeConfigsRequest, DescribeConfigsResponse, MetadataRequest, MetadataResponse,
-    RequestHeader, ResponseHeader, TopicName,
+    ApiKey, ApiVersionsRequest, ApiVersionsResponse, CreatePartitionsRequest,
+    CreatePartitionsResponse, CreateTopicsRequest, CreateTopicsResponse, MetadataRequest,
+    MetadataResponse, RequestHeader, ResponseHeader, TopicName,
 };
 use kafka_protocol::protocol::{Decodable, Encodable, StrBytes};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(crate) mod browse;
+mod configs;
 mod data;
+
+pub(crate) use configs::Resource;
 
 /// How long one request may take before the broker is taken to be gone (a fetch waits at most `FETCH_WAIT` of it).
 const CALL_LIMIT: Duration = Duration::from_secs(30);
@@ -81,8 +82,13 @@ fn topic_name(s: &str) -> TopicName {
 
 /// The broker's answer to one topic: its error code and message, as an error that names the topic.
 fn refused(topic: &str, what: &str, code: i16, message: Option<&StrBytes>) -> Error {
+    refused_as(&format!("topic {topic}"), what, code, message)
+}
+
+/// The broker's answer about `who` (a topic, the broker): its error code and message, as an error that names it.
+fn refused_as(who: &str, what: &str, code: i16, message: Option<&StrBytes>) -> Error {
     let why = message.map_or_else(|| format!("Kafka error {code}"), |m| m.to_string());
-    Error::new(ErrorKind::Invalid, format!("topic {topic}: {what}: {why}"))
+    Error::new(ErrorKind::Invalid, format!("{who}: {what}: {why}"))
 }
 
 /// One connection to the broker's main backend.
@@ -241,67 +247,6 @@ impl Client {
             Some(r) if r.error_code != 0 => Err(refused(
                 name,
                 "cannot have its partitions raised",
-                r.error_code,
-                r.error_message.as_ref(),
-            )),
-            _ => Ok(()),
-        }
-    }
-
-    /// The configs set on a topic itself (not the broker's defaults it falls back to).
-    pub(crate) async fn topic_configs(&mut self, name: &str) -> Result<BTreeMap<String, String>> {
-        let mut r = DescribeConfigsResource::default();
-        r.resource_type = TOPIC_RESOURCE;
-        r.resource_name = text(name);
-        r.configuration_keys = None;
-        let mut q = DescribeConfigsRequest::default();
-        q.resources.push(r);
-        let a: DescribeConfigsResponse = self.call(ApiKey::DescribeConfigs, 1, &q).await?;
-        let Some(res) = a.results.into_iter().next() else {
-            return Ok(BTreeMap::new());
-        };
-        if res.error_code != 0 {
-            return Err(refused(
-                name,
-                "its configs cannot be read",
-                res.error_code,
-                res.error_message.as_ref(),
-            ));
-        }
-        Ok(res
-            .configs
-            .into_iter()
-            .filter(|c| c.config_source == DYNAMIC_TOPIC_CONFIG)
-            .filter_map(|c| Some((c.name.to_string(), c.value?.to_string())))
-            .collect())
-    }
-
-    /// Replaces the configs set on a topic with `configs` (AlterConfigs, which every Kafka major offers: the caller
-    /// passes the topic's own configs with its changes laid over them, so nothing it did not mean to change is lost).
-    pub(crate) async fn set_topic_configs(
-        &mut self,
-        name: &str,
-        configs: &BTreeMap<String, String>,
-    ) -> Result<()> {
-        use kafka_protocol::messages::alter_configs_request::{
-            AlterConfigsResource, AlterableConfig,
-        };
-        let mut r = AlterConfigsResource::default();
-        r.resource_type = TOPIC_RESOURCE;
-        r.resource_name = text(name);
-        for (k, v) in configs {
-            let mut c = AlterableConfig::default();
-            c.name = text(k);
-            c.value = Some(text(v));
-            r.configs.push(c);
-        }
-        let mut q = AlterConfigsRequest::default();
-        q.resources.push(r);
-        let a: AlterConfigsResponse = self.call(ApiKey::AlterConfigs, 0, &q).await?;
-        match a.responses.first() {
-            Some(r) if r.error_code != 0 => Err(refused(
-                name,
-                "its configs cannot be set",
                 r.error_code,
                 r.error_message.as_ref(),
             )),

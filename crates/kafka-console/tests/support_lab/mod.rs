@@ -88,7 +88,7 @@ impl Raw {
             Some(self.client),
             body,
         ));
-        let _ = self.stream.write_all(&req).await;
+        self.stream.write_all(&req).await.ok();
         let mut len = [0; 4];
         tokio::time::timeout(Duration::from_secs(5), self.stream.read_exact(&mut len))
             .await

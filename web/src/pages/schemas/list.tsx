@@ -20,8 +20,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { number } from "@/lib/format";
+import { useMinWidth } from "@/lib/hooks";
 import { PageError } from "../page-error";
-import { useMinWidth } from "../r4/bits";
 import { KindBadge, LevelWord, utcDay } from "./parts";
 import { KINDS, KIND_WORD, type Kind } from "./search";
 

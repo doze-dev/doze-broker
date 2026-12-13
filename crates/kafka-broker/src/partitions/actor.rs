@@ -49,8 +49,9 @@ pub(super) enum Command<F: Fs> {
     ),
     /// Take back the files of a round that will not be put in place.
     Discard(kafka_storage::compact::Cleaned),
-    /// Judge appends by this config from now on.
-    Configure(kafka_storage::LogConfig),
+    /// Judge appends by this config from now on, unless it was read in an older round of reconfiguration than the
+    /// config in force: two senders can arrive out of the order they read the topic in (`Partitions::reconfigure`).
+    Configure(kafka_storage::LogConfig, u64),
     /// Flush and close; answers whether that worked.
     Close(oneshot::Sender<bool>),
 }
@@ -130,6 +131,8 @@ struct Memory {
     cleaned_to: i64,
     /// Counts the changes this writer makes, for the chores that leave an unchanged partition alone.
     upkeep: Arc<Upkeep>,
+    /// The round of reconfiguration the log's config was read in (`Command::Configure`).
+    config_round: u64,
 }
 
 /// The writer's state, moved to the blocking pool and back for work that may block.
@@ -162,6 +165,7 @@ pub(super) async fn run<F: Fs>(
     fsync_interval: Duration,
     txns: Arc<RwLock<TxnIndex>>,
     upkeep: Arc<Upkeep>,
+    config_round: u64,
 ) {
     let mut unflushed_since: Option<Instant> = None;
     let memory = Memory {
@@ -170,6 +174,7 @@ pub(super) async fn run<F: Fs>(
         txns,
         cleaned_to: 0,
         upkeep,
+        config_round,
     };
     let mut w = Writer {
         log,
@@ -181,10 +186,7 @@ pub(super) async fn run<F: Fs>(
             Some(since) => tokio::select! {
                 c = queue.recv() => c,
                 () = sleep_until(since + fsync_interval) => {
-                    // A failed flush is the log's to remember: it refuses the next write.
-                    (w, ()) = blocking::with_moved(w, |w| {
-                        let _ = w.log.sync();
-                    })
+                    (w, ()) = blocking::with_moved(w, |w| flush(&mut w.log))
                     .await;
                     unflushed_since = None;
                     continue;
@@ -217,12 +219,14 @@ pub(super) async fn run<F: Fs>(
         }
         if let Some(done) = closing {
             let clean = blocking::in_background(move || w.log.close()).await.is_ok();
-            let _ = done.send(clean);
+            done.send(clean).ok();
             return;
         }
     }
-    // Every handle is gone: flush what there is.
-    let _ = blocking::in_background(move || w.log.close()).await;
+    // Every handle is gone: flush what there is. Nobody is left to tell if that fails; the next start checks the files.
+    if let Err(e) = blocking::in_background(move || w.log.close()).await {
+        tracing::warn!(error = %e, "a partition's last flush failed: the next start checks its files");
+    }
 }
 
 /// Whether a group can be written on the writer's own task: only appends, none asking for a flush, at most
@@ -273,28 +277,30 @@ fn work<F: Fs>(
                     wants_flush |= a.durable;
                 }
                 // The producer waiting on this learns of the append now and of its flush by the ticket.
-                let _ = a.reply.send(result);
+                a.reply.send(result).ok();
             }
             Command::Windows(reply) => {
-                let _ = reply.send(transactions::windows(log, memory));
+                reply.send(transactions::windows(log, memory)).ok();
             }
             Command::Txns(reply) => {
-                let _ = reply.send(view(log, memory));
+                reply.send(view(log, memory)).ok();
             }
             Command::Trim(how, reply) => {
                 memory.upkeep.changed();
-                let _ = reply.send(trim(log, memory, how));
+                reply.send(trim(log, memory, how)).ok();
             }
             Command::Empty(reply) => {
                 memory.upkeep.changed();
-                let _ = reply.send(transactions::empty(log, memory));
+                reply.send(transactions::empty(log, memory)).ok();
             }
             Command::Retain(policy, now, reply) => {
-                let _ = reply.send(retain(log, memory, policy, now));
+                reply.send(retain(log, memory, policy, now)).ok();
             }
             Command::Clean(params, reply) => {
                 let planned = cleaning::plan(log, memory, &params);
-                let _ = reply.send(planned.map(|p| (p, memory.upkeep.changes())));
+                reply
+                    .send(planned.map(|p| (p, memory.upkeep.changes())))
+                    .ok();
             }
             Command::Install(cleaned, reply) => {
                 let installed = log.install_cleaned(&cleaned);
@@ -307,19 +313,22 @@ fn work<F: Fs>(
                         .forget_before(memory.cleaned_to);
                     memory.cleaned_to = memory.cleaned_to.max(cleaned.clean_to);
                 }
-                let _ = reply.send(installed);
+                reply.send(installed).ok();
             }
             Command::Discard(cleaned) => log.discard_cleaned(&cleaned),
-            Command::Configure(config) => {
-                memory.upkeep.changed();
-                log.set_config(config);
+            Command::Configure(config, round) => {
+                if round >= memory.config_round {
+                    memory.config_round = round;
+                    memory.upkeep.changed();
+                    log.set_config(config);
+                }
             }
             Command::Close(done) => closing = Some(done),
         }
     }
     let flushed = if wants_flush {
         // One flush for the whole group. Its failure is carried by the tickets of the appends it covered.
-        let _ = log.sync();
+        flush(log);
         Flushed::Everything
     } else if wrote {
         Flushed::NotYet
@@ -330,6 +339,16 @@ fn work<F: Fs>(
 }
 
 /// Applies retention, and says when it could next take something. A pass that took something is a change.
+/// Flushes the log for a caller with no one waiting on the answer. A failed flush is not lost: the log takes itself
+/// offline (`PartitionLog::sync`), refuses the next write, and every ticket waiting on a flush sees the failure. The
+/// first failure is also said in the broker's log; a log already offline was said when it went.
+fn flush<F: Fs>(log: &mut PartitionLog<F>) {
+    match log.sync() {
+        Ok(()) | Err(StorageError::Offline { .. }) => {}
+        Err(e) => tracing::warn!(error = %e, "a partition's flush failed: it takes no more writes"),
+    }
+}
+
 fn retain<F: Fs>(
     log: &mut PartitionLog<F>,
     memory: &mut Memory,

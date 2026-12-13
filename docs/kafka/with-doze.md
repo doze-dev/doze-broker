@@ -52,6 +52,10 @@ the stack's containers reads the address, and does not rewrite it.
   declared gets more; a config that differs is set. Nothing is ever removed: a topic taken out of the block keeps its
   data, a topic with more partitions than declared keeps them (Kafka cannot remove partitions), and configs the block
   does not name are left as they are. `doze plan` lists the declared topics.
+- **Retention is the block's when it declares it.** A `retention` or `retention_bytes` in the block is what the broker
+  starts with, and converge removes a broker-wide `log.retention.ms` or `log.retention.bytes` set while it ran (from the
+  console or a client), which would otherwise outrank it; the log says which it removed. Leave them out of the block and
+  the broker's retention is yours to change while it runs, and stays changed.
 - **Addresses:** the broker on its main listener (TCP), the console beside it, and the schema registry.
 - **Data** lives in the instance's data directory, so it survives stops and restarts.
 

@@ -6,7 +6,7 @@ use super::*;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("doze-data-cli-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -41,7 +41,7 @@ fn the_command_line_asks_for_what_each_action_needs() {
         args(&["erase", "--everything"], &dir).action,
         Some(Action::Erase { yes: false, .. })
     ));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn with_the_broker_running_it_reads_the_files_alone_and_the_actions_are_refused(
         "nothing was touched"
     );
     drop(held);
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -114,5 +114,5 @@ fn with_the_broker_stopped_it_says_everything_and_the_wide_actions_wait_for_yes(
         done.unwrap_err().to_string(),
         "There is no topic called nope."
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }

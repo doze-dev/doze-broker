@@ -114,8 +114,8 @@ fn users_from_a_file_and_the_environment_log_in_and_one_made_over_the_api_outliv
         assert!(!log.contains("planted"), "a secret is in the log:\n{log}");
     }
     drop((broker, again));
-    let _ = std::fs::remove_dir_all(&data);
-    let _ = std::fs::remove_dir_all(&users);
+    std::fs::remove_dir_all(&data).ok();
+    std::fs::remove_dir_all(&users).ok();
 }
 
 #[test]
@@ -139,8 +139,8 @@ fn a_users_file_others_can_read_is_warned_about_without_its_content() {
     assert!(log.contains("chmod 600"), "{log}");
     assert!(!log.contains("planted"), "{log}");
     drop(broker);
-    let _ = std::fs::remove_dir_all(&data);
-    let _ = std::fs::remove_dir_all(&users);
+    std::fs::remove_dir_all(&data).ok();
+    std::fs::remove_dir_all(&users).ok();
 }
 
 /// The refusal of `flags` on `data`, in words.
@@ -190,14 +190,14 @@ fn a_secured_broker_with_no_user_anywhere_is_refused_and_one_with_stored_users_s
         (0, 0)
     );
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
     // A database that holds no user at all is refused after it is opened.
     let empty = scratch("users-empty-db");
     let mut open = start_with(&empty, &["--acl-default", "allow"]);
     assert!(open.terminate().success());
     let said = refused(&empty, &secured);
     assert!(said.contains("no credentials are configured"), "{said}");
-    let _ = std::fs::remove_dir_all(&empty);
+    std::fs::remove_dir_all(&empty).ok();
 }
 
 #[test]
@@ -215,5 +215,5 @@ fn the_metadata_database_is_owner_only_and_an_open_one_from_an_earlier_build_is_
     assert!(again.terminate().success());
     let log = again.log.lock().unwrap().clone();
     assert!(log.contains("now readable by its owner only"), "{log}");
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }

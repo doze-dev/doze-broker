@@ -3,7 +3,7 @@
 import { Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { r4keys, useLabGuide, useLabRule } from "@/api/r4";
+import { adminKeys, useLabGuide, useLabRule } from "@/api/admin-pages";
 import type { LabHit } from "@/api/types/LabHit";
 import type { LabRule } from "@/api/types/LabRule";
 import { DataTable, type DataColumn } from "@/components/app/data-table";
@@ -83,7 +83,7 @@ export function RuleSheet({ id, onClose, onSwitch, onRemove }: { id: string | un
           <RefreshControl className="mt-2" updatedAt={q.dataUpdatedAt} fetching={q.isFetching} onRefresh={() => {
               void q.refetch();
               // The page behind says the same rule (its hits, its last hit): it is fetched again with it.
-              void qc.invalidateQueries({ queryKey: r4keys.lab, exact: true });
+              void qc.invalidateQueries({ queryKey: adminKeys.lab, exact: true });
             }} />
         </SheetHeader>
         <div className="flex min-w-0 flex-col gap-6 px-4 pb-8">

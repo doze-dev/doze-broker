@@ -5,7 +5,7 @@
 import type { Page } from "@playwright/test";
 import { Kafka, logLevel } from "kafkajs";
 import { expect, test } from "./fixtures";
-import { kafkaAddress } from "./r4";
+import { kafkaAddress } from "./admin-helpers";
 
 const DIALOGS = ["/lab?new=slow", "/topics/orders?dialog=produce", "/access?acl=new", "/groups/fulfilment?dialog=reset", "/settings?edit=log.segment.bytes", "/topics/orders/partitions?dialog=delete-records&partition=0"];
 

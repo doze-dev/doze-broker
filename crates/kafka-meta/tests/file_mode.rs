@@ -10,7 +10,7 @@ use kafka_storage::fs::{Fs as _, RealFs};
 
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kafka-meta-mode-{}-{tag}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -28,7 +28,7 @@ fn a_database_is_made_readable_by_its_owner_only() {
     drop(store);
     assert_eq!(mode(&dir.join("meta.redb")), 0o600);
     assert!(!dir.join("meta.redb.tmp").exists());
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn a_database_an_earlier_build_made_open_is_narrowed_when_it_is_opened() {
     // Opened again, there is nothing to narrow.
     let store = MetaStore::open(&RealFs, &dir).unwrap();
     assert_eq!(store.file_mode(), FileMode::Private);
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn a_database_found_with_any_group_or_other_bit_is_narrowed_and_an_owner_only_on
             "{found:o}"
         );
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// A file system that cannot take access away from a file (it is not ours, say): everything else is the simulated disk's.

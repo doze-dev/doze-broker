@@ -156,6 +156,6 @@ fn no_byte_string_makes_the_walk_panic() {
                     >> 13) as u8
             })
             .collect();
-        let _ = all(&batch(0, body), 1 << 16);
+        all(&batch(0, body), 1 << 16).ok();
     }
 }

@@ -55,6 +55,9 @@ await_holding_refcell_ref = "deny"
 too_many_lines = "deny"
 cognitive_complexity = "deny"
 too_many_arguments = "deny"
+# A result is used or its loss is said out loud: no `let _ =` on a must-use value, no `_name` binding that does nothing.
+let_underscore_must_use = "deny"
+no_effect_underscore_binding = "deny"
 
 [profile.release]
 lto = "fat"

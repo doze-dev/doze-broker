@@ -177,7 +177,7 @@ async fn a_request_that_trickles_in_has_one_budget_not_one_per_byte() {
     let request = api_versions(1);
     for byte in request.iter().take(4) {
         // The write that comes after the server has given up fails; that is the point.
-        let _ = client.write_all(&[*byte]).await;
+        client.write_all(&[*byte]).await.ok();
         sleep(Duration::from_secs(12)).await;
     }
     // 48 seconds in, with a byte every 12: gone at 30 (a budget that restarted with each byte would still be
@@ -284,7 +284,7 @@ async fn a_big_frame_that_trickles_in_has_the_frame_budget_too() {
     // Enough to be known as a big frame, then a trickle.
     client.write_all(&request[..100]).await.unwrap();
     for byte in request[100..].iter().take(4) {
-        let _ = client.write_all(&[*byte]).await;
+        client.write_all(&[*byte]).await.ok();
         sleep(Duration::from_secs(12)).await;
     }
     assert!(matches!(task.await.unwrap(), End::Slow));

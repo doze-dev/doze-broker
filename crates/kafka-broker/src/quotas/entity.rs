@@ -26,7 +26,7 @@ pub(crate) fn describe_named(named: &Named) -> String {
     let mut out = String::from("ClientQuotaEntity(entries={");
     for (i, (kind, name)) in named.iter().enumerate() {
         let sep = if i == 0 { "" } else { ", " };
-        let _ = write!(out, "{sep}{kind}={}", name.as_deref().unwrap_or("null"));
+        write!(out, "{sep}{kind}={}", name.as_deref().unwrap_or("null")).ok();
     }
     out.push_str("})");
     out

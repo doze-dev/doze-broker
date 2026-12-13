@@ -147,15 +147,17 @@ impl<F: Fs> Broker<F> {
             };
             resp.responses.push(out);
         }
-        if let Err(e) = self.store_share_offsets(&group, epoch, &writes) {
+        // What is in memory is let go of as the new offsets are stored, and read again from the store at the next fetch.
+        let stored = self.shares.reset(&group, Some(&touched), || {
+            self.store_share_offsets(&group, epoch, &writes)
+        });
+        if let Err(e) = stored {
             tracing::error!(%group, error = %e, "a share group's offsets could not be stored");
             return refuse((
                 E::KafkaStorageError,
                 "The share group's offsets could not be stored.".into(),
             ));
         }
-        // What is in memory is read again from the store at the next fetch.
-        self.shares.forget(&group, Some(&touched));
         Outcome::Respond(kafka_wire::api::Response::AlterShareGroupOffsets(resp))
     }
 
@@ -306,16 +308,16 @@ impl<F: Fs> Broker<F> {
             out.error_message = Some(text("There is no offset information to delete."));
             return out;
         }
-        let deleted = blocking::run(|| {
-            self.meta
-                .delete_share_states(group, Some(std::slice::from_ref(&topic.name)))
+        let deleted = self.shares.reset(group, Some(&[topic.id.to_uuid()]), || {
+            blocking::run(|| {
+                self.meta
+                    .delete_share_states(group, Some(std::slice::from_ref(&topic.name)))
+            })
         });
         if let Err(e) = deleted {
             tracing::error!(%group, error = %e, "a share group's offsets could not be deleted");
             out.error_code = E::KafkaStorageError.code();
             out.error_message = Some(text("The share group's offsets could not be deleted."));
-        } else {
-            self.shares.forget(group, Some(&[topic.id.to_uuid()]));
         }
         out
     }

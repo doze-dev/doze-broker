@@ -1,7 +1,7 @@
 // Create topic (a page), and the write overlays of a topic (Produce, Add partitions, Delete records, Delete
 // topic), driven with the mouse and the keyboard; every write is checked by what the broker then says.
 import { choose, expect, overflowX, test } from "./fixtures";
-import { call, fresh, get, produce, setConfig, topic } from "./r1b-helpers";
+import { call, fresh, get, produce, setConfig, topic } from "./own-topics";
 
 const dialogUrl = (t: string, d: string, extra = "") => `/topics/${encodeURIComponent(t)}?dialog=${d}${extra}`;
 

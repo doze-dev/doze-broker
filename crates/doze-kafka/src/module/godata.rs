@@ -98,11 +98,11 @@ pub(crate) fn take_over(data: &Path) -> Result<Option<TookOver>, String> {
         }
     }
     for marker in ["clean-shutdown", "unvalidated"] {
-        let _ = std::fs::remove_file(data.join(marker));
+        std::fs::remove_file(data.join(marker)).ok();
     }
 
     let side = data.join(".meta-from-go");
-    let _ = std::fs::remove_dir_all(&side);
+    std::fs::remove_dir_all(&side).ok();
     std::fs::create_dir_all(&side).map_err(|e| e.to_string())?;
     {
         let meta = MetaStore::open(&RealFs, &side).map_err(|e| e.to_string())?;
@@ -128,7 +128,7 @@ pub(crate) fn take_over(data: &Path) -> Result<Option<TookOver>, String> {
         std::fs::rename(e.path(), data.join(e.file_name())).map_err(|e| e.to_string())?;
     }
     std::fs::rename(data.join("meta.db"), data.join("meta.db.go")).map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_dir(&side);
+    std::fs::remove_dir(&side).ok();
     Ok(Some(done))
 }
 

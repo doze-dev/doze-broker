@@ -25,7 +25,7 @@ fn stopped(
     fs.halt_after(stop);
     let job = log.clean_job(&PARAMS, log.end_offset(), vec![], HashMap::new());
     if let Some(cleaned) = job.ok().flatten().and_then(|job| job.run().ok()) {
-        let _ = log.install_cleaned(&cleaned);
+        log.install_cleaned(&cleaned).ok();
     }
     drop(log);
     let disk = end.map_or_else(|| fs.process_restart(), |cut| fs.power_cut(cut));

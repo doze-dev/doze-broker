@@ -138,7 +138,7 @@ fn probe(api: &Api, auth: &str) -> u64 {
     for target in ["/subjects/zz-probe", "/subjects/zz-probe?permanent=true"] {
         let mut del = common::request("DELETE", target, "", "");
         del.authorization = basic(auth);
-        let _ = api.serve(&del);
+        drop(api.serve(&del));
     }
     common::id_of(&String::from_utf8_lossy(&resp.body))
 }

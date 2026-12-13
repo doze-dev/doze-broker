@@ -121,8 +121,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
+      # The module tests' client: with DOZE_REQUIRE_TOOLS=1 a missing kcat fails them.
+      - run: .github/ci/kcat.sh
+        shell: bash
       - run: .github/ci/check.sh
         env:
+          # A test that would skip for want of a tool or an address fails here instead (tests' skip()).
+          DOZE_REQUIRE_TOOLS: 1
           CI_SCOPE: ${{ needs.plan.outputs.check_scope }}
           CI_CRATES: ${{ needs.plan.outputs.crates }}
 
@@ -144,8 +149,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
+      # The module tests' client: with DOZE_REQUIRE_TOOLS=1 a missing kcat fails them.
+      - run: .github/ci/kcat.sh
+        shell: bash
       - run: .github/ci/check.sh
         env:
+          DOZE_REQUIRE_TOOLS: 1
           CI_PLATFORM_ONLY: true
           CI_SCOPE: ${{ needs.plan.outputs.check_scope }}
           CI_CRATES: ${{ needs.plan.outputs.crates }}
@@ -209,6 +218,8 @@ jobs:
           save-if: ${{ github.event_name == 'schedule' }}
       - run: .github/ci/modules.sh
         shell: bash
+        env:
+          DOZE_REQUIRE_TOOLS: 1
 
   # The broker's weight: binary size, packages and idle memory against xtask/weight-limits.txt, with TLS configured, and
   # the lean build (no console) against its own line.

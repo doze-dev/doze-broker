@@ -59,24 +59,36 @@ impl<F: Fs> Broker<F> {
             return Some(ResponseError::GroupIdNotFound);
         };
         // Done with the registry held, so that a join cannot make the group again between the deleting and the forgetting.
+        // The offsets open transactions staged for the group go first, as Kafka's deletion drops them (its tombstones
+        // remove a group's pending transactional offsets, and a later commit marker finds none to apply): a transaction
+        // committed after the deletion does not bring them back.
         let (outcome, cleaned) = self
             .groups
-            .delete_with(&group, || {
+            .delete_with(&group, || async {
+                // A group with offsets staged and nothing else is there, as Kafka holds it (as an empty group).
+                let Ok(staged) = self.drop_staged_offsets(&group).await else {
+                    // (Said by the transaction's store, which failed.)
+                    return Err(None);
+                };
                 blocking::run(|| {
                     // A share group's share-partition states go with it (Kafka's DeleteShareGroupState).
                     let removed = self.meta.delete_group_offsets(&group)?
-                        + self.meta.delete_share_states(&group, None)?;
-                    self.shares.forget(&group, None);
+                        + self
+                            .shares
+                            .reset(&group, None, || self.meta.delete_share_states(&group, None))?;
                     let had_record = self.meta.group_life(&group)?.is_some();
                     self.meta.forget_group_life(&group)?;
-                    Ok::<_, kafka_meta::MetaError>((removed, had_record))
+                    Ok::<_, kafka_meta::MetaError>((removed + staged, had_record))
                 })
+                .map_err(Some)
             })
             .await;
         match (outcome, cleaned) {
             (Deleted::NotEmpty, _) | (_, None) => Some(ResponseError::NonEmptyGroup),
             (_, Some(Err(e))) => {
-                tracing::error!(%group, error = %e, "deleting a group's offsets failed");
+                if let Some(e) = e {
+                    tracing::error!(%group, error = %e, "deleting a group's offsets failed");
+                }
                 Some(ResponseError::KafkaStorageError)
             }
             // Gone from memory, recorded as having had members (the broker has started since), or with offsets: it was there.

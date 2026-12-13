@@ -1,14 +1,15 @@
 //! Repository tasks. Run as `cargo xtask <task>`.
 //!
 //! - `fuzz-check`: every parser marked `// fuzz:parser <target>` has that fuzz target.
-//! - `lint-size`: no `.rs` file may grow past the hard line limit (and files past
-//!   the soft limit are listed, so they get split before they hurt).
+//! - `lint-size`: no `.rs` file may grow past the hard line limit (files past
+//!   the soft limit are listed), and no file is named for its size (`size_names`).
 //! - `weight`: release size, package count and idle memory against `xtask/weight-limits.txt`.
 //! - `gates`: the pre-push checks, in order; a full pass stamps the tree for `.githooks/pre-push`.
 
 mod fuzz_check;
 mod gates;
 mod lint_size;
+mod size_names;
 mod stamp;
 mod weight;
 
@@ -29,7 +30,7 @@ fn main() -> ExitCode {
 fn usage(problem: &str) -> ExitCode {
     eprintln!(
         "xtask: {problem}\n\ntasks:\n  \
-         lint-size [--soft N] [--hard N]   file-size gate\n  \
+         lint-size [--soft N] [--hard N]   file-size and file-name gate\n  \
          fuzz-check                        every marked parser has a fuzz target\n  \
          weight [package ...]              binary size, packages, idle memory against the limits file\n  \
          gates [--quick] [--keep-going]    fmt, clippy, lint-size, fuzz-check, tests"

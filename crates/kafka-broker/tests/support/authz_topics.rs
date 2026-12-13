@@ -1,4 +1,4 @@
-//! Requests to the topic APIs as a given caller, for the authorization tests (slice 8d-1).
+//! Requests to the topic APIs as a given caller, for the authorization tests.
 //!
 //! Include with `#[path = "support/authz_topics.rs"] mod topics;` after `mod support;`.
 #![allow(

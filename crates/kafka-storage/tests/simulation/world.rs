@@ -254,7 +254,7 @@ impl World {
             .max()
             .unwrap_or(0);
         self.model.start_seen = self.model.start_seen.max(active_base);
-        let _ = log.enforce_retention(policy, NOW);
+        log.enforce_retention(policy, NOW).ok();
     }
 }
 

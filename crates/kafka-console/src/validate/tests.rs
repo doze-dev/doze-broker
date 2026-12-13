@@ -170,7 +170,7 @@ fn nothing_panics_on_any_input() {
         "--1",
         "9".repeat(400).as_str(),
     ] {
-        let _ = (
+        drop((
             topic_name(raw),
             partitions(raw, Some(10)),
             retention_ms(raw),
@@ -178,7 +178,7 @@ fn nothing_panics_on_any_input() {
             delete_before(raw),
             acks(raw),
             partition_choice(raw, 0),
-        );
+        ));
     }
 }
 

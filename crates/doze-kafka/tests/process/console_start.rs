@@ -38,7 +38,7 @@ fn a_console_served_beyond_loopback_says_so_on_every_page_it_serves() {
     // The top bar draws its warning (served beyond this machine with no login) from this.
     assert!(home.contains("\"unprotected\":true"), "{home}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn the_banner_shows_with_sasl_and_unprotected_and_is_absent_on_loopback() {
     assert!(home.contains("\"unprotected\":true"), "{home}");
     assert!(!home.contains("planted"), "{home}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
     // On loopback there is no banner.
     let data = scratch("console-no-banner");
     let mut broker = start(&data);
@@ -65,7 +65,7 @@ fn the_banner_shows_with_sasl_and_unprotected_and_is_absent_on_loopback() {
     assert!(home.starts_with("HTTP/1.1 200"), "{home}");
     assert!(home.contains("\"unprotected\":false"), "{home}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn a_console_that_is_off_says_so_in_the_start_banner() {
         );
         assert!(!log.contains("the console is listening"), "{flag}: {log}");
         assert!(broker.terminate().success());
-        let _ = std::fs::remove_dir_all(&data);
+        std::fs::remove_dir_all(&data).ok();
     }
 }
 
@@ -184,7 +184,7 @@ fn the_consoles_connections_come_out_of_the_descriptor_budget_of_the_partitions(
         // (The signal handler is installed once everything is serving; a TERM before that is the default action.)
         std::thread::sleep(Duration::from_millis(400));
         assert!(broker.terminate().success());
-        let _ = std::fs::remove_dir_all(&data);
+        std::fs::remove_dir_all(&data).ok();
         seen
     };
     let console = if cfg!(feature = "console") { 257 } else { 0 };
@@ -195,5 +195,5 @@ fn the_consoles_connections_come_out_of_the_descriptor_budget_of_the_partitions(
     assert_eq!(kept, (limit - 256 - 2048) / 4, "limit {limit}, no console");
     std::thread::sleep(Duration::from_millis(400));
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }

@@ -176,6 +176,7 @@ mod tests {
             txns: shared(index),
             cleaned_to: 0,
             upkeep: std::sync::Arc::default(),
+            config_round: 0,
         }
     }
 

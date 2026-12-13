@@ -71,7 +71,7 @@ impl<'a, F: Fs> Rewrite<'a, F> {
     /// Takes back a file begun and not wanted.
     pub(crate) fn abandon(self) {
         if self.out.is_some() {
-            let _ = self.fs.remove_file(&self.path);
+            self.fs.remove_file(&self.path).ok();
         }
     }
 

@@ -1,6 +1,7 @@
 // The planner's rules, on a made-up workspace with this repository's shape: kafka-wire under everything; kafka-auth
 // beside it; kafka-storage <- kafka-meta <- kafka-broker <- kafka-server <- kafka-console <- doze-kafka; kafka-registry on
-// auth and meta, used by the console; kafka-testkit, which nothing uses; xtask. Fuzzed: wire, auth, storage, registry,
+// auth and meta, used by the console; kafka-leaf, which nothing uses (made up: the
+// repository has no such crate today, the rule is still tested); xtask. Fuzzed: wire, auth, storage, registry,
 // console.
 import { describe, expect, test } from "bun:test";
 import { type Change, decide, JOBS, WINDOWS_GROUPS } from "./decide";
@@ -18,7 +19,7 @@ const GRAPH: Record<string, { deps: string[]; dev?: string[] }> = {
   "kafka-registry": { deps: ["kafka-auth", "kafka-meta"], dev: ["kafka-storage"] },
   "kafka-console": { deps: ["kafka-auth", "kafka-broker", "kafka-registry", "kafka-server", "kafka-storage", "kafka-wire"] },
   "doze-kafka": { deps: ["kafka-auth", "kafka-broker", "kafka-console", "kafka-meta", "kafka-registry", "kafka-server", "kafka-storage", "kafka-wire"] },
-  "kafka-testkit": { deps: ["kafka-storage", "kafka-wire"] },
+  "kafka-leaf": { deps: ["kafka-storage", "kafka-wire"] },
   xtask: { deps: [] },
 };
 const LOCK = `version = 4\n${Object.entries(GRAPH)
@@ -40,7 +41,7 @@ describe("the graph", () => {
   test("a dev-dependency is an edge for tests and not for the binary", () => {
     expect(ws.deps.get("kafka-registry")?.has("kafka-storage")).toBe(true);
     expect(ws.builds.get("kafka-registry")?.has("kafka-storage")).toBe(false);
-    expect(closure(ws, "doze-kafka", "builds").has("kafka-testkit")).toBe(false);
+    expect(closure(ws, "doze-kafka", "builds").has("kafka-leaf")).toBe(false);
   });
 });
 
@@ -74,7 +75,7 @@ describe("everything", () => {
     expect(p.why).toBe("the merge queue");
   });
   test("one everything-file among selective ones still runs everything", () => {
-    expect(ran(plan(["docs/kafka/README.md", "crates/kafka-testkit/src/lib.rs", "deny.toml"]))).toEqual(ALL);
+    expect(ran(plan(["docs/kafka/README.md", "crates/kafka-leaf/src/lib.rs", "deny.toml"]))).toEqual(ALL);
   });
 });
 
@@ -120,7 +121,7 @@ describe("a crate's change", () => {
     expect(plan(["crates/kafka-broker/src/groups/tests.rs"]).crates).toContain("kafka-console");
   });
   test("a crate nothing ships: tested, not weighed, no module run", () => {
-    const p = plan(["crates/kafka-testkit/src/lib.rs"]);
+    const p = plan(["crates/kafka-leaf/src/lib.rs"]);
     expect(ran(p)).toEqual(["check", "macos-check", "windows"]);
     expect(p.windowsGroups).toEqual([]);
   });
@@ -165,7 +166,7 @@ describe("fuzz folders and files outside the crates", () => {
     expect(ran(plan(["crates/kafka-wire/fuzz/Cargo.toml"]))).toContain("supply-chain");
   });
   test("a crate a fuzz manifest names, which the fuzzed crate does not itself use, runs that fuzzer", () => {
-    const p = plan(["crates/kafka-testkit/src/lib.rs"], { fuzzDeps: { "kafka-auth": ["kafka-auth", "kafka-testkit"] } });
+    const p = plan(["crates/kafka-leaf/src/lib.rs"], { fuzzDeps: { "kafka-auth": ["kafka-auth", "kafka-leaf"] } });
     expect(p.fuzz).toEqual(["kafka-auth"]);
   });
   test("the module oracle's goldens: doze-kafka's tests and the module run, no weight", () => {

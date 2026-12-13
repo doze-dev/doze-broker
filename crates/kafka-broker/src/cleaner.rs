@@ -155,12 +155,15 @@ impl<F: Fs> Broker<F> {
         let broker = Arc::downgrade(self);
         let every: Duration = self.config.log_cleaner_every;
         let enabled = self.config.log_cleaner_enable;
-        tokio::spawn(async move {
+        self.background.spawn(|stop| async move {
             if !enabled {
                 return;
             }
-            loop {
-                tokio::time::sleep(every).await;
+            while stop
+                .unless_stopping(tokio::time::sleep(every))
+                .await
+                .is_some()
+            {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };

@@ -1,7 +1,7 @@
 // Access: the switches, users, the ACL table with its filters, Create ACL and Delete ACL (what the broker decides
 // afterwards), Kafka's refusal.
 import { choose, expect, test } from "./fixtures";
-import { apiGet, noMemory, noNativeSelect, widths } from "./r4";
+import { apiGet, noMemory, noNativeSelect, widths } from "./admin-helpers";
 
 test("Access: the three switches, users, ACLs, the console card and the start warnings; no secret, no native control", async ({ page }) => {
   await page.goto("/access");

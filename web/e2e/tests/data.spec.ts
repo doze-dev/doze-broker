@@ -6,7 +6,7 @@ import { SEEDED } from "../playwright.config";
 import { seedWorld } from "../seed-world";
 import { cutHeaders, expect, overflowX, test } from "./fixtures";
 import { seeded } from "./kafka";
-import { fresh, get, produce, setConfig, topic } from "./r1b-helpers";
+import { fresh, get, produce, setConfig, topic } from "./own-topics";
 
 test.skip(!seeded, "the Data spec empties and erases: it runs on the seeded world only");
 

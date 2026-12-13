@@ -15,22 +15,29 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
     pub fn start_share_locks(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
         let broker = Arc::downgrade(self);
         let bell = self.shares.alarm.bell();
-        tokio::spawn(async move {
+        self.background.spawn(|stop| async move {
             loop {
                 let next = match broker.upgrade() {
                     Some(b) => b.shares.alarm.next_ms(),
                     None => break,
                 };
                 if next == i64::MAX {
-                    bell.notified().await;
+                    if stop.unless_stopping(bell.notified()).await.is_none() {
+                        break;
+                    }
                     continue;
                 }
                 let now = clock::now().get();
                 if now < next {
                     let wait = u64::try_from(next.saturating_sub(now)).unwrap_or(u64::MAX);
-                    tokio::select! {
-                        () = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {}
-                        () = bell.notified() => {}
+                    let rung = stop.unless_stopping(async {
+                        tokio::select! {
+                            () = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {}
+                            () = bell.notified() => {}
+                        }
+                    });
+                    if rung.await.is_none() {
+                        break;
                     }
                     continue;
                 }
@@ -58,7 +65,8 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
             }
             let limits = limits_of(&self.share_settings(&key.group));
             // Kafka keeps a lock's end whether or not its write went through.
-            let _ = self.change_share(&key.group, &held, true, |p| Ok(p.expire(now, &limits)));
+            self.change_share(&key.group, &held, true, |p| Ok(p.expire(now, &limits)))
+                .ok();
         }
     }
 }

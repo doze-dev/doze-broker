@@ -68,7 +68,7 @@ pub(crate) async fn run<F: Fs>(
             continue;
         };
         // Requests are small and answered one at a time: waiting to coalesce them only adds latency.
-        let _ = socket.set_nodelay(true);
+        socket.set_nodelay(true).ok();
         let (ctx, stop, tls) = (Arc::clone(&ctx), stop.clone(), Arc::clone(&tls));
         let arrived = Instant::now();
         // Everything from here, the TLS handshake included, is the connection's own task: a client that is slow to
@@ -115,6 +115,8 @@ async fn serve_socket<F: Fs>(
     let end = connection::serve(&mut stream, ctx, Some(peer), arrived, stop).await;
     // Say goodbye the TLS way (a close_notify) so a client reads a clean end and not a truncation; but a client that
     // has stopped reading does not hold a stop.
-    let _ = tokio::time::timeout(CLOSE_NOTIFY, stream.shutdown()).await;
+    tokio::time::timeout(CLOSE_NOTIFY, stream.shutdown())
+        .await
+        .ok();
     end
 }

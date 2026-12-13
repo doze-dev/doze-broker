@@ -293,16 +293,16 @@ fn a_page_is_cut_only_by_a_positive_limit() {
 #[test]
 fn the_request_log_keeps_clients_requests_not_the_consoles_and_pages_by_subject() {
     let a = plain();
-    let _ = a.serve(&req(
+    drop(a.serve(&req(
         "POST",
         "/subjects/orders/versions",
         &schema_body(USER1),
-    ));
-    let _ = a.serve(&req("GET", "/schemas/ids/1?fetchMaxId=true", ""));
+    )));
+    drop(a.serve(&req("GET", "/schemas/ids/1?fetchMaxId=true", "")));
     let mut own = req("GET", "/subjects", "");
     own.own = true;
-    let _ = a.serve(&own);
-    let _ = a.serve(&req("GET", "/_doze/overview", ""));
+    drop(a.serve(&own));
+    drop(a.serve(&req("GET", "/_doze/overview", "")));
     assert_eq!(a.logged(), 2);
     let page: serde_json::Value = serde_json::from_slice(
         &a.serve(&req("GET", "/_doze/requests?subject=orders", ""))
@@ -331,7 +331,7 @@ fn the_request_log_keeps_clients_requests_not_the_consoles_and_pages_by_subject(
 #[test]
 fn a_check_at_another_level_leaves_the_subjects_and_takes_its_reasons_apart() {
     let a = plain();
-    let _ = a.serve(&req("POST", "/subjects/x/versions", &schema_body(USER1)));
+    drop(a.serve(&req("POST", "/subjects/x/versions", &schema_body(USER1))));
     let resp = a.serve(&req(
         "POST",
         "/_doze/subjects/x/check?level=FULL",
@@ -377,7 +377,7 @@ fn version_metadata_is_answered_over_http() {
     let mut r = req("POST", "/subjects/s/versions", &schema_body(USER1));
     r.user_agent = "x".repeat(300);
     r.peer = "10.1.2.3".into();
-    let _ = a.serve(&r);
+    drop(a.serve(&r));
     let v: serde_json::Value = serde_json::from_slice(
         &a.serve(&req("GET", "/_doze/subjects/s/versions/1", ""))
             .body,

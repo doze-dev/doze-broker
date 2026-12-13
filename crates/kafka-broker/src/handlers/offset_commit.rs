@@ -11,7 +11,7 @@ use kafka_wire::messages::offset_commit_response::{
 };
 use kafka_wire::messages::{OffsetCommitRequest, OffsetCommitResponse};
 
-use crate::groups::{Answer, CommitRequest, Req};
+use crate::groups::{Answer, CommitRequest, Permit};
 use crate::{Broker, Caller, Outcome, blocking, clock};
 
 /// Kafka's `offset.metadata.max.bytes`: the longest text a commit may carry.
@@ -65,7 +65,8 @@ impl<F: Fs> Broker<F> {
         }
         // An id that stands for no topic is answered before any right is asked, and is left out like a barred topic.
         let barred = |name: &str| unknown_id(name) || !guard.topic(Operation::Read, name);
-        let fence = self.fence_unless_barred(version, req, &barred).await;
+        // The group takes no other request until what it allowed is stored (`permit`, dropped after the store).
+        let (fence, permit) = self.fence_unless_barred(version, req, &barred).await;
         let mut resp = OffsetCommitResponse::default();
         // Each partition is judged; those that pass are stored together in one write.
         let mut to_store: Vec<OffsetCommit> = Vec::new();
@@ -120,6 +121,7 @@ impl<F: Fs> Broker<F> {
         if !to_store.is_empty() {
             self.store(req, &to_store, &slots, &mut resp);
         }
+        drop(permit);
         Outcome::Respond(kafka_wire::api::Response::OffsetCommit(kafka_order_of(
             resp, &early,
         )))
@@ -142,25 +144,26 @@ impl<F: Fs> Broker<F> {
         version: i16,
         req: &OffsetCommitRequest,
         barred: &impl Fn(&str) -> bool,
-    ) -> Option<ResponseError> {
+    ) -> (Option<ResponseError>, Option<Permit>) {
         let none_left =
             !req.topics.is_empty() && req.topics.iter().all(|t| barred(t.name.as_str()));
         if none_left {
-            None
+            (None, None)
         } else {
             self.commit_fence(version, req, barred).await
         }
     }
 
-    /// May this group's offsets be written by this committer? `None`: yes.
+    /// May this group's offsets be written by this committer? `None`: yes, and the group waits for the store while the
+    /// permit is held.
     async fn commit_fence(
         &self,
         version: i16,
         req: &OffsetCommitRequest,
         barred: &impl Fn(&str) -> bool,
-    ) -> Option<ResponseError> {
+    ) -> (Option<ResponseError>, Option<Permit>) {
         let Ok(group) = GroupId::parse(req.group_id.as_str()) else {
-            return Some(ResponseError::InvalidGroupId);
+            return (Some(ResponseError::InvalidGroupId), None);
         };
         let check = CommitRequest {
             version,
@@ -209,23 +212,24 @@ impl<F: Fs> Broker<F> {
         asked
     }
 
-    /// What the group says to a committer: `None`, or why its offsets may not be written.
+    /// What the group says to a committer: `None`, or why its offsets may not be written. A group that allows it gives a
+    /// permit, and changes nothing until it is dropped: drop it once the offsets are stored (or staged).
     pub(crate) async fn ask_group_to_commit(
         &self,
         group: &GroupId,
         check: CommitRequest,
-    ) -> Option<ResponseError> {
+    ) -> (Option<ResponseError>, Option<Permit>) {
         let (member, generation, version) =
             (check.member_id.clone(), check.generation, check.version);
-        let fenced = match self.groups.ask(group, Req::Commit(check)).await {
-            Some(Answer::Commit(error)) => error,
+        let (fenced, permit) = match self.groups.commit(group, check).await {
+            (Some(Answer::Commit(error)), permit) => (error, permit),
             // The group has gone while asking: nothing is known of the committer.
-            _ => Some(ResponseError::UnknownMemberId),
+            _ => (Some(ResponseError::UnknownMemberId), None),
         };
         if let Some(error) = fenced {
             tracing::debug!(%group, member = member.as_ref().map(MemberId::as_str), generation, version, ?error, "an offset commit was refused by its group");
         }
-        fenced
+        (fenced, permit)
     }
 
     /// Stores what passed and tells each partition how it went.

@@ -167,8 +167,8 @@ fn the_topics_version_changes_when_a_topic_is_made_or_removed_and_not_otherwise(
     create(&store, "t").unwrap();
     let one = store.topics_version();
     assert_ne!(one, empty);
-    let _ = store.topics();
-    let _ = store.topic(&name("t"));
+    assert_eq!(store.topics().len(), 1);
+    assert!(store.topic(&name("t")).is_some());
     assert_eq!(store.topics_version(), one);
     store.delete_topic(&name("t")).unwrap();
     assert_ne!(store.topics_version(), one);

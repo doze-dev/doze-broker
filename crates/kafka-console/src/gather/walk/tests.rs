@@ -231,7 +231,7 @@ fn bytes_that_are_not_batches_end_the_walk_without_a_panic() {
         let junk: Vec<u8> = (0..120_u32)
             .map(|i| (seed.wrapping_mul(7919).wrapping_add(i * 31) >> 3) as u8)
             .collect();
-        let _ = walk(&Bytes::from(junk), 0, 0, 10, &[(1, 0)], (KEEP, 10));
+        drop(walk(&Bytes::from(junk), 0, 0, 10, &[(1, 0)], (KEEP, 10)));
     }
     let mut good = batch(0, 3, 0, None).to_vec();
     good.truncate(good.len() - 5);

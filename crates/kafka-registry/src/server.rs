@@ -96,7 +96,7 @@ async fn accept_loop(listener: TcpListener, api: Arc<Api>, tls: Tls, stop: Cance
             drop(stream);
             continue;
         };
-        let _ = stream.set_nodelay(true);
+        stream.set_nodelay(true).ok();
         let (api, stop) = (Arc::clone(&api), stop.clone());
         #[cfg(feature = "tls")]
         let tls = tls.clone();

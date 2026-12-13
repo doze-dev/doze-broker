@@ -141,7 +141,7 @@ pub fn write_str(out: &mut String, s: &str) {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             c if u32::from(c) < 0x20 => {
-                let _ = write!(out, "\\u{:04X}", u32::from(c));
+                write!(out, "\\u{:04X}", u32::from(c)).ok();
             }
             c => out.push(c),
         }

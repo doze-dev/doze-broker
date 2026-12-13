@@ -13,7 +13,7 @@ use kafka_wire::messages::{DeleteTopicsRequest, DeleteTopicsResponse, TopicName 
 
 use crate::guard::TOPIC_DENIED;
 use crate::quotas::Mutations;
-use crate::{Broker, Caller, blocking, clock};
+use crate::{Broker, Caller, clock};
 
 /// `Errors.UNKNOWN_TOPIC_ID`'s message, which Kafka sends with the code.
 const UNKNOWN_ID_WORDS: &str = "This server does not host this topic ID.";
@@ -94,17 +94,11 @@ impl<F: Fs> Broker<F> {
             r.error_code = ResponseError::ThrottlingQuotaExceeded.code();
             return r;
         }
-        // The registry first, so that nothing new opens the topic's partitions; then the partitions that are open
-        // finish and close; then their files can go.
-        if let Err(e) = blocking::run(|| self.meta.delete_topic(&topic.name)) {
+        if let Err(e) = self.retire_topic(&topic).await {
             r.error_code = ResponseError::KafkaStorageError.code();
             r.error_message = Some(StrBytes::from_string(e.to_string()));
             return r;
         }
-        self.partitions.close_topic(topic.id).await;
-        // Its share-partitions went with its record; those in memory go now.
-        self.shares.forget_topic(topic.id.to_uuid());
-        blocking::run(|| self.clear_topic_data(&topic));
         // Fetches waiting on the topic have an answer now: it is gone.
         self.topics_changed.send_modify(|n| *n += 1);
         self.groups.topics_changed().await;

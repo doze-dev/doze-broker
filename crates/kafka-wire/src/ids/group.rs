@@ -1,6 +1,6 @@
 //! Consumer groups: the names a client may give one.
 
-use std::fmt::{self, Write};
+use std::fmt;
 use std::sync::Arc;
 
 /// The longest group id the broker keeps. Kafka has no limit of its own; this one keeps a key in the metadata
@@ -85,10 +85,8 @@ impl MemberId {
             text.push('-');
         }
         text.push_str("doze-");
-        for b in entropy {
-            // Writing to a string cannot fail.
-            let _ = write!(text, "{b:02x}");
-        }
+        // The 16 bytes in order, two hex digits each.
+        text.push_str(&format!("{:032x}", u128::from_be_bytes(entropy)));
         Self(text.into())
     }
 

@@ -87,12 +87,12 @@ async fn the_key_and_a_clients_broken_bytes_are_in_no_log_error_or_debug_output(
         .await
         .unwrap();
     let mut got = Vec::new();
-    let _ = http.read_to_end(&mut got).await;
+    http.read_to_end(&mut got).await.ok();
     let mut junk = TcpStream::connect(server.local_addr()).await.unwrap();
     junk.write_all(b"\x16\x03\x01\x00\x10planted-client-bytes-5521")
         .await
         .unwrap();
-    let _ = junk.read_to_end(&mut got).await;
+    junk.read_to_end(&mut got).await.ok();
     assert!(
         handshake(&server, &connector("other-root.pem"))
             .await

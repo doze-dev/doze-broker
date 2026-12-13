@@ -308,17 +308,24 @@ pub(crate) fn broker_args(
             spec.default_partitions.to_string(),
         ]);
     }
-    let retention = match spec.retention.as_deref() {
-        Some(r) => check::retention_ms(r).map_err(|e| Error::new(ErrorKind::Invalid, e))?,
-        None => 0,
-    };
+    let (retention, bytes) = declared_retention(spec)?;
     if retention > 0 {
         args.extend(["--retention-ms".into(), retention.to_string()]);
     }
-    if spec.retention_bytes > 0 {
-        args.extend(["--retention-bytes".into(), spec.retention_bytes.to_string()]);
+    if bytes > 0 {
+        args.extend(["--retention-bytes".into(), bytes.to_string()]);
     }
     Ok(args)
+}
+
+/// The retention doze.hcl declares, which the broker is started with: in milliseconds and in bytes, 0 where it declares
+/// none (the broker's own default then holds, and a change made while it runs is kept).
+pub(crate) fn declared_retention(spec: &KafkaSpec) -> Result<(i64, i64)> {
+    let ms = match spec.retention.as_deref() {
+        Some(r) => check::retention_ms(r).map_err(|e| Error::new(ErrorKind::Invalid, e))?,
+        None => 0,
+    };
+    Ok((ms, spec.retention_bytes.max(0)))
 }
 
 impl Module for Kafka {

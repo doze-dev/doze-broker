@@ -158,7 +158,8 @@ mod tests {
                         [((seed >> (i * 3)) % 9) as usize];
                 }
                 let s = String::from_utf8_lossy(&bytes).into_owned();
-                let _ = parse(&s);
+                // Whatever it makes of the bytes, it does not panic.
+                drop(parse(&s));
             }
         }
     }

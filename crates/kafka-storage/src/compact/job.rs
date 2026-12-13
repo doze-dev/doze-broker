@@ -67,8 +67,8 @@ impl<F: Fs> CleanJob<F> {
     pub fn take_back(&self, replacements: &[Replacement]) {
         for r in replacements {
             let (log, index) = temporary(&self.dir, r.base);
-            let _ = self.fs.remove_file(&log);
-            let _ = self.fs.remove_file(&index);
+            self.fs.remove_file(&log).ok();
+            self.fs.remove_file(&index).ok();
         }
     }
 
@@ -190,8 +190,8 @@ impl<F: Fs> CleanJob<F> {
             return Ok(None);
         };
         if let Err(e) = self.check_and_index(input, &log_tmp, &index_tmp, new_size, last_next) {
-            let _ = self.fs.remove_file(&log_tmp);
-            let _ = self.fs.remove_file(&index_tmp);
+            self.fs.remove_file(&log_tmp).ok();
+            self.fs.remove_file(&index_tmp).ok();
             return Err(e);
         }
         Ok(Some(Replacement {

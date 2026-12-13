@@ -1,8 +1,8 @@
-//! The rows of the Live tape.
+//! The rows of the Live tape, and the filters' options they make.
 #![allow(clippy::too_many_lines, clippy::too_many_arguments)] // a table of the tape's rows
 
 use super::{Spec, at, wr};
-use crate::model::{WireClass, WireRow};
+use crate::model::{Facet, Facets, WireClass, WireRow};
 
 fn done(
     id: u64,
@@ -367,4 +367,51 @@ pub fn busy_rows() -> Vec<WireRow> {
             4,
         ),
     ]
+}
+
+/// The filters' options: the fixture tape's apps, APIs and topics (and the few more the market's world has), each with its rows.
+pub(super) fn facets(rows: &[WireRow]) -> Facets {
+    let list = |names: &[&str], of: &dyn Fn(&WireRow, &str) -> bool| {
+        names
+            .iter()
+            .map(|n| Facet {
+                value: (*n).to_owned(),
+                count: rows.iter().filter(|r| of(r, n)).count(),
+            })
+            .collect()
+    };
+    Facets {
+        clients: list(
+            &[
+                "admin-cli",
+                "catalog",
+                "fulfilment",
+                "notifications",
+                "orders",
+                "payments",
+                "search-indexer",
+            ],
+            &|r, n| r.client == n,
+        ),
+        apis: list(
+            &[
+                "Fetch",
+                "Metadata",
+                "OffsetCommit",
+                "Produce",
+                "InitProducerId",
+                "ApiVersions",
+            ],
+            &|r, n| r.api == n,
+        ),
+        topics: list(
+            &[
+                "clickstream",
+                "inventory.levels",
+                "orders",
+                "payments.settled",
+            ],
+            &|r, n| r.topics.iter().any(|t| t == n),
+        ),
+    }
 }

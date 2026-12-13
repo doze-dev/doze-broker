@@ -1,4 +1,4 @@
-//! CreateTopics under ACLs (slice 8d-1): the shape of each denial, the order of the answers and what is hidden. Every row is
+//! CreateTopics under ACLs: the shape of each denial, the order of the answers and what is hidden. Every row is
 //! from the Kafka 4.3.1 source, not from a recording: `ControllerApis.scala` `createTopics` (391-449) and
 //! `ReplicationControlManager.java` 815-843.
 #![allow(

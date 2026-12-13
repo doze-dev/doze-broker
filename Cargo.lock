@@ -916,6 +916,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-stream",
+ "tokio-util",
  "tracing",
 ]
 
@@ -1030,14 +1031,6 @@ dependencies = [
  "stats_alloc",
  "thiserror",
  "tokio",
-]
-
-[[package]]
-name = "kafka-testkit"
-version = "0.0.0"
-dependencies = [
- "kafka-storage",
- "kafka-wire",
 ]
 
 [[package]]

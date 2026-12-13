@@ -122,7 +122,9 @@ impl<F: Fs> Broker<F> {
         if gone.len() == offsets.len() && !running && !waiting {
             let (outcome, cleaned) = self
                 .groups
-                .delete_with(id, || blocking::run(|| self.meta.forget_group_life(id)))
+                .delete_with(id, || async {
+                    blocking::run(|| self.meta.forget_group_life(id))
+                })
                 .await;
             if let (Deleted::Gone | Deleted::NoSuchGroup, Some(Err(e))) = (outcome, cleaned) {
                 tracing::error!(group = %id, error = %e, "forgetting a group's record failed");
@@ -137,9 +139,12 @@ impl<F: Fs> Broker<F> {
     {
         let broker = Arc::downgrade(self);
         let every = self.offsets_check_every();
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(every).await;
+        self.background.spawn(|stop| async move {
+            while stop
+                .unless_stopping(tokio::time::sleep(every))
+                .await
+                .is_some()
+            {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };

@@ -29,7 +29,6 @@ compatible with; `doze-kafka` is the command a person types.
 | `crates/kafka-broker`, `kafka-server` | request handlers and their state machines; listener, TLS, sessions |
 | `crates/kafka-console`, `kafka-registry` | the console (API, recorder, embedded `web-dist/`); the schema registry |
 | `crates/doze-kafka` | the binary: flags, the doze module face (`src/module`), `doze-kafka data` |
-| `crates/kafka-testkit` | shared test support |
 | `crates/*/fuzz` | fuzz workspaces (nightly toolchain), one per fuzzed crate, with committed seeds |
 | `web/` | the console's React app; `bun run build` writes `crates/kafka-console/web-dist` |
 | `vendor/kafka-protocol` | the protocol crate, patched (`PATCHES.md` lists every patch) |
@@ -68,7 +67,13 @@ The console's browser tests (`web/e2e`, Playwright) run locally, not in CI: see 
 - Linux differs from macOS. CI's runners are x86_64 Linux (and macOS, Windows, Linux arm64 for some jobs): run
   `cargo clippy --workspace --all-targets -- -D warnings` on Linux too when you can, and never let a test assume the
   host's architecture, path separator or line endings.
-- No `.rs` file under `crates/` or `xtask/` passes 450 lines (`cargo xtask lint-size`; it lists files over 300).
+- One concept per file, and its name says what that is. Split a file only where it holds two concepts, at the line
+  between them; never because it is long. No `.rs` file under `crates/` or `xtask/` passes 1000 lines
+  (`cargo xtask lint-size`; it lists files over 700). A name that says only that a file is a piece of another, overflow,
+  or which review round made it (`cases_more.rs`, `table_a.rs`, `users/more.rs`, `others.rs`, `misc.rs`,
+  `console_r4.rs`, `pages/r4/`) fails the same gate, under `crates/`, `xtask/`, `web/src` and `web/e2e`
+  (`xtask/src/size_names.rs` has the exact list). A file whose header says "the rest of …" or "more of …" is a size
+  split the gate cannot see: merge it back.
 - Production code does not panic: `unwrap`, `expect`, indexing, `panic!`, `todo!` and `dbg!` are denied by clippy
   outside tests, `unsafe` is forbidden, and functions stay under 70 lines (`Cargo.toml` lints, `clippy.toml`).
 - Weight is a feature. The line in `xtask/weight-limits.txt` (and the lean build's lines in `ci.yml`'s `weight-kafka`)

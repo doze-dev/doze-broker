@@ -41,6 +41,9 @@ pub(crate) struct Partition<F: Fs> {
     commands: mpsc::Sender<Command<F>>,
     /// The partition's transactions, kept by its writer and read here without asking it.
     txns: Arc<RwLock<TxnIndex>>,
+    /// The latest round of reconfiguration sent to the writer ([`Self::configure`]), so that an opener can tell whether a
+    /// change came while it was opening.
+    config_round: std::sync::atomic::AtomicU64,
 }
 
 /// A partition's transactions as the console shows them: the last stable offset and every aborted transaction.
@@ -281,7 +284,7 @@ impl<F: Fs> Partition<F> {
                 Ok(n) => replaced += n,
                 Err(e) => {
                     for rest in parts {
-                        let _ = self.commands.send(Command::Discard(rest)).await;
+                        self.commands.send(Command::Discard(rest)).await.ok();
                     }
                     return Err(e);
                 }
@@ -290,10 +293,21 @@ impl<F: Fs> Partition<F> {
         Ok(replaced)
     }
 
-    /// Tells the writer to judge appends by `config` from now on, between two appends.
-    pub(crate) async fn configure(&self, config: kafka_storage::LogConfig) {
-        // A writer that has gone is a partition that is closing, and it will open with the config it is given then.
-        let _ = self.commands.send(Command::Configure(config)).await;
+    /// Tells the writer to judge appends by `config`, read in reconfiguration round `round`, from now on, between two
+    /// appends. Says whether the writer took the command: one that has gone is a partition that is closing, and it reads
+    /// its topic's config again when it is next opened.
+    pub(crate) async fn configure(&self, config: kafka_storage::LogConfig, round: u64) -> bool {
+        self.config_round
+            .fetch_max(round, std::sync::atomic::Ordering::SeqCst);
+        self.commands
+            .send(Command::Configure(config, round))
+            .await
+            .is_ok()
+    }
+
+    /// The latest round of reconfiguration this partition has been sent a config of (or opened with).
+    pub(crate) fn config_round(&self) -> u64 {
+        self.config_round.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Stops the writer after it has flushed what it has, and waits until it has. Says whether the flush worked.

@@ -97,6 +97,14 @@ impl<F: Fs> Broker<F> {
     }
 
     /// Stages the offsets of the partitions that exist. `Some`: why none were.
+    ///
+    /// The group is asked about the committer before the transaction is locked, and holds still (its permit) until the
+    /// offsets are staged: so a deletion of the group either comes first, and the committer is a stranger to it, or
+    /// after, and finds the staged offsets to drop. Its answer is weighed in Kafka's order all the same: the group's id,
+    /// then the producer's right to write to the transaction (an id nobody owns, including the empty one, is no
+    /// producer's), then the committer's place in the group. (Asked the other way round, a commit holding the
+    /// transaction while it waited on the group, and a deletion holding the group while it dropped the transaction's
+    /// offsets, would wait on each other.)
     async fn stage_offsets(
         &self,
         version: i16,
@@ -104,15 +112,49 @@ impl<F: Fs> Broker<F> {
         req: &TxnOffsetCommitRequest,
         unknown_id: impl Fn(&TxnOffsetCommitRequestTopic) -> bool + Copy,
     ) -> Option<E> {
-        // In Kafka's order: the group's id, then the producer's right to write to the transaction (an id nobody owns,
-        // including the empty one, is no producer's), then the committer's place in the group.
         let id = req.transactional_id.0.as_str();
         let Ok(group) = GroupId::parse(req.group_id.0.as_str()) else {
             return Some(E::InvalidGroupId);
         };
+        let committer = self.committer(guard, req, &group, unknown_id);
+        let (refused, permit) = self.ask_group_to_commit(&group, committer).await;
         let Some(mut e) = self.txns.lock(id).await else {
             return Some(E::InvalidProducerIdMapping);
         };
+        if let Some(code) = self.may_stage(version, &mut e, req, &group).await {
+            return Some(code);
+        }
+        if let Some(code) = refused {
+            return Some(code);
+        }
+        let staged = self.offsets_of(guard, req, group.as_str(), unknown_id);
+        if staged.is_empty() {
+            return None;
+        }
+        let stored = self
+            .update_txn(&mut e, |rec| {
+                for o in staged {
+                    rec.offsets.retain(|x| {
+                        !(x.group == o.group && x.topic == o.topic && x.partition == o.partition)
+                    });
+                    rec.offsets.push(o);
+                }
+            })
+            .await;
+        drop(permit);
+        stored.err()
+    }
+
+    /// Whether this producer may stage offsets in its transaction for `group`: `Some`, why not. From v5 (KIP-890's
+    /// second part) the group is added to the transaction here, as Kafka's group coordinator asks the transaction
+    /// coordinator to before it stages the offsets (`ADD_PARTITION`), whatever the committer's place in the group.
+    async fn may_stage(
+        &self,
+        version: i16,
+        e: &mut crate::txn::Entry,
+        req: &TxnOffsetCommitRequest,
+        group: &GroupId,
+    ) -> Option<E> {
         // (A producer that has been replaced is told the epoch is invalid, as a partition tells it.)
         if let Some(code) = rules::owns(&e.rec, req.producer_id.0, req.producer_epoch) {
             return Some(rules::fenced_as(code, 0, i16::MAX));
@@ -120,25 +162,31 @@ impl<F: Fs> Broker<F> {
         if let Some(code) = rules::can_add(&e.rec) {
             return Some(code);
         }
-        // The group must have been added to the open transaction (AddOffsetsToTxn), or from v5 (KIP-890's second part) it
-        // is added here, as Kafka's group coordinator asks the transaction coordinator to before it stages the offsets
-        // (`ADD_PARTITION`), whatever the committer's place in the group turns out to be.
+        // The group must have been added to the open transaction (AddOffsetsToTxn), or be added now.
         let added = e.rec.state == TxnState::Ongoing && rules::has_group(&e.rec, group.as_str());
-        if !added {
-            if version < ADDS_THE_GROUP {
-                return Some(rules::not_added(version, 4));
-            }
-            let now = crate::clock::now().get();
-            let stored = self
-                .update_txn(&mut e, |rec| {
-                    rules::add_group(rec, group.as_str(), TxnVersion::EpochBump, now);
-                })
-                .await;
-            if let Err(code) = stored {
-                return Some(code);
-            }
+        if added {
+            return None;
         }
-        let committer = CommitRequest {
+        if version < ADDS_THE_GROUP {
+            return Some(rules::not_added(version, 4));
+        }
+        let now = crate::clock::now().get();
+        self.update_txn(e, |rec| {
+            rules::add_group(rec, group.as_str(), TxnVersion::EpochBump, now);
+        })
+        .await
+        .err()
+    }
+
+    /// The committer as its group is asked about it.
+    fn committer(
+        &self,
+        guard: &Guard<'_>,
+        req: &TxnOffsetCommitRequest,
+        group: &GroupId,
+        unknown_id: impl Fn(&TxnOffsetCommitRequestTopic) -> bool + Copy,
+    ) -> CommitRequest {
+        CommitRequest {
             // (The version only matters to OffsetCommit, which older versions cannot name a member epoch with.)
             version: 9,
             member_id: MemberId::new(req.member_id.as_str()),
@@ -159,24 +207,7 @@ impl<F: Fs> Broker<F> {
                     Some((topic.id.to_uuid(), o.partition))
                 })
                 .collect(),
-        };
-        if let Some(code) = self.ask_group_to_commit(&group, committer).await {
-            return Some(code);
         }
-        let staged = self.offsets_of(guard, req, group.as_str(), unknown_id);
-        if staged.is_empty() {
-            return None;
-        }
-        self.update_txn(&mut e, |rec| {
-            for o in staged {
-                rec.offsets.retain(|x| {
-                    !(x.group == o.group && x.topic == o.topic && x.partition == o.partition)
-                });
-                rec.offsets.push(o);
-            }
-        })
-        .await
-        .err()
     }
 
     /// The offsets of the request for partitions that exist (of a topic it names by an id that stands for one, from v6).

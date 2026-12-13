@@ -17,6 +17,7 @@
 
 mod module_support;
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
@@ -26,8 +27,8 @@ use doze_module_proto::msg::console::{Row, TailArgs};
 use doze_module_proto::msg::instance::Address;
 use doze_module_test::hcl;
 use module_support::{
-    ask_for, backend, case_hcl, commit, find, graceful, harness, resources, set_topic_configs,
-    topic_configs, with,
+    ask_for, backend, broker_configs, case_hcl, commit, find, graceful, harness, node_id,
+    resources, set_broker_configs, set_topic_configs, topic_configs, with,
 };
 
 #[tokio::test(flavor = "current_thread")]
@@ -59,7 +60,7 @@ async fn the_published_example_boots_on_the_broker_with_its_topics_and_stops_cle
     )
     .unwrap();
     let mut answer = String::new();
-    let _ = s.read_to_string(&mut answer);
+    s.read_to_string(&mut answer).ok();
     assert!(
         answer.starts_with("HTTP/1.1 200"),
         "{}",
@@ -97,6 +98,59 @@ async fn the_market_examples_block_boots_with_its_four_topics_and_no_auto_create
     assert_eq!(c.env_var, "KAFKA_BROKERS");
     assert_eq!(c.url, b.instance.listeners["main"].addr);
     graceful(&b.stop(Duration::from_secs(10)).await);
+}
+
+const RETAINING: &str = r#"kafka "keep" {
+  version = VERSION
+  retention = "2h"
+}
+"#;
+
+/// A retention set on the broker while it runs outranks the one it was started with. Where doze.hcl declares retention,
+/// converge removes such an override (for every broker, and for this one) and its value holds again; where it declares
+/// none, the override is the broker's own and is kept. On Kafka 1, which has no IncrementalAlterConfigs, and on 3.
+#[tokio::test(flavor = "current_thread")]
+async fn converge_takes_back_a_retention_override_only_when_doze_hcl_declares_retention() {
+    for version in ["1", "3"] {
+        let hcl_text = RETAINING.replace("VERSION", version);
+        let b = harness().boot(&hcl_text).await.unwrap();
+        let addr = backend(&b);
+        let node = node_id(&addr).to_string();
+        let one_minute = BTreeMap::from([
+            ("log.retention.ms".to_owned(), "60000".to_owned()),
+            ("log.segment.bytes".to_owned(), "1048576".to_owned()),
+        ]);
+        set_broker_configs(&addr, "", &one_minute);
+        set_broker_configs(&addr, &node, &one_minute);
+        b.module.converge(&with(&b)).await.unwrap();
+        let kept = BTreeMap::from([("log.segment.bytes".to_owned(), "1048576".to_owned())]);
+        assert_eq!(
+            broker_configs(&addr, ""),
+            kept,
+            "Kafka {version}: every broker's"
+        );
+        assert_eq!(
+            broker_configs(&addr, &node),
+            kept,
+            "Kafka {version}: this broker's"
+        );
+        // Declaring none: the override stays.
+        let mut w = with(&b);
+        w.instance.spec = hcl::parse_block(
+            &hcl_text.replace("  retention = \"2h\"\n", ""),
+            &b.module.manifest.schema,
+        )
+        .unwrap()
+        .spec;
+        set_broker_configs(&addr, "", &one_minute);
+        b.module.converge(&w).await.unwrap();
+        assert_eq!(
+            broker_configs(&addr, ""),
+            one_minute,
+            "Kafka {version}: not declared"
+        );
+        graceful(&b.stop(Duration::from_secs(10)).await);
+    }
 }
 
 const GROWING: &str = r#"kafka "grow" {

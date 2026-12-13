@@ -78,7 +78,7 @@ fn delete_every_acl(c: &mut TcpStream) {
 #[test]
 fn an_acl_made_over_kafka_closes_a_console_on_the_network_to_other_machines_until_none_is_left() {
     let Some(ip) = network_address() else {
-        eprintln!("skipped: this machine has no network address other than loopback");
+        super::skip::skip("this machine has no network address other than loopback");
         return;
     };
     let data = scratch("console-door");
@@ -96,8 +96,10 @@ fn an_acl_made_over_kafka_closes_a_console_on_the_network_to_other_machines_unti
     if std::net::TcpStream::connect_timeout(&other.parse().unwrap(), Duration::from_secs(2))
         .is_err()
     {
-        eprintln!("skipped: the console cannot be reached at {other} (a firewall?)");
         assert!(broker.terminate().success());
+        super::skip::skip(&format!(
+            "the console cannot be reached at {other} (a firewall?)"
+        ));
         return;
     }
     let open = home(&other);
@@ -134,5 +136,5 @@ fn an_acl_made_over_kafka_closes_a_console_on_the_network_to_other_machines_unti
         "{log}"
     );
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }

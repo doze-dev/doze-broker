@@ -103,7 +103,7 @@ async fn a_partition_whose_flush_failed_when_it_was_closed_to_make_room_is_not_v
         rig.produce(1, "t", 0, records(1)).await; // acks=1: not flushed yet
         rig.fs.fail(Op::Fsync, nth, Failure::Io);
         rig.produce(1, "t", 1, records(1)).await; // opens t-1 and closes t-0
-        let _ = rig.broker.shutdown().await;
+        rig.broker.shutdown().await.ok();
         let marker = rig
             .fs
             .contents(&std::path::Path::new("/data").join("clean-shutdown"))

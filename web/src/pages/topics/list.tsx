@@ -22,11 +22,11 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { number } from "@/lib/format";
+import { useMinWidth } from "@/lib/hooks";
 import { bytes, dateTime, retention, stamp } from "@/lib/kafka";
 import { shellWord } from "@/lib/shell";
 import type { TopicsSearch } from "@/lib/topic-search";
 import { PageError } from "../page-error";
-import { useMinWidth } from "../r4/bits";
 import { TopicsOverlays } from "./overlays";
 import { policyWord } from "./words";
 

@@ -1,8 +1,7 @@
 import { CheckCheckIcon, CircleCheckIcon, SaveIcon } from "lucide-react";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { ApiFailure } from "@/api/client";
-import { post, useSettingsEdit } from "@/api/r4";
+import { ApiFailure, post } from "@/api/client";
 import type { SettingsEditView } from "@/api/types/SettingsEditView";
 import type { SettingsLine } from "@/api/types/SettingsLine";
 import type { SettingsOutcome } from "@/api/types/SettingsOutcome";
@@ -18,9 +17,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { duration, number } from "@/lib/format";
+import { byteSize, duration, number } from "@/lib/format";
 import { DYNAMIC_KEYS } from "@/lib/search";
-import { bytes, CallBox, RefusalPanel } from "../r4/bits";
+import { useSettingsEdit } from "@/api/admin-pages";
+import { CallBox, RefusalPanel } from "@/components/app/call-box";
 
 /** The unit hint beside the value, worked out as the person types (the server's `unit` says the same for the value it was sent). */
 export function unitHint(key: string, typed: string): string | null {
@@ -30,7 +30,7 @@ export function unitHint(key: string, typed: string): string | null {
   const ms = key.endsWith(".ms");
   if (n === -1 && (key === "log.retention.ms" || key === "log.retention.bytes")) return `${ms ? "ms" : "B"} = no limit`;
   if (n < 0) return null;
-  return ms ? `ms = ${duration(n)}` : `B = ${n < 1024 ? `${number(n)} B` : bytes(n)}`;
+  return ms ? `ms = ${duration(n)}` : `B = ${n < 1024 ? `${number(n)} B` : byteSize(n)}`;
 }
 
 function Line({ label, line }: { label: string; line: SettingsLine }) {

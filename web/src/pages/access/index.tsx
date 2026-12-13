@@ -1,13 +1,15 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleCheckIcon, PlusIcon, SearchIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
-import { useAccess } from "@/api/r4";
+import { useAccess } from "@/api/admin-pages";
 import type { AccessResponse } from "@/api/types/AccessResponse";
 import type { AccessUser } from "@/api/types/AccessUser";
 import type { AclChoice } from "@/api/types/AclChoice";
 import type { AclEntry } from "@/api/types/AclEntry";
-import { DataTable, type DataColumn } from "@/components/app/data-table";
+import { DataTable, narrowed, type DataColumn } from "@/components/app/data-table";
+import { Fact } from "@/components/app/fact";
 import { PageHeader } from "@/components/app/page-header";
+import { SectionHead } from "@/components/app/section-head";
 import { Spans } from "@/components/app/spans";
 import { StatusDot } from "@/components/app/status-dot";
 import { Badge } from "@/components/ui/badge";
@@ -18,9 +20,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { number } from "@/lib/format";
+import { useMinWidth, useRoutedOverlay, useStable } from "@/lib/hooks";
 import type { AccessSearch } from "@/lib/search";
 import { PageError } from "../page-error";
-import { Fact, narrowed, SectionHead, useMinWidth, useRoutedOverlay, useStable } from "../r4/bits";
 import { CreateAclDialog, DeleteAclDialog } from "./acl-dialogs";
 import { Quotas, RemoveQuotaDialog, SetQuotaDialog } from "./quotas";
 

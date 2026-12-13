@@ -1,7 +1,7 @@
 // A topic's Config tab: the filter and the chips in the address, the panels that open in place, and the
 // dialogs that change a config (Check, Save, a list, the two lags, a refused value) and reset it.
 import { expect, overflowX, test } from "./fixtures";
-import { call, fresh, get, topic } from "./r1b-helpers";
+import { call, fresh, get, topic } from "./own-topics";
 
 const configUrl = (t: string, q = "") => `/topics/${encodeURIComponent(t)}/config${q}`;
 const row = (page: import("@playwright/test").Page, key: string) => page.locator(`[data-testid=config-row][data-key="${key}"]`).first();

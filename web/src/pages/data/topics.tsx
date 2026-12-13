@@ -5,14 +5,15 @@ import { EraserIcon, InfoIcon, Trash2Icon } from "lucide-react";
 import { useMemo } from "react";
 import type { DataTopicRow } from "@/api/types/DataTopicRow";
 import type { DataView } from "@/api/types/DataView";
-import { type DataColumn, DataTable } from "@/components/app/data-table";
+import { DataTable, narrowed, type DataColumn } from "@/components/app/data-table";
+import { SectionHead } from "@/components/app/section-head";
 import { StatusDot } from "@/components/app/status-dot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMinWidth, useStable } from "@/lib/hooks";
 import { bytes, dateTime, stamp } from "@/lib/kafka";
 import { hhmmUtc } from "@/lib/format";
-import { SectionHead, narrowed, useMinWidth, useStable } from "../r4/bits";
 import { share } from "./usage";
 
 /** `+21.4 MiB/h`, `+293 MiB/h`, `−3.0 KiB/h`, `steady`: a tenth only below ten of the unit, so it fits its column. */

@@ -23,7 +23,7 @@ fn sasl_and_a_console_beyond_loopback_stop_the_start_with_exit_2_unless_unprotec
     assert!(!said.contains("planted"), "{said}");
     // Nothing was opened: the refusal comes before the data directory is touched.
     assert!(!data.exists());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -36,7 +36,7 @@ fn a_console_address_that_is_no_host_and_port_exits_2_too() {
         .output_within(PROCESS_WAIT);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("is not host:port"));
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn unprotected_starts_the_broker_and_the_log_says_what_is_open() {
     );
     assert!(!log.contains("planted"), "{log}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn an_open_broker_on_the_network_serves_its_console_there_with_the_lab_off_unles
     assert!(!log.contains("the Lab is on"), "{log}");
     assert!(lab.contains("\"off\":true"), "{lab}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn acls_stored_in_the_data_directory_stop_a_console_on_the_network_unless_unprot
         "{log}"
     );
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 /// The address the console says it is listening on.
@@ -221,7 +221,7 @@ pub(super) fn http(addr: &str, head: &str, body: &str) -> String {
     );
     s.write_all(request.as_bytes()).unwrap();
     let mut out = String::new();
-    let _ = s.read_to_string(&mut out);
+    s.read_to_string(&mut out).ok();
     out
 }
 
@@ -282,7 +282,7 @@ fn the_console_serves_its_pages_beside_the_broker_and_refuses_what_it_should() {
     );
     assert!(unknown.contains("<meta name=\"doze-base\""), "{unknown}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -319,7 +319,7 @@ fn a_stopping_broker_does_not_wait_for_an_open_console_stream() {
         "{:?}",
         started.elapsed()
     );
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn console_false_leaves_the_broker_as_it_was() {
     );
     assert!(!log.contains("the console is listening"), "{log}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -356,7 +356,7 @@ fn a_console_address_that_is_taken_stops_the_start_with_exit_2() {
         said.contains("the console address cannot be used"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -382,7 +382,7 @@ fn a_prefix_moves_every_page_under_it() {
     let bare = http(&addr, &format!("GET /connect HTTP/1.1\r\nHost: {addr}"), "");
     assert!(bare.starts_with("HTTP/1.1 404"), "{bare}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }
 
 #[test]
@@ -401,5 +401,5 @@ fn a_build_without_a_console_says_it_ignores_the_console_flags_and_serves_none()
     );
     assert!(!log.contains("the console is listening"), "{log}");
     assert!(broker.terminate().success());
-    let _ = std::fs::remove_dir_all(&data);
+    std::fs::remove_dir_all(&data).ok();
 }

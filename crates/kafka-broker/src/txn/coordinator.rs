@@ -4,6 +4,7 @@
 use kafka_meta::{TxnRecord, TxnState, TxnVersion};
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
+use kafka_wire::ids::GroupId;
 
 use super::entries::{Entry, Held};
 use super::rules::{self, End};
@@ -34,6 +35,36 @@ impl<F: Fs> Broker<F> {
                 Err(E::NotCoordinator)
             }
         }
+    }
+
+    /// Drops the offsets every transaction has staged for `group`, which is being deleted (each transaction is locked in
+    /// turn; one being carried out finishes first). Kafka's deletion does the same: its tombstones remove the group's
+    /// pending transactional offsets, so a commit after it applies none of them.
+    ///
+    /// How many offsets were dropped.
+    ///
+    /// # Errors
+    /// A transaction's record could not be stored; those before it have dropped theirs.
+    pub(crate) async fn drop_staged_offsets(&self, group: &GroupId) -> Result<usize, E> {
+        let mut dropped = 0;
+        for entry in self.txns.all() {
+            let mut e = entry.write_owned().await;
+            let staged = e
+                .rec
+                .offsets
+                .iter()
+                .filter(|o| o.group == group.as_str())
+                .count();
+            if e.retired || staged == 0 {
+                continue;
+            }
+            self.update_txn(&mut e, |rec| {
+                rec.offsets.retain(|o| o.group != group.as_str());
+            })
+            .await?;
+            dropped += staged;
+        }
+        Ok(dropped)
     }
 
     /// InitProducerId for a transactional id: makes the caller the owner, fences whoever held the id, and decides what
@@ -212,10 +243,10 @@ impl<F: Fs> Broker<F> {
             let mut e = entry.write().await;
             match e.rec.state {
                 TxnState::PrepareCommit => {
-                    let _ = self.finish_txn(&mut e, true).await;
+                    self.finish_txn(&mut e, true).await.ok();
                 }
                 TxnState::PrepareAbort => {
-                    let _ = self.finish_txn(&mut e, false).await;
+                    self.finish_txn(&mut e, false).await.ok();
                 }
                 TxnState::Ongoing if rules::expired(&e.rec, clock::now().get()) => {
                     tracing::info!(transactional_id = %e.rec.id, timeout_ms = e.rec.timeout_ms, "transactions: aborting a transaction that timed out");
@@ -347,22 +378,29 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
     pub fn start_transactions(self: &std::sync::Arc<Self>) -> tokio::task::JoinHandle<()> {
         let broker = std::sync::Arc::downgrade(self);
         let bell = self.txn_alarm.bell();
-        tokio::spawn(async move {
+        self.background.spawn(|stop| async move {
             loop {
                 let next = match broker.upgrade() {
                     Some(b) => b.txn_alarm.next_ms(),
                     None => break,
                 };
                 if next == i64::MAX {
-                    bell.notified().await;
+                    if stop.unless_stopping(bell.notified()).await.is_none() {
+                        break;
+                    }
                     continue;
                 }
                 let now = clock::now().get();
                 if now < next {
                     let wait = u64::try_from(next.saturating_sub(now)).unwrap_or(u64::MAX);
-                    tokio::select! {
-                        () = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {}
-                        () = bell.notified() => {}
+                    let rung = stop.unless_stopping(async {
+                        tokio::select! {
+                            () = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {}
+                            () = bell.notified() => {}
+                        }
+                    });
+                    if rung.await.is_none() {
+                        break;
                     }
                     continue;
                 }

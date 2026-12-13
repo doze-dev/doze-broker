@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { number } from "@/lib/format";
 import { bytes } from "@/lib/kafka";
-import { useMinWidth } from "../r4/bits";
+import { useMinWidth } from "@/lib/hooks";
 
 export function PartitionsPage() {
   const { topic } = useParams({ from: "/topics/$topic/partitions" });

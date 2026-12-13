@@ -62,29 +62,44 @@ impl<F: Fs> Broker<F> {
             topic: topic.id.to_uuid(),
             partition: partition.get(),
         };
-        if let Some(held) = self.shares.get(&key) {
-            return Ok(held);
+        loop {
+            if let Some(held) = self.shares.get(&key) {
+                return Ok(held);
+            }
+            let seen = self.shares.resets();
+            let part = self.load_share(group, topic, partition).await?;
+            let held = Held::new(topic.name.clone(), partition, part);
+            // Let go of while it was read: read again.
+            if let Some(held) = self.shares.insert(key.clone(), held, seen) {
+                return Ok(held);
+            }
         }
+    }
+
+    /// A share-partition as the store has it.
+    async fn load_share(
+        &self,
+        group: &GroupId,
+        topic: &Topic,
+        partition: PartitionId,
+    ) -> Result<SharePartition, Unloaded> {
         let stored = blocking::run(|| self.meta.share_state(group, &topic.name, partition))
             .map_err(|e| {
                 tracing::error!(%group, topic = %topic.name, error = %e, "a share-partition's state could not be read");
                 Unloaded::Storage
             })?
             .ok_or(Unloaded::Uninitialized)?;
-        let part = if stored.start_offset < 0 {
+        if stored.start_offset < 0 {
             let start = self
                 .reset_start(topic, partition, self.share_settings(group).reset)
                 .await?;
-            SharePartition::new(start, stored.state_epoch)
+            Ok(SharePartition::new(start, stored.state_epoch))
         } else {
             SharePartition::restore(&stored).map_err(|e| {
                 tracing::error!(%group, topic = %topic.name, why = e.0, "a share-partition's stored state is not usable");
                 Unloaded::Storage
-            })?
-        };
-        Ok(self
-            .shares
-            .insert(key, Held::new(topic.name.clone(), partition, part)))
+            })
+        }
     }
 
     /// Where a share-partition with no start yet begins (Kafka's `startOffsetDuringInitialization`): the log's start, its
@@ -125,6 +140,13 @@ impl<F: Fs> Broker<F> {
         change: impl FnOnce(&mut SharePartition) -> Result<Acked, AckError>,
     ) -> Result<Acked, AckError> {
         let mut part = held.lock();
+        // A copy let go of: what replaced it (in the store, and the next copy read from it) is not to be written over.
+        if held.retired() {
+            return Err(AckError {
+                code: E::FencedStateEpoch,
+                message: "The share-partition's state was reset: fetch again.".to_owned(),
+            });
+        }
         let before = part.clone();
         let acked = match change(&mut part) {
             Ok(acked) => acked,
@@ -249,9 +271,10 @@ impl<F: Fs> Broker<F> {
             let Some(held) = self.shares.get(&key) else {
                 continue;
             };
-            let _ = self.change_share(group, &held, false, |p| {
+            self.change_share(group, &held, false, |p| {
                 Ok(p.release_member(member, &limits))
-            });
+            })
+            .ok();
         }
     }
 
