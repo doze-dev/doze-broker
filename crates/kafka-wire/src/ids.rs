@@ -9,6 +9,7 @@ pub use group::{GroupId, GroupIdError, InstanceId, MAX_GROUP_ID_LEN, MemberId};
 
 pub use topic::{
     MAX_TOPIC_NAME_LEN, PartitionCount, PartitionId, TopicId, TopicName, TopicNameError,
+    is_topic_name_byte,
 };
 
 /// A position in a partition's log.

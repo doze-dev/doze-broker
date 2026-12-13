@@ -6,6 +6,7 @@
 //! broker really gives and from facts the page has read.
 
 use kafka_wire::ResponseError as E;
+use kafka_wire::ids::MAX_TOPIC_NAME_LEN;
 
 use crate::format::number;
 use crate::model::{Refusal, Span};
@@ -80,7 +81,7 @@ pub fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
                 m("_"),
                 t(" and "),
                 m("-"),
-                t(", at most 249 of them, not "),
+                t(&format!(", at most {MAX_TOPIC_NAME_LEN} of them, not ")),
                 m("."),
                 t(" or "),
                 m(".."),

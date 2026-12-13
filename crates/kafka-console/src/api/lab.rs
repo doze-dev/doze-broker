@@ -13,6 +13,7 @@ use super::{error, json};
 use crate::backend::Backend;
 use crate::gather::lab as g;
 use crate::lab::Lab;
+use crate::lab::form::cut;
 use crate::model::lab::{
     LabCompact, LabFields, LabForm, LabHome, LabKind, LabMade, LabOnceDone, LabOnceForm, LabRule,
 };
@@ -206,12 +207,6 @@ fn kind_of(word: &str) -> Option<LabKind> {
         "fail" => Some(LabKind::Fail),
         _ => None,
     }
-}
-
-const MOST_TEXT: usize = 249;
-
-fn cut(s: &str) -> String {
-    s.trim().chars().take(MOST_TEXT).collect()
 }
 
 fn cut_fields(f: &LabFields) -> LabFields {

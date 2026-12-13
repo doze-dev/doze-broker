@@ -11,8 +11,8 @@ use crate::format::number;
 use crate::model::lab::{LabFields, LabKind, LabPreview};
 use crate::recorder::errors;
 
-/// The longest text a field is read for.
-const MOST_TEXT: usize = 249;
+/// The longest text a field is read for: a topic name's longest, which the group and client patterns share.
+const MOST_TEXT: usize = kafka_wire::ids::MAX_TOPIC_NAME_LEN;
 /// The most hits a rule may be asked to stop after.
 const MOST_HITS: u32 = 1_000_000;
 
@@ -22,7 +22,7 @@ pub const APIS: [(&str, &str, ApiKey); 2] = [
     ("fetch", "Fetch", ApiKey::Fetch),
 ];
 
-fn cut(s: &str) -> String {
+pub(crate) fn cut(s: &str) -> String {
     s.trim().chars().take(MOST_TEXT).collect()
 }
 

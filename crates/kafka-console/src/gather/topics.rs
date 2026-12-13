@@ -11,7 +11,10 @@ const MOST_ROWS: usize = 200;
 
 /// The topics whose name contains `filter`, as the list shows them.
 pub async fn list(b: &Backend, filter: &str, show_internal: bool) -> TopicsView {
-    let filter: String = filter.chars().take(249).collect();
+    let filter: String = filter
+        .chars()
+        .take(kafka_wire::ids::MAX_TOPIC_NAME_LEN)
+        .collect();
     let now = now_ms();
     let all = meta::all(b).await.unwrap_or_default();
     let user: Vec<&meta::TopicMeta> = all.iter().filter(|t| !t.internal).collect();

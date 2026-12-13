@@ -285,7 +285,7 @@ async fn topics(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
         .unwrap_or("")
         .trim()
         .chars()
-        .take(249)
+        .take(kafka_wire::ids::MAX_TOPIC_NAME_LEN)
         .collect();
     let internal = field(&f, "internal") == Some("1");
     let view = s.source.topics(&filter, internal, None).await;
