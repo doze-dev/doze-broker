@@ -23,16 +23,45 @@ impl MetaStore {
         config: BTreeMap<String, String>,
         beside: &HashSet<TopicName>,
     ) -> Result<Arc<Topic>, MetaError> {
+        self.create_topic_with(name, partitions, config, beside, || Ok(()))
+    }
+
+    /// [`Self::create_topic`], with `prepare` run once the name is found free and before the topic is written or seen by
+    /// anyone: the broker clears and makes the partition directories there, so that nothing can open a partition of the
+    /// topic while its directories are being made. Nothing is written if `prepare` fails. The store's write lock is held
+    /// from the check to the publication, so no other topic change comes between them.
+    ///
+    /// # Errors
+    /// As [`Self::create_topic`], or `prepare`'s error.
+    pub fn create_topic_with<E: From<MetaError>>(
+        &self,
+        name: &TopicName,
+        partitions: PartitionCount,
+        config: BTreeMap<String, String>,
+        beside: &HashSet<TopicName>,
+        prepare: impl FnOnce() -> Result<(), E>,
+    ) -> Result<Arc<Topic>, E> {
         let _one_at_a_time = lock(&self.write);
         {
             let registry = self.shared.read();
             if let Some(collision) = registry.names.collision(name, beside) {
-                return Err(MetaError::Collides(collision));
+                return Err(MetaError::Collides(collision).into());
             }
             if registry.by_name.contains_key(name) {
-                return Err(MetaError::TopicExists(name.clone()));
+                return Err(MetaError::TopicExists(name.clone()).into());
             }
         }
+        prepare()?;
+        Ok(self.publish_topic(name, partitions, config)?)
+    }
+
+    /// Writes a new topic and makes it seen. The caller holds the write lock and has found the name free.
+    fn publish_topic(
+        &self,
+        name: &TopicName,
+        partitions: PartitionCount,
+        config: BTreeMap<String, String>,
+    ) -> Result<Arc<Topic>, MetaError> {
         let topic = Arc::new(Topic::new(
             name.clone(),
             random_topic_id()?,
