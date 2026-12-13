@@ -1046,10 +1046,12 @@ dependencies = [
  "lz4_flex",
  "proptest",
  "ruzstd",
+ "serde",
  "serde_json",
  "snap",
  "stats_alloc",
  "thiserror",
+ "ts-rs",
  "uuid",
 ]
 

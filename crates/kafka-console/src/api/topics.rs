@@ -177,8 +177,8 @@ pub struct ConsumersResponse {
 impl ConsumersResponse {
     #[must_use]
     pub fn new(v: ConsumersView) -> Self {
-        use crate::lag::Lag;
         use crate::model::GroupProtocol;
+        use kafka_wire::lag::Lag;
         let readers = v
             .readers
             .into_iter()

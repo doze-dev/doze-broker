@@ -7,7 +7,7 @@ pub use super::group_span::GroupSpan;
 use super::group_states::GroupStates;
 use super::group_streams::GroupStreamsView;
 use super::write::{Lines, Refusal};
-use crate::lag::Lag;
+use kafka_wire::lag::Lag;
 
 /// Which protocol the group speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]

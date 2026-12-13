@@ -7,11 +7,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::group::{Loaded, block, topics_of};
 use super::group_read as read;
 use crate::backend::Backend;
-use crate::lag::Lag;
 use crate::model::{
     GroupAttention, GroupPhase, GroupProtocol, GroupRow, GroupStates, GroupsView, LagTopic, RowLag,
 };
 use crate::source::now_ms;
+use kafka_wire::lag::Lag;
 
 /// The most rows a page shows (and so the most groups looked into for their lag).
 pub const MOST_ROWS: usize = 100;

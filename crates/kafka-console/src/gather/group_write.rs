@@ -13,12 +13,12 @@ use crate::backend::{Backend, requests};
 use crate::calls_groups as calls;
 use crate::format::parse_time;
 use crate::groups_words::{delete_reading, reset_reading};
-use crate::lag::lag;
 use crate::model::{
     GroupDeleteView, GroupHead, GroupLagView, GroupRefused, OffsetDeleteView, ResetMode, ResetRow,
     ResetView,
 };
 use crate::refusal::refusal;
+use kafka_wire::lag::{Lag, lag};
 
 /// What a click on Reset came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,7 +169,7 @@ pub fn plan_rows(
                 partition: p,
                 committed: now,
                 after,
-                lag_after: after.map_or(crate::lag::Lag::NoCommit, |a| lag(a, end)),
+                lag_after: after.map_or(Lag::NoCommit, |a| lag(a, end)),
             }
         })
         .collect()

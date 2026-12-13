@@ -10,6 +10,7 @@ use doze_module::caps::{Admin, Console, Rows};
 use doze_module::proto::msg::console::{Action, Column, ConsoleSpec, Panel, Resource, Row};
 use doze_module::proto::msg::error::{Error, ErrorKind};
 use doze_module::{Cx, Result};
+use kafka_wire::lag::lag;
 
 use super::client::{Client, Fetched, TopicInfo};
 use super::{Kafka, KafkaSpec, forms};
@@ -58,7 +59,7 @@ pub(crate) async fn resources(c: &mut Client) -> Result<Vec<Resource>> {
         let committed = c.committed(&g.name).await?;
         let lag: i64 = committed
             .iter()
-            .map(|(at, done)| (ends.get(at).copied().unwrap_or(*done) - done).max(0))
+            .map(|(at, done)| lag(*done, ends.get(at).copied()).behind())
             .sum();
         let m = g.members;
         out.push(Resource {

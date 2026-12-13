@@ -308,7 +308,6 @@ fn r1b_config(cfg: &Config, out: &mut BTreeMap<String, String>) {
 /// The Groups pages.
 fn groups(cfg: &Config, out: &mut BTreeMap<String, String>) {
     use super::groups::{GroupWriteOutcome, GroupsResponse, OffsetDeleteRequest, ResetRequest};
-    use crate::lag::Lag;
     use crate::model::{
         GroupAttention, GroupDeleteView, GroupHead, GroupLagView, GroupMemberRow, GroupPart,
         GroupPhase, GroupProtocol, GroupRebalance, GroupRefused, GroupRow, GroupShareView,
@@ -317,6 +316,7 @@ fn groups(cfg: &Config, out: &mut BTreeMap<String, String>) {
         StoryGen, StoryHold, StoryJoin, StoryLast, StoryLeft, StoryNow, StoryRule, StoryTone,
         StoryView, StoryWho,
     };
+    use kafka_wire::lag::Lag;
     one::<GroupsResponse>(cfg, out);
     one::<GroupWriteOutcome>(cfg, out);
     one::<OffsetDeleteRequest>(cfg, out);

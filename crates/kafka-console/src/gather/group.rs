@@ -8,7 +8,9 @@ use kafka_broker::{GroupDetail, GroupKind};
 use super::configs;
 use super::group_read::{self as read, Commits, Described};
 use crate::backend::Backend;
-use crate::lag::{bar_percent, lag};
+use kafka_wire::lag::lag;
+
+use crate::lag::bar_percent;
 use crate::model::{
     GroupHead, GroupLagView, GroupMemberRow, GroupPhase, GroupProtocol, GroupRebalance,
     GroupShareView, LagRow, LagState, LagTopic, ShareRow,
@@ -248,7 +250,7 @@ fn head(id: &str, l: &Loaded, chips: Vec<String>, topics: &[LagTopic]) -> GroupH
 /// Which state of the Lag page the data calls for; `expiring` is what the address asked for.
 #[must_use]
 pub fn lag_state(topics: &[LagTopic], expiring: bool) -> LagState {
-    use crate::lag::Lag;
+    use kafka_wire::lag::Lag;
     let any = |f: fn(Lag) -> bool| topics.iter().flat_map(|t| &t.rows).any(|r| f(r.lag));
     if expiring {
         LagState::Expiring

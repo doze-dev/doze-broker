@@ -3,6 +3,7 @@
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
+use kafka_wire::lag::lag;
 use serde::Serialize;
 
 use super::{fields, no_topic, partition_of, valid};
@@ -125,8 +126,10 @@ fn held_readers(
             Some(HeldReader {
                 group: r.id.clone(),
                 committed,
-                behind: (part.end - committed).max(0),
-                held: (part.end - committed.max(part.last_stable)).max(0),
+                behind: lag(committed, Some(part.end)).behind(),
+                // What a read-committed reader at its commit cannot pass yet: from the later of its commit and the last
+                // stable offset to the end.
+                held: lag(committed.max(part.last_stable), Some(part.end)).behind(),
             })
         })
         .collect();

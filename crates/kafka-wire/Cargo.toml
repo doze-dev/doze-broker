@@ -21,6 +21,9 @@ flate2 = { version = "1", optional = true }
 snap = { version = "1", optional = true }
 lz4_flex = { version = "0.14", optional = true, default-features = false, features = ["std", "frame"] }
 ruzstd = { version = "0.9", optional = true }
+# The console sends `lag::Lag` as JSON (`serde`), and its tests write the TypeScript type for it (`ts`).
+serde = { version = "1", default-features = false, features = ["derive"], optional = true }
+ts-rs = { version = "12", optional = true }
 
 [dev-dependencies]
 # The integration tests use the crate's own test helpers, so they need them on by default.
@@ -41,6 +44,8 @@ gzip = ["dep:flate2"]
 snappy = ["dep:snap"]
 lz4 = ["dep:lz4_flex"]
 zstd = ["dep:ruzstd"]
+serde = ["dep:serde"]
+ts = ["serde", "dep:ts-rs"]
 # The request encoders and response decoders, for a crate that is a client of the broker (the module face).
 client = ["kafka-protocol/client"]
 # Helpers that build requests and batches, for tests in this and other crates.
