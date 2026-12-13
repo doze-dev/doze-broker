@@ -7,8 +7,8 @@
 
 use std::fmt::Write as _;
 
-use crate::format::{bytes, number};
 use crate::model::{WireClass, WireDetail};
+use kafka_broker::amounts::{bytes, number};
 
 /// What the broker says about the topic now, read when the request is opened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]

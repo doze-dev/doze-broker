@@ -23,18 +23,6 @@ export function spanMs(ms: number): string {
   return span(Math.trunc(ms / 1000));
 }
 
-/** `512 B`, `7.9 MiB`: tenths rounded down, as the server does. */
-export function bytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  const units = ["KiB", "MiB", "GiB", "TiB"];
-  let unit = 0;
-  while (unit + 1 < units.length && n >= 1024 ** (unit + 2)) unit++;
-  const size = 1024 ** (unit + 1);
-  const whole = Math.floor(n / size);
-  const tenths = Math.floor(((n - whole * size) * 10) / size);
-  return `${whole}.${tenths} ${units[unit]}`;
-}
-
 /** `2 ms`, `1.4 s`. */
 export function millis(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${Math.floor(ms / 1000)}.${Math.floor((ms % 1000) / 100)} s`;

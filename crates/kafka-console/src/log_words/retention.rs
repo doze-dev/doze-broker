@@ -2,8 +2,9 @@
 
 use super::planner::{Rule, RuleTone};
 use super::{every, flag, number_of};
-use crate::format::{bytes, clock, date_time, number, span_ms};
+use crate::format::{clock, date_time, span_ms};
 use crate::model::{LogRetentionView, LogSegment, LogView, Span};
+use kafka_broker::amounts::{bytes, number};
 
 fn t(s: impl Into<String>) -> Span {
     Span::text(s)

@@ -328,7 +328,7 @@ async fn produce_form(
 }
 
 fn visibility(p: &Produced) -> (String, String) {
-    let n = crate::format::number;
+    let n = kafka_broker::amounts::number;
     let v = &p.visibility;
     if p.row.committed {
         (

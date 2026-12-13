@@ -9,8 +9,7 @@ import { DataTable, type DataColumn } from "@/components/app/data-table";
 import { StatusDot } from "@/components/app/status-dot";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { number } from "@/lib/format";
-import { bytes } from "@/lib/kafka";
+import { bytes, number } from "@/lib/format";
 import { useMinWidth } from "@/lib/hooks";
 
 export function PartitionsPage() {

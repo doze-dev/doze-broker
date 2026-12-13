@@ -4,9 +4,9 @@
 
 use kafka_broker::{ConfigHelp, Limits};
 
-use crate::format::number;
 use crate::model::{Span, Teach};
 use crate::validate::Taken;
+use kafka_broker::amounts::number;
 
 /// Kafka's documentation string as plain text: tags removed, whitespace collapsed, and no more than the first
 /// sentences that fit in about 300 characters (the full text is in the Config page).

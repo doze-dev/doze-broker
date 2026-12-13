@@ -6,6 +6,6 @@ import type { Span } from "./Span";
  */
 export type LogToCome = { 
 /**
- * `dirty over 15.2 MiB`'s figure.
+ * `dirty over 15 MiB`'s figure.
  */
 needs: string, has: string, coming: Array<Span>, };

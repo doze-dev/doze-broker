@@ -4,8 +4,8 @@
 
 use kafka_broker::{DataUsage, Emptied, EmptiedAll, Erased, Keeps};
 
-use crate::format::{bytes, count, number};
 use crate::model::{AlarmTone, Cleanup, DataKind, DataKindRow, DiskAlarm};
+use kafka_broker::amounts::{bytes, count, number};
 
 /// Below this much room the disk is nearly full, whatever its size.
 pub const LOW_FREE_BYTES: u64 = 2 << 30;
@@ -37,17 +37,16 @@ pub fn share(part: u64, whole: u64) -> u32 {
     u32::try_from(permille(part, whole).min(1000)).unwrap_or(1000)
 }
 
-/// What the policy keeps, short, for the table: `7 days`, `1.0 GiB per partition`, `latest per key`, `none`.
+/// What the policy keeps, short, for the table: `7 days`, `1 GiB per partition`, `latest per key`, `none`.
 #[must_use]
 pub fn retention_short(k: &Keeps) -> String {
     if k.compact && k.max_age_ms.is_none() && k.max_bytes.is_none() {
         return "latest per key".to_owned();
     }
     let time = k.max_age_ms.map(kafka_broker::duration_words);
-    // A configured size is usually a round one: `256 MiB`, not `256.0 MiB`.
     let size = k
         .max_bytes
-        .map(|b| format!("{} per partition", kafka_broker::bytes_words(b)));
+        .map(|b| format!("{} per partition", kafka_broker::amounts::bytes(b)));
     match (time, size) {
         (Some(t), Some(s)) => format!("{t} or {s}"),
         (Some(t), None) => t,

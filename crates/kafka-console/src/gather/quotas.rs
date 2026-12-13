@@ -249,6 +249,6 @@ mod tests {
         assert_eq!(rows[0].client_id, "b");
         assert_eq!((rows[0].muted_ms, rows[1].muted_ms), (500, 0));
         assert_eq!(rows[0].share, Some(200));
-        assert_eq!(rows[0].rate, "2.0 KiB/s");
+        assert_eq!(rows[0].rate, "2 KiB/s");
     }
 }

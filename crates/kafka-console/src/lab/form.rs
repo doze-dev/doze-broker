@@ -7,9 +7,9 @@ use kafka_server::fault::{AddError, Effect, LONGEST_DELAY_MS, Matcher, Pattern, 
 use kafka_wire::messages::ApiKey;
 
 use super::words::{self, CODES, ENDS, ttl_words};
-use crate::format::number;
 use crate::model::lab::{LabFields, LabKind, LabPreview};
 use crate::recorder::errors;
+use kafka_broker::amounts::number;
 
 /// The longest text a field is read for: a topic name's longest, which the group and client patterns share.
 const MOST_TEXT: usize = kafka_wire::ids::MAX_TOPIC_NAME_LEN;

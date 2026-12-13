@@ -89,7 +89,13 @@ fn unchanged(g: &GroupLagView) -> String {
         .topics
         .iter()
         .filter(|t| t.behind > 0)
-        .map(|t| format!("{} behind on {}", crate::format::number(t.behind), t.name))
+        .map(|t| {
+            format!(
+                "{} behind on {}",
+                kafka_broker::amounts::number(t.behind),
+                t.name
+            )
+        })
         .collect();
     behind.join(", ")
 }

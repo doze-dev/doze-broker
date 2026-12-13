@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { number } from "@/lib/format";
-import { bytes, clock, clockMs, timeoutText } from "@/lib/kafka";
+import { bytes, number } from "@/lib/format";
+import { clock, clockMs, timeoutText } from "@/lib/kafka";
 import { STANDING } from "./words";
 
 const KIND: Record<Shown["kind"], string> = { null: "null", empty: "empty", text: "text", json: "JSON", binary: "binary" };

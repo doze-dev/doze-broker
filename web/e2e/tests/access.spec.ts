@@ -101,7 +101,7 @@ test("Access: Set quota by mouse and keyboard, it is listed with who it holds, K
   await expect(dialog).toBeHidden();
   const row = page.getByRole("table", { name: "Client quotas" }).locator("tbody tr", { hasText: client });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("2.0 MiB/s fetched");
+  await expect(row).toContainText("2 MiB/s fetched");
   await expect(row).toContainText(`every client with client id ${client}`);
   await row.getByTestId("quota-remove").click();
   const remove = page.getByTestId("quota-remove-dialog");

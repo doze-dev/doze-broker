@@ -350,7 +350,7 @@ async fn record(
             "NO_SUCH_RECORD",
             &format!(
                 "There is no record at offset {} of {name}-{p}. The offset may be past the end of the log or before its start, or the record may have been removed by compaction, by a deletion, or be a transaction marker.",
-                crate::format::number(o)
+                kafka_broker::amounts::number(o)
             ),
         ),
     }

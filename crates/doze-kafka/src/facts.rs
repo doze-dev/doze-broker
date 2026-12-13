@@ -134,7 +134,7 @@ fn pretty(name: &str, text: &str) -> String {
     if (name.ends_with("-bytes") || name.ends_with("-ms"))
         && let Ok(n) = text.parse::<i64>()
     {
-        return kafka_console::format::number(n);
+        return kafka_broker::amounts::number(n);
     }
     text.to_owned()
 }

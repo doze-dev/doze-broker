@@ -1,7 +1,7 @@
 //! The sentence under the Messages table: what the read did.
 
-use crate::format::{count, number};
 use crate::model::{MessagesView, Span};
+use kafka_broker::amounts::{count, number};
 
 /// What the read of the Messages page did, in a sentence under the toolbar (only when a filter is set).
 #[must_use]

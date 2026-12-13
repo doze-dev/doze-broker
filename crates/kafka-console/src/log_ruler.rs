@@ -4,9 +4,9 @@
 //! Width is offsets, not bytes: a segment's cell is as wide as the offsets it spans, so a cleaned segment keeps its width and
 //! shows what was taken out of it as hatching.
 
-use crate::format::{bytes, number};
 use crate::log_words::{expiry, pct};
 use crate::model::{LogSegment, LogState, LogView};
+use kafka_broker::amounts::{bytes, number};
 
 /// A cell narrower than this share of the ruler carries no label and no axis number: there is no room.
 const LABEL_SHARE: f64 = 0.06;

@@ -2,6 +2,7 @@
 //! transactions, the ACLs that say who may do what, and the SCRAM credentials stored over the API. No sockets here: the server hands a decoded request in and gets an [`Outcome`] back.
 
 mod alarm;
+pub mod amounts;
 mod authorizer;
 mod background;
 mod blocking;
@@ -44,8 +45,7 @@ pub use caller::Caller;
 pub use config::{Config, Defaults, TxnVersion};
 pub(crate) use configs::Live;
 pub use data::{
-    DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage, bytes_words,
-    duration_words,
+    DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage, duration_words,
 };
 pub use error::BrokerError;
 pub use groups::{Cause, GroupState};

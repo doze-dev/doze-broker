@@ -14,7 +14,7 @@ share_permille: number, segments: number,
  */
 oldest_ms: number | null, last_write_ms: number | null, cleanup: Cleanup, 
 /**
- * What retention keeps, short: `7 days`, `1.0 GiB per partition`, `latest per key`, `none`.
+ * What retention keeps, short: `7 days`, `1 GiB per partition`, `latest per key`, `none`.
  */
 retention: string, 
 /**

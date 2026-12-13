@@ -348,8 +348,8 @@ pub fn after_delete(all: &[AclEntry], target: &AclEntry, rules: &Rules) -> Vec<S
         " is then covered by no ACL, so the default decides: ".to_owned()
     } else {
         format!(
-            " is also covered by {covered} other ACL{}, so the default stays off for it and ",
-            if covered == 1 { "" } else { "s" }
+            " is also covered by {}, so the default stays off for it and ",
+            kafka_broker::amounts::count(covered, "other ACL", "other ACLs")
         )
     }));
     let verdicts: Vec<(i8, bool, bool)> = judged(target.operation)

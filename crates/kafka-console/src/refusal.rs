@@ -8,9 +8,9 @@
 use kafka_wire::ResponseError as E;
 use kafka_wire::ids::MAX_TOPIC_NAME_LEN;
 
-use crate::format::number;
 use crate::model::{Refusal, Span};
 use crate::recorder::errors;
+use kafka_broker::amounts::number;
 
 /// A refusal with Kafka's code, its name, and the broker's sentence (or the description of the code when there is none).
 #[must_use]

@@ -1,8 +1,8 @@
 //! The sentences the pages say, built from view-models. Pure: a table row tests each. The wording is reviewed
 //! copy; where the broker cannot yet say all a page would, the sentence says what it can.
 
-use crate::format::number;
 use crate::model::{HomeState, HomeView, InstanceView, ProbeView, Span, StopView, Verdict};
+use kafka_broker::amounts::number;
 
 /// The title of Home: the quiet state has its own.
 #[must_use]

@@ -12,7 +12,7 @@ import { type Stat, StatStrip } from "@/components/app/stat";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRoutedOverlay } from "@/lib/hooks";
-import { bytes } from "@/lib/kafka";
+import { bytes } from "@/lib/format";
 import type { DataSearch } from "@/lib/search";
 import { PageError } from "../page-error";
 import { DataDialogs } from "./dialogs";

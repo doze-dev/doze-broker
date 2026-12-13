@@ -163,9 +163,9 @@ pub(crate) async fn create(c: &mut Client, values: &BTreeMap<String, String>) ->
             format!("there is already a topic named {name}"),
         ));
     }
-    let s = if partitions == 1 { "" } else { "s" };
     Ok(format!(
-        "created topic {name} with {partitions} partition{s}"
+        "created topic {name} with {}",
+        kafka_broker::amounts::count(partitions, "partition", "partitions")
     ))
 }
 

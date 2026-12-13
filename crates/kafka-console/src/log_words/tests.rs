@@ -23,7 +23,7 @@ fn each_rule_of_the_planner_carries_this_partitions_numbers() {
     assert_eq!(r[1].value, "61 % > 50 %");
     assert_eq!(
         text(&r[1].sub),
-        "24.0 MiB dirty of 39.1 MiB cleanable (clean 15.1 MiB); needs more than min.cleanable.dirty.ratio 0.5"
+        "24 MiB dirty of 39 MiB cleanable (clean 15 MiB); needs more than min.cleanable.dirty.ratio 0.5"
     );
     assert_eq!(
         (r[2].value.as_str(), r[3].value.as_str()),
@@ -57,7 +57,7 @@ fn an_open_transaction_holds_cleaning_back_and_a_minimum_lag_makes_a_segment_too
 fn the_next_round_names_the_segments_it_rewrites_and_where_the_checkpoint_goes() {
     assert_eq!(
         text(&would_rewrite(&view("inventory.levels"))),
-        "A round will rewrite segments 5 to 7 (24.0 MiB) in place, keep the latest record of each key, and move the checkpoint to 61,300."
+        "A round will rewrite segments 5 to 7 (24 MiB) in place, keep the latest record of each key, and move the checkpoint to 61,300."
     );
     let mut v = view("inventory.levels");
     v.compaction.as_mut().unwrap().planner.upto = 48_877;
@@ -77,7 +77,7 @@ fn a_size_limit_says_what_the_partition_holds() {
     let mut v = view("orders");
     v.retention.as_mut().unwrap().max_bytes = Some(1 << 20);
     let rules = retention_rules(&v);
-    assert_eq!(rules[2].title, "Size: 1.0 MiB");
+    assert_eq!(rules[2].title, "Size: 1 MiB");
     assert_eq!(rules[2].value, "over");
 }
 

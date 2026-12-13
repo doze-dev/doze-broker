@@ -1,8 +1,9 @@
 //! The sentences of the Producers and transaction pages. Pure: a table of cases tests each. Every number is one
 //! the broker read.
 
-use crate::format::{clock, number, span_ms};
+use crate::format::{clock, span_ms};
 use crate::model::{Span, TxnPart, TxnRow, TxnView};
+use kafka_broker::amounts::number;
 
 fn t(s: impl Into<String>) -> Span {
     Span::text(s)

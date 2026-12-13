@@ -17,8 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { bytes } from "@/lib/kafka";
-import { number, plural } from "@/lib/format";
+import { bytes, number, plural } from "@/lib/format";
 import { CallBlock, Done, FieldError, RefusalCallout, StickyFooter } from "./parts";
 
 function Parts({ f }: { f: EmptyRecordsForm }) {

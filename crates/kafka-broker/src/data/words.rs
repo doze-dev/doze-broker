@@ -1,6 +1,7 @@
 //! "Why is it this big": what a topic's configs keep, in a sentence, for the console's Data page and `doze-kafka data`.
 
 use super::usage::Keeps;
+use crate::amounts::{bytes, count};
 
 const SECOND: i64 = 1_000;
 const MINUTE: i64 = 60 * SECOND;
@@ -8,11 +9,7 @@ const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
 fn unit(n: i64, one: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {one}s")
-    }
+    count(n, one, &format!("{one}s"))
 }
 
 /// A configured time as it was meant: `7 days`, `1 hour`, `90 minutes`, `250 ms` (the largest unit it is a whole number of).
@@ -44,29 +41,6 @@ fn wait_words(ms: i64) -> String {
     }
 }
 
-/// Bytes as a person reads them, in powers of 1024: `512 B`, `1.5 KiB`, `128 MiB`.
-#[must_use]
-pub fn bytes_words(n: u64) -> String {
-    const NAMES: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut whole = n;
-    let mut i = 0;
-    while whole >= 1024 * 1024 && i < NAMES.len() - 2 {
-        whole /= 1024;
-        i += 1;
-    }
-    if n < 1024 {
-        return format!("{n} B");
-    }
-    // One step more, with a tenth (in integers: the tenths of `whole / 1024`).
-    let tenths = (whole * 10 + 512) / 1024;
-    let name = NAMES.get(i + 1).copied().unwrap_or("TiB");
-    if tenths >= 100 {
-        format!("{} {name}", (tenths + 5) / 10)
-    } else {
-        format!("{}.{} {name}", tenths / 10, tenths % 10)
-    }
-}
-
 impl Keeps {
     /// Why a topic holds what it holds, in a sentence. `due_in_ms` is how long until retention's next pass could take its
     /// oldest segment, where the last pass worked that out (negative: due already, at the next pass).
@@ -86,11 +60,11 @@ impl Keeps {
                     .to_owned();
             }
             (Some(ms), None) => format!("Retention {}", duration_words(ms)),
-            (None, Some(b)) => format!("Retention {} per partition", bytes_words(b)),
+            (None, Some(b)) => format!("Retention {} per partition", bytes(b)),
             (Some(ms), Some(b)) => format!(
                 "Retention {} or {} per partition, whichever comes first",
                 duration_words(ms),
-                bytes_words(b)
+                bytes(b)
             ),
         };
         let what = if self.compact {

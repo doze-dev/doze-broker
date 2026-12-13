@@ -7,7 +7,8 @@ use std::time::Duration;
 use kafka_wire::messages::ApiKey;
 
 use crate::config_effects::{Moment, moment, pace_word};
-use crate::format::{bytes, number, span};
+use crate::format::span;
+use kafka_broker::amounts::{bytes, number};
 
 /// The five broker configs that act on a running broker, the topic config each is the default of, and what it is for.
 pub const DYNAMIC: [(&str, &str, &str); 5] = [
@@ -113,7 +114,7 @@ pub fn gloss(key: &str, value: &str) -> Option<String> {
         return Some("no limit".to_owned());
     }
     if key == "message.max.bytes" && n > 12 && (n - 12) % 1024 == 0 {
-        let size = bytes(u64::try_from(n - 12).ok()?).replace(".0 ", " ");
+        let size = bytes(u64::try_from(n - 12).ok()?);
         return Some(format!("{size} + 12 B"));
     }
     crate::config_words::gloss(topic_key(key)?, value)
@@ -183,7 +184,7 @@ pub fn seen_as(key: &str, value: &str) -> String {
             | "log.retention.bytes"
             | "log.index.interval.bytes",
             Some(b),
-        ) if b >= 1024 => bytes(u64::try_from(b).unwrap_or(0)).replace(".0 ", " "),
+        ) if b >= 1024 => bytes(u64::try_from(b).unwrap_or(0)),
         (_, Some(v)) => number(v),
         _ => value.to_owned(),
     }

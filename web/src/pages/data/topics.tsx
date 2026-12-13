@@ -12,16 +12,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMinWidth, useStable } from "@/lib/hooks";
-import { bytes, dateTime, stamp } from "@/lib/kafka";
-import { hhmmUtc } from "@/lib/format";
+import { dateTime, stamp } from "@/lib/kafka";
+import { bytes, hhmmUtc } from "@/lib/format";
 import { share } from "./usage";
 
-/** `+21.4 MiB/h`, `+293 MiB/h`, `−3.0 KiB/h`, `steady`: a tenth only below ten of the unit, so it fits its column. */
+/** `+2.4 MiB/h`, `+293 MiB/h`, `−3 KiB/h`, `steady`: a tenth only below ten of the unit, so it fits its column. */
 export function growth(perHour: number | null): string {
   if (perHour === null) return "–";
   if (perHour === 0) return "steady";
-  const size = bytes(Math.abs(perHour)).replace(/^(\d{2,})\.\d /, "$1 ");
-  return `${perHour > 0 ? "+" : "−"}${size}/h`;
+  return `${perHour > 0 ? "+" : "−"}${bytes(Math.abs(perHour))}/h`;
 }
 
 function columns(now: number, onEmpty: (topic: string, from: HTMLElement) => void): DataColumn<DataTopicRow>[] {

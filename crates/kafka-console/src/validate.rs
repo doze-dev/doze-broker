@@ -6,7 +6,8 @@
 
 use kafka_wire::ids::{MAX_TOPIC_NAME_LEN, TopicName, TopicNameError};
 
-use crate::format::{number, span_ms};
+use crate::format::span_ms;
+use kafka_broker::amounts::number;
 
 /// A character as a sentence names it: printable ones in quotes, the rest by code point.
 fn shown(c: char) -> String {

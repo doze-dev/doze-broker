@@ -4,7 +4,7 @@ import { HardDriveIcon } from "lucide-react";
 import type { DataKind } from "@/api/types/DataKind";
 import type { DataView } from "@/api/types/DataView";
 import { Card } from "@/components/ui/card";
-import { bytes } from "@/lib/kafka";
+import { bytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PathValue } from "@/components/app/path-value";
 

@@ -58,11 +58,11 @@ fn retention_is_said_short_as_the_table_shows_it() {
     );
     assert_eq!(
         retention_short(&keeps(false, true, None, Some(GIB))),
-        "1.0 GiB per partition"
+        "1 GiB per partition"
     );
     assert_eq!(
         retention_short(&keeps(true, true, Some(3_600_000), Some(GIB))),
-        "1 hour or 1.0 GiB per partition"
+        "1 hour or 1 GiB per partition"
     );
 }
 
@@ -110,7 +110,7 @@ fn a_nearly_full_disk_is_said_first_then_a_large_share_then_a_large_topic_that_k
         }),
     );
     let a = alarm(&roomy).unwrap();
-    assert_eq!(a.headline, "orders keeps everything: 3.0 GiB so far");
+    assert_eq!(a.headline, "orders keeps everything: 3 GiB so far");
     assert_eq!(a.topic.as_deref(), Some("orders"));
     // Bounded, or small: nothing to say. A volume that does not say its size cannot be nearly full.
     let bounded = vec![topic("orders", 3 * GIB, keeps(false, true, Some(1), None))];
@@ -157,7 +157,7 @@ fn what_each_action_did_is_one_sentence() {
     };
     assert_eq!(
         emptied(&one),
-        "Emptied orders: 1,234 records in 3 partitions, 13.0 MiB freed. It carries on from where it ended."
+        "Emptied orders: 1,234 records in 3 partitions, 13 MiB freed. It carries on from where it ended."
     );
     let none = Emptied {
         topic: "orders".into(),
@@ -169,7 +169,7 @@ fn what_each_action_did_is_one_sentence() {
     };
     assert_eq!(
         emptied_all(&all),
-        "Emptied 2 topics: 2,468 records, 26.0 MiB freed. Every topic, partition and config is still there."
+        "Emptied 2 topics: 2,468 records, 26 MiB freed. Every topic, partition and config is still there."
     );
     let e = Erased {
         topics: 5,
@@ -180,6 +180,6 @@ fn what_each_action_did_is_one_sentence() {
     };
     assert_eq!(
         erased(&e, Some(2)),
-        "Erased 5 topics, 3 groups, 1 transactional id, 2 schema subjects; 1.0 GiB freed. ACLs, users and the broker's settings are as they were. The group live has members connected: it stays, with nothing committed."
+        "Erased 5 topics, 3 groups, 1 transactional id, 2 schema subjects; 1 GiB freed. ACLs, users and the broker's settings are as they were. The group live has members connected: it stays, with nothing committed."
     );
 }

@@ -73,7 +73,7 @@ pub struct DataTopicRow {
     pub oldest_ms: Option<i64>,
     pub last_write_ms: Option<i64>,
     pub cleanup: Cleanup,
-    /// What retention keeps, short: `7 days`, `1.0 GiB per partition`, `latest per key`, `none`.
+    /// What retention keeps, short: `7 days`, `1 GiB per partition`, `latest per key`, `none`.
     pub retention: String,
     /// The topic sets its own retention (else the broker's default is in force).
     pub own_retention: bool,

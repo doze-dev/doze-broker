@@ -106,7 +106,7 @@ pub fn access(facts: &Facts, acls: usize, default_allow: bool) -> Access {
     let rules = match (acls, default_allow) {
         (0, true) => "no ACLs".to_owned(),
         (0, false) => "ACLs deny by default".to_owned(),
-        (n, _) => format!("{n} ACL{}", if n == 1 { "" } else { "s" }),
+        (n, _) => kafka_broker::amounts::count(n, "ACL", "ACLs"),
     };
     let wire = if facts.tls { "TLS" } else { "plain TCP" };
     Access {

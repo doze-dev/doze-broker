@@ -47,7 +47,7 @@ async fn a_quota_set_from_the_page_is_listed_and_one_kafka_refuses_is_refused_in
         .unwrap();
     assert_eq!(alice["parts"], json!([{ "kind": "user", "name": "alice" }]));
     assert_eq!(alice["value"], "1048576");
-    assert_eq!(alice["limit"], "1.0 MiB/s produced");
+    assert_eq!(alice["limit"], "1 MiB/s produced");
     assert!(
         alice["applies"]
             .as_str()

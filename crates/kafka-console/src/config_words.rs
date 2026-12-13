@@ -2,8 +2,9 @@
 //! `no time limit`), the group a key is shown in, and the sentence under the page's name. Pure functions with tables of
 //! cases in `config_words/tests.rs`.
 
-use crate::format::{bytes, number, span_ms};
+use crate::format::span_ms;
 use crate::model::{ConfigRow, ConfigSource, Span};
+use kafka_broker::amounts::{bytes, number};
 
 /// Where a key is shown on the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +108,7 @@ pub fn gloss(key: &str, value: &str) -> Option<String> {
 }
 
 fn about_bytes(key: &str, n: i64) -> String {
-    let size = bytes(u64::try_from(n).unwrap_or(0)).replace(".0 ", " ");
+    let size = bytes(u64::try_from(n).unwrap_or(0));
     if key == "max.message.bytes" {
         format!("about {size}")
     } else {

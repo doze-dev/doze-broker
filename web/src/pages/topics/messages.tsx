@@ -26,8 +26,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { number } from "@/lib/format";
-import { bytes, clockMs } from "@/lib/kafka";
+import { bytes, number } from "@/lib/format";
+import { clockMs } from "@/lib/kafka";
 import { type MessagesSearch, messagesQuery, partitionParam, partitionsOf, recordAt, timeMs } from "@/lib/topic-search";
 import { useTailOwnsRefresh } from "@/lib/refresh";
 import { shellWord } from "@/lib/shell";
