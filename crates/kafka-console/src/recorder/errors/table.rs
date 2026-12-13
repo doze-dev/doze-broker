@@ -685,6 +685,14 @@ pub(super) const ROWS: &[Row] = &[
         "",
     ),
     r(
+        124,
+        "FENCED_STATE_EPOCH",
+        Warn,
+        "The share coordinator rejected the request because the share-group state epoch did not match.",
+        "An acknowledgement reached a share-partition whose state was reset meanwhile (its offsets altered or deleted, its group or topic deleted): nothing it asked was stored. The consumer fetches again from the reset state.",
+        "",
+    ),
+    r(
         128,
         "INVALID_REGULAR_EXPRESSION",
         Refused,
