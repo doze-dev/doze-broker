@@ -11,7 +11,7 @@ use kafka_broker::amounts::number;
 /// Kafka's documentation string as plain text: tags removed, whitespace collapsed, and no more than the first
 /// sentences that fit in about 300 characters (the full text is in the Config page).
 #[must_use]
-pub fn plain_doc(doc: &str) -> String {
+pub(crate) fn plain_doc(doc: &str) -> String {
     let mut text = String::with_capacity(doc.len());
     let mut in_tag = false;
     for c in doc.chars() {
@@ -43,7 +43,7 @@ fn m(s: &str) -> Span {
 
 /// The topic's name.
 #[must_use]
-pub fn name(taken: Option<&Taken>) -> Teach {
+pub(crate) fn name(taken: Option<&Taken>) -> Teach {
     let mut here = vec![
         m("a.b"),
         t(" and "),
@@ -80,7 +80,7 @@ pub fn name(taken: Option<&Taken>) -> Teach {
 
 /// The number of partitions.
 #[must_use]
-pub fn partitions(limits: Option<Limits>) -> Teach {
+pub(crate) fn partitions(limits: Option<Limits>) -> Teach {
     let most = limits.map_or_else(
         || "1 or more".to_owned(),
         |l| format!("1 to {}", number(i64::from(l.max_partitions))),
@@ -110,7 +110,7 @@ pub fn partitions(limits: Option<Limits>) -> Teach {
 
 /// `cleanup.policy`, from the broker's own table.
 #[must_use]
-pub fn cleanup(help: &ConfigHelp) -> Teach {
+pub(crate) fn cleanup(help: &ConfigHelp) -> Teach {
     Teach {
         says: plain_doc(help.doc),
         default: vec![Span::mono(help.default.clone())],
@@ -128,7 +128,7 @@ pub fn cleanup(help: &ConfigHelp) -> Teach {
 
 /// `retention.ms`, from the broker's own table.
 #[must_use]
-pub fn retention(help: &ConfigHelp) -> Teach {
+pub(crate) fn retention(help: &ConfigHelp) -> Teach {
     let mut default = vec![Span::mono(help.default.clone())];
     if let Ok(ms) = help.default.parse::<i64>() {
         default.push(t(&format!(
@@ -146,6 +146,8 @@ pub fn retention(help: &ConfigHelp) -> Teach {
         here: vec![t("only the delete policy uses it.")],
     }
 }
+
+pub(crate) mod config;
 
 #[cfg(test)]
 mod tests;

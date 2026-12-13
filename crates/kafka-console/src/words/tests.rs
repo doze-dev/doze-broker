@@ -1,5 +1,5 @@
 use super::*;
-use crate::fixtures;
+use crate::market;
 
 fn plain(spans: &[Span]) -> String {
     spans
@@ -12,7 +12,7 @@ fn plain(spans: &[Span]) -> String {
 
 #[test]
 fn the_steady_sentence_is_static_and_holds_no_number() {
-    let v = fixtures::home(HomeState::Steady);
+    let v = market::home(HomeState::Steady);
     assert_eq!(home_title(&v.state), "Home");
     let s = plain(&home_sub(&v));
     assert_eq!(
@@ -33,7 +33,7 @@ fn the_steady_sentence_is_static_and_holds_no_number() {
 
 #[test]
 fn the_quiet_sentence_names_the_listener_and_claims_no_client() {
-    let v = fixtures::home(HomeState::Quiet);
+    let v = market::home(HomeState::Quiet);
     assert_eq!(home_title(&v.state), "Your broker is up");
     let s = plain(&home_sub(&v));
     assert!(
@@ -45,7 +45,7 @@ fn the_quiet_sentence_names_the_listener_and_claims_no_client() {
 
 #[test]
 fn the_instance_lede_follows_the_last_stop_and_says_no_time() {
-    let mut i = fixtures::home(HomeState::Steady).instance;
+    let mut i = market::home(HomeState::Steady).instance;
     assert_eq!(
         instance_lede(&i),
         "The last stop was clean, so every partition was trusted on start."
@@ -59,7 +59,7 @@ fn the_instance_lede_follows_the_last_stop_and_says_no_time() {
 
 #[test]
 fn open_partitions_are_of_the_bound_when_there_is_one() {
-    let mut i = fixtures::home(HomeState::Steady).instance;
+    let mut i = market::home(HomeState::Steady).instance;
     assert_eq!(open_partitions(&i), "21 of 64");
     i.max_open_partitions = 0;
     assert_eq!(open_partitions(&i), "21");
@@ -102,7 +102,7 @@ fn a_count_that_did_not_look_at_everything_is_a_floor_and_says_so() {
 
 #[test]
 fn the_advertised_ledes_say_where_a_client_reconnects_and_whether_it_answers() {
-    let mut p = crate::fixtures::probe_ok();
+    let mut p = crate::market::probe_ok();
     p.same = true;
     let home = home_advertised_lede(&p);
     assert!(

@@ -2,7 +2,7 @@
 //! client with the right would be told), and what the broker has metered of each client lately (`Broker::client_quotas`,
 //! which the protocol does not say). A quota is set or removed with AlterClientQuotas, as `kafka-configs.sh` does.
 
-use kafka_broker::{ClientQuotas, QuotaKind};
+use kafka_broker::ClientQuotas;
 use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::alter_client_quotas_request::{EntityData, EntryData, OpData};
@@ -11,14 +11,14 @@ use kafka_wire::messages::{AlterClientQuotasRequest, DescribeClientQuotasRequest
 
 use crate::backend::Backend;
 use crate::model::{AccessQuota, AccessQuotaClient, AccessQuotaPart, AccessQuotas, Refusal};
-use crate::quota_words::{applies, limit, rate, value_text};
 use crate::refusal::refusal;
+use crate::words::quota::{applies, limit, rate, value_text};
 
 /// The most quotas and metered clients the page lists.
-pub const MOST_ROWS: usize = 500;
+pub(crate) const MOST_ROWS: usize = 500;
 
 /// The quotas set and the clients metered, or DescribeClientQuotas's refusal.
-pub async fn read(b: &Backend) -> AccessQuotas {
+pub(crate) async fn read(b: &Backend) -> AccessQuotas {
     let rows = match b
         .call(Request::DescribeClientQuotas(
             DescribeClientQuotasRequest::default(),
@@ -89,7 +89,7 @@ fn rows_of(e: &Described) -> Vec<AccessQuota> {
 
 /// The metered clients, the muted first, then by quota, user and client id.
 #[must_use]
-pub fn clients_of(q: &ClientQuotas) -> Vec<AccessQuotaClient> {
+pub(crate) fn clients_of(q: &ClientQuotas) -> Vec<AccessQuotaClient> {
     // A meter with no limit is one Kafka keeps for every client once any quota of its kind is set: not one a quota holds.
     let mut out: Vec<AccessQuotaClient> = (q.usage.iter())
         .filter(|u| u.limit.is_some())
@@ -141,7 +141,7 @@ pub struct QuotaPost {
 
 /// The one quota as AlterClientQuotas carries it.
 #[must_use]
-pub fn alter_request(p: &QuotaPost) -> AlterClientQuotasRequest {
+pub(crate) fn alter_request(p: &QuotaPost) -> AlterClientQuotasRequest {
     let mut entry = EntryData::default();
     for (kind, name) in [("user", &p.user), ("client-id", &p.client)] {
         if let Some(name) = name {
@@ -165,7 +165,7 @@ pub fn alter_request(p: &QuotaPost) -> AlterClientQuotasRequest {
 ///
 /// # Errors
 /// Kafka's refusal, in its words.
-pub async fn alter(b: &Backend, p: &QuotaPost) -> Result<(), Refusal> {
+pub(crate) async fn alter(b: &Backend, p: &QuotaPost) -> Result<(), Refusal> {
     match b.call(Request::AlterClientQuotas(alter_request(p))).await {
         Ok(Response::AlterClientQuotas(r)) => match r.entries.first() {
             Some(e) if e.error_code != 0 => Err(refusal(e.error_code, e.error_message.as_deref())),
@@ -182,15 +182,9 @@ pub async fn alter(b: &Backend, p: &QuotaPost) -> Result<(), Refusal> {
     }
 }
 
-/// The quotas the dialog offers, in Kafka's order.
-#[must_use]
-pub fn keys() -> Vec<&'static str> {
-    QuotaKind::ALL.iter().map(|k| k.key()).collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use kafka_broker::QuotaUsage;
+    use kafka_broker::{QuotaKind, QuotaUsage};
 
     use super::*;
 

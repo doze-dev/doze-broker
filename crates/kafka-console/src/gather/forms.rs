@@ -201,7 +201,7 @@ pub(crate) async fn in_use(b: &Backend, topic: &str, partitions: &[i32]) -> InUs
     }
     // Described by whichever protocol knows each group (a KIP-848 consumer group is Dead to DescribeGroups); one no
     // protocol describes is shown as Dead, with no members.
-    let described = super::group_read::describe(b, &reading).await;
+    let described = super::group::read::describe(b, &reading).await;
     out.groups = reading
         .into_iter()
         .map(|id| {

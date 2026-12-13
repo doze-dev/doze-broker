@@ -13,13 +13,14 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 
 use super::{error, json};
-use crate::form::{get as field, parse, text};
 use crate::gather::{DeleteGroupResult, OffsetDeleteResult, ResetResult};
+use crate::http::form::{get as field, parse, text};
+use crate::http::state::Shared;
 use crate::model::{
     GroupDeleteView, GroupLagView, GroupRefused, GroupSpan, GroupStates, GroupsView,
     OffsetDeleteView, Refusal, ResetView, StoryView,
 };
-use crate::state::Shared;
+use crate::source::Source;
 
 /// `GET /api/v1/groups?q=&state=`: the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -95,7 +96,7 @@ fn fields(q: Option<&str>) -> Vec<(String, String)> {
     parse(q.unwrap_or(""))
 }
 
-async fn groups(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
+async fn groups<S: Source>(State(s): State<Shared<S>>, RawQuery(q): RawQuery) -> Response {
     let f = fields(q.as_deref());
     let filter: String = field(&f, "q")
         .unwrap_or("")
@@ -108,7 +109,7 @@ async fn groups(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
     let attention = view
         .attention
         .as_ref()
-        .map(crate::groups_words::attention_sentence);
+        .map(crate::words::groups::attention_sentence);
     json(
         StatusCode::OK,
         &GroupsResponse {
@@ -120,7 +121,11 @@ async fn groups(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
     )
 }
 
-async fn group(State(s): State<Shared>, Path(id): Path<String>, RawQuery(q): RawQuery) -> Response {
+async fn group<S: Source>(
+    State(s): State<Shared<S>>,
+    Path(id): Path<String>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let f = fields(q.as_deref());
     let expiring = field(&f, "expiring") == Some("1");
     match s.source.group(&id, expiring).await {
@@ -129,7 +134,7 @@ async fn group(State(s): State<Shared>, Path(id): Path<String>, RawQuery(q): Raw
     }
 }
 
-async fn story(State(s): State<Shared>, Path(id): Path<String>) -> Response {
+async fn story<S: Source>(State(s): State<Shared<S>>, Path(id): Path<String>) -> Response {
     match s.source.story(&id).await {
         Some(v) => json::<StoryView>(StatusCode::OK, &v),
         None => no_group(&id),
@@ -138,8 +143,8 @@ async fn story(State(s): State<Shared>, Path(id): Path<String>) -> Response {
 
 /// `GET /api/v1/groups/{group}/reset?topic=&to=&value=`: the preview. A GET: it reads OffsetFetch and ListOffsets and never
 /// writes.
-async fn reset_preview(
-    State(s): State<Shared>,
+async fn reset_preview<S: Source>(
+    State(s): State<Shared<S>>,
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -200,8 +205,8 @@ fn bad_body() -> Response {
     )
 }
 
-async fn reset(
-    State(s): State<Shared>,
+async fn reset<S: Source>(
+    State(s): State<Shared<S>>,
     Path(id): Path<String>,
     bytes: axum::body::Bytes,
 ) -> Response {
@@ -227,14 +232,14 @@ async fn reset(
 }
 
 /// `GET /api/v1/groups/{group}/delete`: what goes with the group.
-async fn delete_preview(State(s): State<Shared>, Path(id): Path<String>) -> Response {
+async fn delete_preview<S: Source>(State(s): State<Shared<S>>, Path(id): Path<String>) -> Response {
     match s.source.delete_group_form(&id).await {
         Some(v) => json::<GroupDeleteView>(StatusCode::OK, &v),
         None => no_group(&id),
     }
 }
 
-async fn delete(State(s): State<Shared>, Path(id): Path<String>) -> Response {
+async fn delete<S: Source>(State(s): State<Shared<S>>, Path(id): Path<String>) -> Response {
     match s.source.delete_group(&id).await {
         DeleteGroupResult::Done => done(0),
         DeleteGroupResult::Refused(r) => {
@@ -253,8 +258,8 @@ fn chosen(f: &[(String, String)]) -> Vec<String> {
 }
 
 /// `GET /api/v1/groups/{group}/offsets/delete?topic=..`: the topics with commits, those named ticked (all when none is).
-async fn offsets_preview(
-    State(s): State<Shared>,
+async fn offsets_preview<S: Source>(
+    State(s): State<Shared<S>>,
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -265,8 +270,8 @@ async fn offsets_preview(
     }
 }
 
-async fn offsets_delete(
-    State(s): State<Shared>,
+async fn offsets_delete<S: Source>(
+    State(s): State<Shared<S>>,
     Path(id): Path<String>,
     bytes: axum::body::Bytes,
 ) -> Response {
@@ -291,35 +296,24 @@ async fn offsets_delete(
 }
 
 /// The routes of the Groups pages, under the console's root (`api::routes` puts the guard in front).
-pub fn routes(web: &crate::base::Base) -> axum::Router<Shared> {
+pub fn routes<S: Source>(web: &crate::http::base::Base) -> axum::Router<Shared<S>> {
     axum::Router::new()
-        .route(&web.url("/api/v1/groups"), get(groups))
-        .route(&web.url("/api/v1/groups/{group}"), get(group))
-        .route(&web.url("/api/v1/groups/{group}/story"), get(story))
+        .route(&web.url("/api/v1/groups"), get(groups::<S>))
+        .route(&web.url("/api/v1/groups/{group}"), get(group::<S>))
+        .route(&web.url("/api/v1/groups/{group}/story"), get(story::<S>))
         .route(
             &web.url("/api/v1/groups/{group}/reset"),
-            get(reset_preview).post(reset),
+            get(reset_preview::<S>).post(reset::<S>),
         )
         .route(
             &web.url("/api/v1/groups/{group}/delete"),
-            get(delete_preview).post(delete),
+            get(delete_preview::<S>).post(delete::<S>),
         )
         .route(
             &web.url("/api/v1/groups/{group}/offsets/delete"),
-            get(offsets_preview).post(offsets_delete),
+            get(offsets_preview::<S>).post(offsets_delete::<S>),
         )
 }
-
-/// The GET addresses of one group, over the fixtures' world (`analytics`, `fulfilment`, `search-indexer`); the tests read
-/// them all.
-pub const GROUP_GET_PATHS: &[&str] = &[
-    "/api/v1/groups/search-indexer",
-    "/api/v1/groups/analytics?expiring=1",
-    "/api/v1/groups/fulfilment/story",
-    "/api/v1/groups/analytics/reset?topic=orders&to=earliest",
-    "/api/v1/groups/search-indexer/delete",
-    "/api/v1/groups/analytics/offsets/delete",
-];
 
 /// The types of a streams group's page (KIP-1071).
 #[cfg(test)]

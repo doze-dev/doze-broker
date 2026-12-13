@@ -11,7 +11,7 @@ mod support;
 mod support_access;
 mod support_write;
 
-use kafka_console::settings_words::DYNAMIC;
+use kafka_console::words::settings::DYNAMIC;
 
 /// The smallest value a config takes, where the broker has one (what the test tries on it).
 fn least(key: &str) -> Option<i64> {

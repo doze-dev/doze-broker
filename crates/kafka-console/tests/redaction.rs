@@ -20,10 +20,10 @@ use std::sync::Arc;
 use bytes::Bytes;
 use kafka_auth::{Authenticator, Credentials, Mechanism};
 use kafka_console::Recorder;
-use kafka_console::base::Base;
+use kafka_console::http::base::Base;
+use kafka_console::http::state::State;
 use kafka_console::model::WireQuery;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::source::Live;
 use kafka_protocol::protocol::Encodable;
 use kafka_wire::StrBytes;
 use kafka_wire::batch::build::{BatchBuilder, Rec};
@@ -151,13 +151,8 @@ async fn no_planted_secret_reaches_the_recorder_the_stream_or_a_page() {
 
     // The corpus: everything the recorder can say.
     let live = Live::new(w.backend.clone(), w.facts.clone()).with_recorder(Arc::clone(&recorder));
-    let state = State::new(
-        Source::Live(Box::new(live)),
-        &Base::root(),
-        vec![],
-        CancellationToken::new(),
-    );
-    let app = kafka_console::app::console(state);
+    let state = State::new(live, &Base::root(), vec![], CancellationToken::new());
+    let app = kafka_console::http::app::console(state);
     let now = kafka_wire::ids::TimestampMs::now().get();
     let tape = recorder.tape(
         &WireQuery {
@@ -195,7 +190,7 @@ async fn no_planted_secret_reaches_the_recorder_the_stream_or_a_page() {
         corpus.push(html);
     }
     // Every GET endpoint of the API, over the same broker and recorder.
-    for path in kafka_console::api::GET_PATHS {
+    for path in support::GET_PATHS {
         let req = axum::http::Request::builder()
             .uri(*path)
             .header(axum::http::header::HOST, support::HOST)
@@ -221,8 +216,8 @@ async fn no_planted_secret_reaches_the_recorder_the_stream_or_a_page() {
         let live = Live::new(w.backend.clone(), w.facts.clone())
             .with_recorder(Arc::clone(&recorder))
             .with_lab(kafka_server::fault::FaultTable::new());
-        kafka_console::app::console(State::new(
-            Source::Live(Box::new(live)),
+        kafka_console::http::app::console(State::new(
+            live,
             &Base::root(),
             vec![],
             CancellationToken::new(),
@@ -250,9 +245,7 @@ async fn no_planted_secret_reaches_the_recorder_the_stream_or_a_page() {
         "/api/v1/lab/once/rebalance".to_owned(),
         "/api/v1/lab/compact?topic=orders&partition=0".to_owned(),
     ];
-    let group_gets = kafka_console::api::groups::GROUP_GET_PATHS
-        .iter()
-        .map(|p| (*p).to_owned());
+    let group_gets = support::GROUP_GET_PATHS.iter().map(|p| (*p).to_owned());
     for path in group_gets.chain(lab_gets) {
         let (status, json) = page(&lab_app, support::api_get(&path)).await;
         assert_eq!(status, axum::http::StatusCode::OK, "{path}: {json}");

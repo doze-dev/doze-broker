@@ -105,3 +105,7 @@ pub async fn page(b: &Backend, topic: &str, ask: ConfigAsk) -> Option<ConfigPage
         ask,
     })
 }
+
+pub(crate) mod edit;
+pub(crate) mod refuse;
+pub(crate) mod reset;

@@ -55,7 +55,7 @@ the lock first (`mkdir .../chrome.lock`, `rmdir` after).
 - **An endpoint**: in Rust, a response type in `crates/kafka-console/src/api.rs` (or `src/api/<area>.rs`) with
   `#[derive(serde::Serialize)]` and `#[cfg_attr(test, derive(ts_rs::TS))]` on it and on every view-model it holds; a handler
   answering `json(StatusCode::OK, &value)`; a line in `api::routes`; a line in `api/types.rs`'s list; a path in `GET_PATHS`
-  (the planted-secret test reads them all). Run `cargo test -p kafka-console api::types` to write `web/src/api/types/*.ts`,
+  (`crates/kafka-console/tests/support.rs`: the planted-secret test reads them all). Run `cargo test -p kafka-console api::types` to write `web/src/api/types/*.ts`,
   then a hook in `src/api/queries.ts`. A refusal is `api::error(status, CODE, words)`, Kafka's error name as the code where
   Kafka refused. A write is a POST: the guard asks for `X-Console: 1` and the same-origin proof (the client sends both).
 - **An e2e scenario**: `web/e2e/tests/<area>.spec.ts`, importing `test` and `expect` from `./fixtures` (console errors fail

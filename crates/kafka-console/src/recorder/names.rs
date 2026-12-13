@@ -13,7 +13,7 @@ static NAMES: LazyLock<Vec<(i16, &'static str)>> = LazyLock::new(|| {
 
 /// The name of an API (`Produce`, `OffsetCommit`).
 #[must_use]
-pub fn api(key: ApiKey) -> &'static str {
+pub(crate) fn api(key: ApiKey) -> &'static str {
     NAMES
         .iter()
         .find(|(k, _)| *k == key as i16)
@@ -22,7 +22,7 @@ pub fn api(key: ApiKey) -> &'static str {
 
 /// The API a name is for, if it is one.
 #[must_use]
-pub fn api_of(name: &str) -> Option<ApiKey> {
+pub(crate) fn api_of(name: &str) -> Option<ApiKey> {
     NAMES
         .iter()
         .find(|(_, n)| n.eq_ignore_ascii_case(name))
@@ -33,7 +33,7 @@ pub fn api_of(name: &str) -> Option<ApiKey> {
 /// their language (`go`, `py`, `java`, `js`, `c`, `rs`, `net`, `ruby`, `php`); `kcat` and the console tools their own name; any other
 /// software is its first word, cut short. `None` when the client said nothing.
 #[must_use]
-pub fn tag(software: &str) -> Option<String> {
+pub(crate) fn tag(software: &str) -> Option<String> {
     let s = software.trim().to_ascii_lowercase();
     if s.is_empty() {
         return None;

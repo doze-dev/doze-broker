@@ -2,10 +2,10 @@
 //!
 //! Every name here starts with `Group`, `Lag`, `Reset` or `Offset` so that no other family of pages can clash with it.
 
-use super::group_share::GroupShareView;
-pub use super::group_span::GroupSpan;
-use super::group_states::GroupStates;
-use super::group_streams::GroupStreamsView;
+use super::groups::share::GroupShareView;
+pub use super::groups::span::GroupSpan;
+use super::groups::states::GroupStates;
+use super::groups::streams::GroupStreamsView;
 use super::write::{Lines, Refusal};
 use kafka_broker::GroupState;
 use kafka_wire::lag::Lag;
@@ -424,3 +424,8 @@ pub struct GroupRefused {
     /// What the page says it left alone (`18,240 behind on clickstream`).
     pub unchanged: String,
 }
+
+pub(crate) mod share;
+pub(crate) mod span;
+pub(crate) mod states;
+pub(crate) mod streams;

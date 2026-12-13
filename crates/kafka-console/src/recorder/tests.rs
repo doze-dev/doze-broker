@@ -480,3 +480,7 @@ fn a_tail_sees_only_the_rows_its_filters_pass() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].topics, vec!["orders".to_owned()]);
 }
+
+mod facets;
+mod fold;
+mod topics;

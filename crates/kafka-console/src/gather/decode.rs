@@ -13,11 +13,11 @@ use crate::format::{hex_dump, hex_prefix};
 use crate::model::{Framed, Kind, Shown};
 
 /// How much of a text is shown.
-pub const TEXT_CAP: usize = 64 << 10;
+pub(crate) const TEXT_CAP: usize = 64 << 10;
 /// How much of binary is shown, as a hex dump.
-pub const HEX_CAP: usize = 16 << 10;
+pub(crate) const HEX_CAP: usize = 16 << 10;
 /// How many characters a table cell shows.
-pub const PREVIEW_CHARS: usize = 47;
+pub(crate) const PREVIEW_CHARS: usize = 47;
 /// The deepest JSON that is recognised.
 const JSON_DEPTH: usize = 64;
 
@@ -31,7 +31,7 @@ fn hidden(c: char) -> bool {
 
 /// `text` with the characters that must not act on the page written out.
 #[must_use]
-pub fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if hidden(c) {
@@ -70,7 +70,7 @@ fn one_line(text: &str, more: bool) -> String {
 
 /// `value`, which is the first bytes of something `len` bytes long (or all of it), as it is shown.
 #[must_use]
-pub fn shown(value: Option<&[u8]>, len: u64) -> Shown {
+pub(crate) fn shown(value: Option<&[u8]>, len: u64) -> Shown {
     let Some(bytes) = value else {
         return Shown {
             kind: Kind::Null,
@@ -152,7 +152,7 @@ fn as_binary(bytes: &[u8], len: u64) -> Shown {
 
 /// Whether `text` is one complete JSON object or array (RFC 8259), nested at most 64 deep.
 #[must_use]
-pub fn looks_like_json(text: &str) -> bool {
+pub(crate) fn looks_like_json(text: &str) -> bool {
     let b = text.trim().as_bytes();
     if !matches!(b.first(), Some(b'{' | b'[')) {
         return false;

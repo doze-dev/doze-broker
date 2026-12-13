@@ -20,13 +20,14 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::app::console;
-use kafka_console::base::Base;
+use kafka_console::http::app::console;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
 use kafka_console::lab::form::spec_of;
-use kafka_console::limits::Limits;
+use kafka_console::market::Market;
 use kafka_console::model::lab::{LabFields, LabKind};
 use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
 use kafka_server::fault::{Effect, Share};
 use kafka_wire::messages::{ApiKey, ProduceResponse};
 use serde_json::Value;
@@ -34,7 +35,7 @@ use support::{HOST, send};
 use support_lab::{Raw, body, lab_world, produce_req};
 use tokio_util::sync::CancellationToken;
 
-fn app_of(source: Source) -> Router {
+fn app_of<S: Source>(source: S) -> Router {
     console(State::console(
         source,
         &Base::root(),
@@ -78,7 +79,7 @@ async fn json(app: &Router, req: Request<Body>) -> (StatusCode, Value) {
 /// Settings is the page's view-model, without a memory figure, and its dialog is the five configs'.
 #[tokio::test]
 async fn the_settings_api_answers_the_page_and_the_edit_dialog() {
-    let app = app_of(Source::Fixture);
+    let app = app_of(Market);
     let (s, v) = json(&app, get("/api/v1/settings")).await;
     assert_eq!(s, StatusCode::OK);
     let rows = v["settings"]["configs"]["rows"].as_array().unwrap();
@@ -133,7 +134,7 @@ async fn the_settings_api_answers_the_page_and_the_edit_dialog() {
 /// Access is the page's view-model with the form's lists; a user is a name and counts, never a secret.
 #[tokio::test]
 async fn the_access_api_answers_the_page_and_the_two_acl_dialogs() {
-    let app = app_of(Source::Fixture);
+    let app = app_of(Market);
     let (s, v) = json(&app, get("/api/v1/access?state=secured")).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["kinds"].as_array().unwrap().len(), 6);
@@ -178,7 +179,7 @@ async fn the_access_api_answers_the_page_and_the_two_acl_dialogs() {
 /// A write of Settings, Access or the Lab needs the console's header and the same-origin proof.
 #[tokio::test]
 async fn a_write_of_settings_access_or_the_lab_needs_the_same_origin_proof() {
-    let app = app_of(Source::Fixture);
+    let app = app_of(Market);
     for path in [
         "/api/v1/settings/edit",
         "/api/v1/access/acls/new",
@@ -236,7 +237,7 @@ async fn the_lab_api_previews_makes_switches_and_removes_a_rule_over_a_real_brok
     let live = Live::new(l.w.backend.clone(), l.w.facts.clone())
         .with_recorder(Arc::clone(&l.rec))
         .with_lab(Arc::clone(l.lab.table()));
-    let app = app_of(Source::Live(Box::new(live)));
+    let app = app_of(live);
     let (s, v) = json(&app, get("/api/v1/lab/form?kind=fail")).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["fields"]["code"], "7", "{v}");

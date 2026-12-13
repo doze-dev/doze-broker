@@ -2,8 +2,8 @@
 //! the docks.
 //!
 //! It is a [`kafka_server::Observer`]: the server tells it of each request twice (before the broker handles it and after) and of
-//! each connection opening and closing. It keeps a small, clipped, secret-free summary ([`summary`]) of each request and its
-//! answer in a ring bounded by rows AND bytes, folds repeats ([`ring`]), and keeps a table of the connections that are open. It wakes nobody:
+//! each connection opening and closing. It keeps a small, clipped, secret-free summary (`summary`) of each request and its
+//! answer in a ring bounded by rows AND bytes, folds repeats (`ring`), and keeps a table of the connections that are open. It wakes nobody:
 //! a tail asks it what is new once a second (`Recorder::since`). Pages never see the ring's types: they ask for models
 //! ([`crate::model::live`]) through [`Recorder::tape`], [`Recorder::get`], [`Recorder::since`] and the like.
 //!
@@ -17,17 +17,17 @@ use kafka_server::{Answer, Asked, Call, ConnId, Observed, Observer, Opened, Pend
 use kafka_wire::api::Response;
 use kafka_wire::messages::ApiKey;
 
-pub mod clients;
-pub mod clip;
+pub(crate) mod clients;
+pub(crate) mod clip;
 mod detail;
-pub mod errors;
-pub mod facts;
+pub(crate) mod errors;
+pub(crate) mod facts;
 mod lab;
-pub mod names;
-pub mod phrase;
-pub mod ring;
-pub mod row;
-pub mod summary;
+pub(crate) mod names;
+pub(crate) mod phrase;
+pub(crate) mod ring;
+pub(crate) mod row;
+pub(crate) mod summary;
 mod tape_clients;
 mod topics;
 mod view;
@@ -353,9 +353,3 @@ fn fold_key(conn: u64, api: ApiKey, version: i16, f: &Facts) -> u64 {
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod tests_facets;
-#[cfg(test)]
-mod tests_fold;
-#[cfg(test)]
-mod tests_topics;

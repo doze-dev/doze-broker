@@ -15,9 +15,9 @@ use std::sync::Arc;
 use axum::Router;
 use bytes::Bytes;
 use kafka_console::Recorder;
-use kafka_console::base::Base;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::http::base::Base;
+use kafka_console::http::state::State;
+use kafka_console::source::Live;
 use kafka_protocol::protocol::Encodable;
 use kafka_wire::StrBytes;
 use kafka_wire::batch::build::{BatchBuilder, Rec};
@@ -136,13 +136,8 @@ pub fn init(txn: &str) -> InitProducerIdRequest {
 
 pub fn router(w: &World, recorder: &Arc<Recorder>) -> Router {
     let live = Live::new(w.backend.clone(), w.facts.clone()).with_recorder(Arc::clone(recorder));
-    let state = State::new(
-        Source::Live(Box::new(live)),
-        &Base::root(),
-        vec![],
-        CancellationToken::new(),
-    );
-    kafka_console::app::console(state)
+    let state = State::new(live, &Base::root(), vec![], CancellationToken::new());
+    kafka_console::http::app::console(state)
 }
 
 /// A world whose server has the recorder installed.

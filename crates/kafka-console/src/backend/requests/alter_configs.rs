@@ -16,7 +16,7 @@ const TOPIC: i8 = 2;
 
 /// DescribeConfigs of every config of one topic, with the places each value could come from and Kafka's text for it.
 #[must_use]
-pub fn describe_all(topic: &str) -> Request {
+pub(crate) fn describe_all(topic: &str) -> Request {
     let mut res = DescribeConfigsResource::default();
     res.resource_type = TOPIC;
     res.resource_name = StrBytes::from_string(topic.to_owned());
@@ -31,7 +31,7 @@ pub fn describe_all(topic: &str) -> Request {
 /// IncrementalAlterConfigs of one topic: these changes, `(key, operation, value)`, in this order. A delete carries no
 /// value. `validate_only` runs every check and changes nothing.
 #[must_use]
-pub fn alter(
+pub(crate) fn alter(
     topic: &str,
     changes: &[(&str, ConfigOp, Option<&str>)],
     validate_only: bool,

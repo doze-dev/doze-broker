@@ -116,7 +116,11 @@ fn add(g: &mut StoryGen, e: &GroupEvent) {
 /// Every rebalance the ring holds, as generations, newest first. A note about a generation whose beginning was let go
 /// (the ring is bounded) is not drawn: there is nothing to hang it on.
 #[must_use]
-pub fn generations_of(events: &GroupEvents, protocol: GroupProtocol, now_ms: i64) -> Vec<StoryGen> {
+pub(crate) fn generations_of(
+    events: &GroupEvents,
+    protocol: GroupProtocol,
+    now_ms: i64,
+) -> Vec<StoryGen> {
     let mut gens: Vec<StoryGen> = Vec::new();
     for e in &events.events {
         match e.kind {
@@ -163,7 +167,7 @@ fn attach_moves(gens: &mut [StoryGen]) {
 
 /// How many rebalances the ring holds and the newest, for a group's tabs and sentence.
 #[must_use]
-pub fn facts_of(events: Option<&GroupEvents>, protocol: GroupProtocol) -> StoryFacts {
+pub(crate) fn facts_of(events: Option<&GroupEvents>, protocol: GroupProtocol) -> StoryFacts {
     let Some(events) = events else {
         return StoryFacts::default();
     };
@@ -214,7 +218,7 @@ pub fn facts_of(events: Option<&GroupEvents>, protocol: GroupProtocol) -> StoryF
 
 /// How many of each cause, most frequent first, then by the order the page lists them.
 #[must_use]
-pub fn causes_of(gens: &[StoryGen]) -> Vec<(StoryCause, usize)> {
+pub(crate) fn causes_of(gens: &[StoryGen]) -> Vec<(StoryCause, usize)> {
     let mut out: Vec<(StoryCause, usize)> = StoryCause::ALL
         .iter()
         .map(|c| (*c, gens.iter().filter(|g| g.cause == *c).count()))
@@ -226,7 +230,7 @@ pub fn causes_of(gens: &[StoryGen]) -> Vec<(StoryCause, usize)> {
 
 /// What the group is doing now, from its head (which the broker described a moment ago) and its newest generation.
 #[must_use]
-pub fn now_of(head: &GroupHead, gens: &[StoryGen], now_ms: i64) -> StoryNow {
+pub(crate) fn now_of(head: &GroupHead, gens: &[StoryGen], now_ms: i64) -> StoryNow {
     let newest = gens.first();
     let rebalance = head.rebalance.as_ref();
     let forming = rebalance.is_some() || newest.is_some_and(|g| g.forming);
@@ -252,7 +256,7 @@ pub fn now_of(head: &GroupHead, gens: &[StoryGen], now_ms: i64) -> StoryNow {
 
 /// Another group that rebalances rarely, to set beside this one: its only (or newest) generation.
 #[must_use]
-pub fn calm_of(group: &str, gens: &[StoryGen]) -> Option<StoryCalm> {
+pub(crate) fn calm_of(group: &str, gens: &[StoryGen]) -> Option<StoryCalm> {
     let newest = gens.first()?;
     (gens.len() <= 2 && !newest.forming).then(|| StoryCalm {
         group: group.to_owned(),
@@ -263,7 +267,7 @@ pub fn calm_of(group: &str, gens: &[StoryGen]) -> Option<StoryCalm> {
 
 /// The Story page of a group.
 #[must_use]
-pub fn view_of(
+pub(crate) fn view_of(
     head: GroupHead,
     events: Option<&GroupEvents>,
     calm: Option<StoryCalm>,

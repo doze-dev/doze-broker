@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::{error, json};
 use crate::backend::Backend;
 use crate::gather::lab as g;
+use crate::http::state::Shared;
 use crate::lab::Lab;
 use crate::lab::form::cut;
 use crate::model::lab::{
@@ -20,7 +21,6 @@ use crate::model::lab::{
 use crate::model::live::{LabDid, WireClass, WireRow};
 use crate::recorder::Recorder;
 use crate::source::Source;
-use crate::state::Shared;
 
 /// What the Lab needs of a live broker.
 pub(super) struct Parts<'a> {
@@ -29,16 +29,13 @@ pub(super) struct Parts<'a> {
     pub recorder: Option<&'a Recorder>,
 }
 
-pub(super) fn parts(s: &Shared) -> Option<Parts<'_>> {
-    match &s.source {
-        Source::Live(l) => l.lab.as_deref().map(|lab| Parts {
-            lab,
-            backend: &l.backend,
-            recorder: l.recorder.as_deref(),
-        }),
-        #[cfg(any(test, feature = "examples"))]
-        Source::Fixture => None,
-    }
+pub(super) fn parts<S: Source>(s: &Shared<S>) -> Option<Parts<'_>> {
+    let l = s.source.broker()?;
+    l.lab.as_deref().map(|lab| Parts {
+        lab,
+        backend: &l.backend,
+        recorder: l.recorder.as_deref(),
+    })
 }
 
 pub(super) fn off() -> Response {
@@ -56,14 +53,14 @@ fn bad(words: &str) -> Response {
 /// `GET /api/v1/lab`: the page, and the lists the forms choose from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct LabResponse {
+pub(crate) struct LabResponse {
     pub home: LabHome,
 }
 
 /// A request a rule touched, as the rule's page lists it (the same row as on Live).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct LabHit {
+pub(crate) struct LabHit {
     pub id: u64,
     pub at_ms: i64,
     pub client: String,
@@ -95,7 +92,7 @@ fn class_word(c: WireClass) -> &'static str {
 
 /// What a rule did to a request, in the words of the tag's explanation.
 #[must_use]
-pub fn did_words(d: LabDid, code_name: &str) -> String {
+pub(crate) fn did_words(d: LabDid, code_name: &str) -> String {
     match d {
         LabDid::Delayed(ms) => format!("made the answer wait {ms} ms more"),
         LabDid::Failed => format!("answered {code_name} without asking the broker"),
@@ -129,7 +126,7 @@ fn hit_of(r: WireRow) -> LabHit {
 /// `GET /api/v1/lab/rules/{id}`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct LabRuleResponse {
+pub(crate) struct LabRuleResponse {
     pub rule: LabRule,
     pub now_ms: i64,
     pub hits: Vec<LabHit>,
@@ -139,7 +136,7 @@ pub struct LabRuleResponse {
 /// What a rule's form posts, and what the preview reads.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
-pub struct LabRulePost {
+pub(crate) struct LabRulePost {
     pub kind: String,
     pub fields: LabFields,
     /// Only the preview and the sentences, nothing made.
@@ -150,7 +147,7 @@ pub struct LabRulePost {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum LabMadeOutcome {
+pub(crate) enum LabMadeOutcome {
     /// The rule is in force: its number.
     Made { id: u32 },
     /// A field is wrong, or the engine refused: the form again with the sentences.
@@ -162,7 +159,7 @@ pub enum LabMadeOutcome {
 /// What a rehearsal posts.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
-pub struct LabOncePost {
+pub(crate) struct LabOncePost {
     pub target: String,
     /// For a drop: `once`, `1` or `5` (minutes of dropping).
     pub how: String,
@@ -172,7 +169,7 @@ pub struct LabOncePost {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum LabOnceOutcome {
+pub(crate) enum LabOnceOutcome {
     Done,
     Invalid { form: Box<LabOnceForm> },
 }
@@ -180,7 +177,7 @@ pub enum LabOnceOutcome {
 /// What Compact now posts.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
-pub struct LabCompactPost {
+pub(crate) struct LabCompactPost {
     pub topic: String,
     pub partition: i32,
 }
@@ -189,7 +186,7 @@ pub struct LabCompactPost {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum LabCompactOutcome {
+pub(crate) enum LabCompactOutcome {
     Done,
     Refused { form: Box<LabCompact> },
 }
@@ -197,7 +194,7 @@ pub enum LabCompactOutcome {
 /// Switching a rule on or off.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
-pub struct LabSwitchPost {
+pub(crate) struct LabSwitchPost {
     pub on: bool,
 }
 
@@ -225,7 +222,7 @@ fn cut_fields(f: &LabFields) -> LabFields {
     }
 }
 
-pub(super) async fn home(State(s): State<Shared>) -> Response {
+pub(super) async fn home<S: Source>(State(s): State<Shared<S>>) -> Response {
     let Some(p) = parts(&s) else {
         return json(
             StatusCode::OK,
@@ -251,7 +248,10 @@ pub(super) async fn home(State(s): State<Shared>) -> Response {
     )
 }
 
-pub(super) async fn rule(State(s): State<Shared>, Path(id): Path<String>) -> Response {
+pub(super) async fn rule<S: Source>(
+    State(s): State<Shared<S>>,
+    Path(id): Path<String>,
+) -> Response {
     let Some(p) = parts(&s) else { return off() };
     let Some(v) = id
         .parse::<u32>()
@@ -276,7 +276,7 @@ pub(super) async fn rule(State(s): State<Shared>, Path(id): Path<String>) -> Res
 }
 
 /// `POST /api/v1/lab/rules`: makes the rule, or with `check` only answers the form with its preview.
-pub(super) async fn make(State(s): State<Shared>, body: Bytes) -> Response {
+pub(super) async fn make<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let Some(p) = parts(&s) else { return off() };
     let Ok(post) = serde_json::from_slice::<LabRulePost>(&body) else {
         return bad("The rule was not in the form the console sends.");
@@ -297,10 +297,11 @@ pub(super) async fn make(State(s): State<Shared>, body: Bytes) -> Response {
 }
 
 /// `GET /api/v1/lab/form?kind=`: the form as it opens (its defaults and the choices).
-pub(super) async fn form(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
+pub(super) async fn form<S: Source>(State(s): State<Shared<S>>, RawQuery(q): RawQuery) -> Response {
     let Some(p) = parts(&s) else { return off() };
-    let f = crate::form::parse(q.as_deref().unwrap_or(""));
-    let kind = kind_of(crate::form::get(&f, "kind").unwrap_or("slow")).unwrap_or(LabKind::Slow);
+    let f = crate::http::form::parse(q.as_deref().unwrap_or(""));
+    let kind =
+        kind_of(crate::http::form::get(&f, "kind").unwrap_or("slow")).unwrap_or(LabKind::Slow);
     let fields = crate::lab::form::fields_of(&f);
     json(
         StatusCode::OK,
@@ -316,8 +317,8 @@ fn gone() -> Response {
     )
 }
 
-pub(super) async fn switch(
-    State(s): State<Shared>,
+pub(super) async fn switch<S: Source>(
+    State(s): State<Shared<S>>,
     Path(id): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -335,7 +336,10 @@ pub(super) async fn switch(
     }
 }
 
-pub(super) async fn remove(State(s): State<Shared>, Path(id): Path<String>) -> Response {
+pub(super) async fn remove<S: Source>(
+    State(s): State<Shared<S>>,
+    Path(id): Path<String>,
+) -> Response {
     let Some(p) = parts(&s) else { return off() };
     let Ok(id) = id.parse::<u32>() else {
         return bad("Say which rule.");
@@ -347,22 +351,22 @@ pub(super) async fn remove(State(s): State<Shared>, Path(id): Path<String>) -> R
     }
 }
 
-pub(super) async fn clear(State(s): State<Shared>) -> Response {
+pub(super) async fn clear<S: Source>(State(s): State<Shared<S>>) -> Response {
     let Some(p) = parts(&s) else { return off() };
     g::clear_history(p.lab);
     json(StatusCode::OK, &serde_json::json!({ "ok": true }))
 }
 
 /// `GET /api/v1/lab/once/{drop|expire|rebalance}?target=&how=`.
-pub(super) async fn once_form(
-    State(s): State<Shared>,
+pub(super) async fn once_form<S: Source>(
+    State(s): State<Shared<S>>,
     Path(kind): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
     let Some(p) = parts(&s) else { return off() };
-    let f = crate::form::parse(q.as_deref().unwrap_or(""));
-    let target = cut(crate::form::text(&f, "target"));
-    let how = cut(crate::form::text(&f, "how"));
+    let f = crate::http::form::parse(q.as_deref().unwrap_or(""));
+    let target = cut(crate::http::form::text(&f, "target"));
+    let how = cut(crate::http::form::text(&f, "how"));
     let v = match kind.as_str() {
         "drop" => g::drop_form(p.recorder, &target, &how),
         "expire" => g::expire_form(p.backend, &target).await,
@@ -372,8 +376,8 @@ pub(super) async fn once_form(
     json(StatusCode::OK, &v)
 }
 
-pub(super) async fn once(
-    State(s): State<Shared>,
+pub(super) async fn once<S: Source>(
+    State(s): State<Shared<S>>,
     Path(kind): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -396,17 +400,19 @@ pub(super) async fn once(
 }
 
 /// `GET /api/v1/lab/compact?topic=&partition=`.
-pub(super) async fn compact_form(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
-    let f = crate::form::parse(q.as_deref().unwrap_or(""));
-    let topic = cut(crate::form::text(&f, "topic"));
-    let Ok(partition) = crate::form::text(&f, "partition").parse::<i32>() else {
+pub(super) async fn compact_form<S: Source>(
+    State(s): State<Shared<S>>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let f = crate::http::form::parse(q.as_deref().unwrap_or(""));
+    let topic = cut(crate::http::form::text(&f, "topic"));
+    let Ok(partition) = crate::http::form::text(&f, "partition").parse::<i32>() else {
         return bad("Say which partition, as a whole number.");
     };
-    let (backend, on) = match &s.source {
-        Source::Live(l) => (&l.backend, l.lab.is_some()),
-        #[cfg(any(test, feature = "examples"))]
-        Source::Fixture => return off(),
+    let Some(l) = s.source.broker() else {
+        return off();
     };
+    let (backend, on) = (&l.backend, l.lab.is_some());
     match g::compact_form(backend, on, &topic, partition).await {
         Some(v) => json(StatusCode::OK, &v),
         None => error(
@@ -417,7 +423,7 @@ pub(super) async fn compact_form(State(s): State<Shared>, RawQuery(q): RawQuery)
     }
 }
 
-pub(super) async fn compact(State(s): State<Shared>, body: Bytes) -> Response {
+pub(super) async fn compact<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let Some(p) = parts(&s) else { return off() };
     let Ok(post) = serde_json::from_slice::<LabCompactPost>(&body) else {
         return bad("Say which topic and partition.");
@@ -428,3 +434,5 @@ pub(super) async fn compact(State(s): State<Shared>, body: Bytes) -> Response {
     };
     json(StatusCode::OK, &outcome)
 }
+
+pub(crate) mod routes;

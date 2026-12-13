@@ -10,18 +10,18 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use kafka_console::serve::{Running, Settings, start};
-use kafka_console::source::Source;
+use kafka_console::http::serve::{Running, Settings, start};
+use kafka_console::market::Market;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-async fn console() -> Running {
+async fn console() -> Running<Market> {
     let settings = Settings {
         addr: "127.0.0.1:0".parse().unwrap(),
         prefix: "/".into(),
         allow_hosts: vec![],
     };
-    start(Source::Fixture, settings).await.unwrap()
+    start(Market, settings).await.unwrap()
 }
 
 /// Opens a stream at `path` (with its query), as the React app's reader does.

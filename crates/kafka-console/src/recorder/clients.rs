@@ -11,12 +11,11 @@ use super::clip;
 use super::row::Who;
 
 /// The most connections tracked at once (the server's own limit is 2,048).
-pub const MOST: usize = 4096;
+pub(crate) const MOST: usize = 4096;
 
 /// One open connection.
 #[derive(Debug)]
-pub struct Conn {
-    pub opened_ms: i64,
+pub(crate) struct Conn {
     pub last_ms: i64,
     pub who: Arc<Who>,
     pub requests: u64,
@@ -27,24 +26,20 @@ pub struct Conn {
 
 /// The table.
 #[derive(Debug, Default)]
-pub struct Conns {
+pub(crate) struct Conns {
     map: HashMap<u64, Conn>,
 }
 
 impl Conns {
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.map.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.map.is_empty()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (&u64, &Conn)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&u64, &Conn)> {
         self.map.iter()
     }
 
-    pub fn open(&mut self, id: u64, peer: Option<SocketAddr>, now_ms: i64) {
+    pub(crate) fn open(&mut self, id: u64, peer: Option<SocketAddr>, now_ms: i64) {
         if self.map.len() >= MOST {
             return;
         }
@@ -58,7 +53,6 @@ impl Conns {
         self.map.insert(
             id,
             Conn {
-                opened_ms: now_ms,
                 last_ms: now_ms,
                 who: Arc::new(who),
                 requests: 0,
@@ -68,7 +62,7 @@ impl Conns {
         );
     }
 
-    pub fn close(&mut self, id: u64) {
+    pub(crate) fn close(&mut self, id: u64) {
         self.map.remove(&id);
         if self.map.is_empty() {
             self.map = HashMap::new();
@@ -77,7 +71,7 @@ impl Conns {
 
     /// What this connection is, as of this request: the same `Who` while nothing changed (no allocation), a new one when the
     /// client id, the principal or the software did. A connection the table does not hold (past the cap) gets one made on the spot.
-    pub fn who(
+    pub(crate) fn who(
         &mut self,
         id: u64,
         client: &str,
@@ -118,7 +112,7 @@ impl Conns {
     }
 
     /// A request ended on this connection.
-    pub fn note(&mut self, id: u64, api: ApiKey, version: i16, errored: bool, now_ms: i64) {
+    pub(crate) fn note(&mut self, id: u64, api: ApiKey, version: i16, errored: bool, now_ms: i64) {
         if let Some(c) = self.map.get_mut(&id) {
             c.last_ms = now_ms;
             c.requests = c.requests.saturating_add(1);

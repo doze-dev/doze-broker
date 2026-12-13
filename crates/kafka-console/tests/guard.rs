@@ -10,7 +10,7 @@ mod support;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::api::GET_PATHS;
+use support::GET_PATHS;
 use support::{HOST, app, get, send};
 
 /// Every write of the API (a POST), with a body a form would send. The worlds of the tests have `orders` and `fulfilment`.

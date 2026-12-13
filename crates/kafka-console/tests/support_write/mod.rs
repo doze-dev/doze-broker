@@ -18,10 +18,10 @@ use axum::http::{Request, StatusCode, header};
 use kafka_auth::Principal;
 use kafka_broker::{Broker, Caller, Config as BrokerConfig, Listener, Outcome};
 use kafka_console::Backend;
-use kafka_console::base::Base;
 use kafka_console::facts::Facts;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::http::base::Base;
+use kafka_console::http::state::State;
+use kafka_console::source::Live;
 use kafka_server::{Config as ServerConfig, Running, Server};
 use kafka_storage::fs::RealFs;
 use kafka_wire::StrBytes;
@@ -77,13 +77,8 @@ pub async fn world(name: &str, tweak: impl FnOnce(&mut BrokerConfig, &mut Server
 /// A router over a backend (the console's own, or one acting as someone else, or one that keeps a log).
 pub fn router_of(w: &World, backend: Backend) -> Router {
     let live = Live::new(backend, w.facts.clone());
-    let state = State::new(
-        Source::Live(Box::new(live)),
-        &Base::root(),
-        vec![],
-        CancellationToken::new(),
-    );
-    kafka_console::app::console(state)
+    let state = State::new(live, &Base::root(), vec![], CancellationToken::new());
+    kafka_console::http::app::console(state)
 }
 
 impl World {

@@ -5,15 +5,15 @@
 use kafka_auth::authz::{pattern, permission};
 use kafka_wire::api::Response;
 
-use crate::access_words::{Switches, warnings};
 use crate::backend::{Backend, requests::acls};
 use crate::facts::Facts;
-use crate::facts_start::StartFacts;
+use crate::facts::start::StartFacts;
 use crate::model::{
     AccessAcls, AccessAuth, AccessAuthz, AccessConsole, AccessFrom, AccessTls, AccessUser,
     AccessView, AclEntry, AclPattern, AclPermission, Refusal,
 };
 use crate::refusal::refusal;
+use crate::words::access::{Switches, warnings};
 
 /// The most ACLs the table lists.
 pub const MOST_ACLS: usize = 500;
@@ -238,7 +238,7 @@ pub fn assemble(read: Read, facts: &Facts, start: &StartFacts) -> AccessView {
             stored_users: stored,
             failed_login: start
                 .failed_login_delay
-                .map(|d| format!("waits {}", crate::settings_words::spoken(d))),
+                .map(|d| format!("waits {}", crate::words::settings::spoken(d))),
             plain: plain_on,
         },
         authz: AccessAuthz {
@@ -279,6 +279,8 @@ fn console_of(facts: &Facts, addr: &str) -> AccessConsole {
         allow_hosts: facts.allow_hosts.clone(),
     }
 }
+
+pub(crate) mod dialogs;
 
 #[cfg(test)]
 mod tests;

@@ -16,11 +16,11 @@ use crate::support_write::World;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::base::Base;
-use kafka_console::limits::Limits;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
 use kafka_console::schemas::Schemas;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::source::Live;
 use kafka_registry::Registry;
 use kafka_registry::store::MemoryStorage;
 use kafka_wire::batch::build::{BatchBuilder, Rec};
@@ -34,8 +34,8 @@ pub fn with_registry(w: &World) -> (Router, Arc<Registry>) {
         url: "http://127.0.0.1:18081".to_owned(),
         basic_auth: false,
     });
-    let app = kafka_console::app::console(State::console(
-        Source::Live(Box::new(live)),
+    let app = kafka_console::http::app::console(State::console(
+        live,
         &Base::root(),
         vec![],
         CancellationToken::new(),

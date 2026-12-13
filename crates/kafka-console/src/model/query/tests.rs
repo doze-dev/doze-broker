@@ -1,7 +1,7 @@
 use super::*;
 
 fn q(s: &str) -> (MessageQuery, Vec<String>) {
-    MessageQuery::parse(&crate::form::parse(s))
+    MessageQuery::parse(&crate::http::form::parse(s))
 }
 
 #[test]

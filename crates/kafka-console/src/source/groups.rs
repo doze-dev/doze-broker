@@ -1,144 +1,112 @@
-//! What the Groups pages ask of the source: the list, one group, and the three writes with their dialogs. Over a live broker
-//! each is protocol requests as the console's principal; over the fixtures each is the same assembly on the market's answers.
+//! What the Groups pages ask of the source: the list, one group with its story, and the three writes with their dialogs.
+//! Over a live broker each is protocol requests as the console's principal.
 
-use super::Source;
+use super::Live;
 use crate::gather::{self, DeleteGroupResult, OffsetDeleteResult, ResetResult};
 use crate::model::{
-    GroupDeleteView, GroupLagView, GroupStates, GroupsView, OffsetDeleteView, ResetView,
+    GroupDeleteView, GroupLagView, GroupStates, GroupsView, OffsetDeleteView, ResetView, StoryView,
 };
 
-impl Source {
+/// What the Groups pages ask.
+pub trait GroupPages {
     /// The groups whose id contains `filter`, in the state `state`. `hint` names a state for the fixtures only (`none`).
-    pub async fn groups(
+    fn groups(
         &self,
         filter: &str,
         state: &GroupStates,
         hint: Option<&str>,
-    ) -> GroupsView {
-        match self {
-            Self::Live(l) => {
-                let _ = hint;
-                gather::groups(&l.backend, filter, state).await
-            }
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_groups::groups(filter, state, hint),
-        }
-    }
+    ) -> impl Future<Output = GroupsView> + Send;
 
     /// Every group id the broker lists (ListGroups, as the console's principal), by id: what the jump palette offers.
-    pub async fn group_names(&self) -> Vec<String> {
-        match self {
-            Self::Live(l) => gather::group_read::listed(&l.backend)
-                .await
-                .into_iter()
-                .map(|g| g.id)
-                .collect(),
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_groups::groups("", &GroupStates::default(), None)
-                .rows
-                .into_iter()
-                .map(|r| r.id)
-                .collect(),
-        }
-    }
+    fn group_names(&self) -> impl Future<Output = Vec<String>> + Send;
 
     /// One group with its lag; `None` if there is no such group or the console may not describe it.
-    pub async fn group(&self, id: &str, expiring: bool) -> Option<GroupLagView> {
-        match self {
-            Self::Live(l) => gather::group(&l.backend, id, expiring).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_groups::group(id, expiring),
-        }
-    }
+    fn group(&self, id: &str, expiring: bool) -> impl Future<Output = Option<GroupLagView>> + Send;
+
+    /// The story of group `id`; `None` if there is no such group or the console may not describe it.
+    fn story(&self, id: &str) -> impl Future<Output = Option<StoryView>> + Send;
 
     /// The Reset dialog for a choice.
-    pub async fn reset_form(
+    fn reset_form(
         &self,
         id: &str,
         topic: &str,
         to: &str,
         value: &str,
-    ) -> Option<ResetView> {
-        match self {
-            Self::Live(l) => gather::reset_form(&l.backend, id, topic, to, value).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_groups::reset(id, topic, to, value),
-        }
-    }
+    ) -> impl Future<Output = Option<ResetView>> + Send;
 
     /// Applies a reset.
-    pub async fn reset_offsets(&self, id: &str, topic: &str, to: &str, value: &str) -> ResetResult {
-        match self {
-            Self::Live(l) => gather::reset_offsets(&l.backend, id, topic, to, value).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => match crate::fixtures_groups::reset_refused(id) {
-                Some(r) if !r.head.members.is_empty() => ResetResult::Refused(Box::new(r)),
-                Some(_) => ResetResult::Done(
-                    crate::fixtures_groups::reset(id, topic, to, value).map_or(0, |v| v.rows.len()),
-                ),
-                None => ResetResult::NoGroup,
-            },
-        }
-    }
+    fn reset_offsets(
+        &self,
+        id: &str,
+        topic: &str,
+        to: &str,
+        value: &str,
+    ) -> impl Future<Output = ResetResult> + Send;
 
     /// The Delete-group dialog.
-    pub async fn delete_group_form(&self, id: &str) -> Option<GroupDeleteView> {
-        match self {
-            Self::Live(l) => gather::delete_group_form(&l.backend, id).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_groups::delete_form(id),
-        }
-    }
+    fn delete_group_form(&self, id: &str) -> impl Future<Output = Option<GroupDeleteView>> + Send;
 
     /// Deletes a group.
-    pub async fn delete_group(&self, id: &str) -> DeleteGroupResult {
-        match self {
-            Self::Live(l) => gather::delete_group(&l.backend, id).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => match crate::fixtures_groups::delete_refused(id) {
-                Some(r) if !r.head.members.is_empty() => DeleteGroupResult::Refused(Box::new(r)),
-                Some(_) => DeleteGroupResult::Done,
-                None => DeleteGroupResult::NoGroup,
-            },
-        }
-    }
+    fn delete_group(&self, id: &str) -> impl Future<Output = DeleteGroupResult> + Send;
 
     /// The Delete-offsets dialog with `chosen` topics ticked.
-    pub async fn offset_delete_form(
+    fn offset_delete_form(
         &self,
         id: &str,
         chosen: &[String],
-    ) -> Option<OffsetDeleteView> {
-        match self {
-            Self::Live(l) => gather::offset_delete_form(&l.backend, id, chosen).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_groups::offset_delete_form(id, chosen),
-        }
-    }
+    ) -> impl Future<Output = Option<OffsetDeleteView>> + Send;
 
     /// Forgets a group's commits on the topics named.
-    pub async fn offset_delete(&self, id: &str, chosen: &[String]) -> OffsetDeleteResult {
-        match self {
-            Self::Live(l) => gather::offset_delete(&l.backend, id, chosen).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => match crate::fixtures_groups::offset_delete_form(id, chosen) {
-                Some(v) if v.chosen.is_empty() => OffsetDeleteResult::Nothing(Box::new(v)),
-                Some(v) if !v.head.members.is_empty() => OffsetDeleteResult::Refused(
-                    Box::new(v),
-                    crate::refusal::refusal(
-                        kafka_wire::ResponseError::GroupSubscribedToTopic.code(),
-                        None,
-                    ),
-                ),
-                Some(v) => OffsetDeleteResult::Done(
-                    v.topics
-                        .iter()
-                        .filter(|(t, _)| v.chosen.contains(t))
-                        .map(|(_, p)| p.len())
-                        .sum(),
-                ),
-                None => OffsetDeleteResult::NoGroup,
-            },
-        }
+    fn offset_delete(
+        &self,
+        id: &str,
+        chosen: &[String],
+    ) -> impl Future<Output = OffsetDeleteResult> + Send;
+}
+
+impl GroupPages for Live {
+    async fn groups(&self, filter: &str, state: &GroupStates, _hint: Option<&str>) -> GroupsView {
+        gather::groups(&self.backend, filter, state).await
+    }
+
+    async fn group_names(&self) -> Vec<String> {
+        gather::group::read::listed(&self.backend)
+            .await
+            .into_iter()
+            .map(|g| g.id)
+            .collect()
+    }
+
+    async fn group(&self, id: &str, expiring: bool) -> Option<GroupLagView> {
+        gather::group(&self.backend, id, expiring).await
+    }
+
+    async fn story(&self, id: &str) -> Option<StoryView> {
+        gather::story::story(&self.backend, id).await
+    }
+
+    async fn reset_form(&self, id: &str, topic: &str, to: &str, value: &str) -> Option<ResetView> {
+        gather::reset_form(&self.backend, id, topic, to, value).await
+    }
+
+    async fn reset_offsets(&self, id: &str, topic: &str, to: &str, value: &str) -> ResetResult {
+        gather::reset_offsets(&self.backend, id, topic, to, value).await
+    }
+
+    async fn delete_group_form(&self, id: &str) -> Option<GroupDeleteView> {
+        gather::delete_group_form(&self.backend, id).await
+    }
+
+    async fn delete_group(&self, id: &str) -> DeleteGroupResult {
+        gather::delete_group(&self.backend, id).await
+    }
+
+    async fn offset_delete_form(&self, id: &str, chosen: &[String]) -> Option<OffsetDeleteView> {
+        gather::offset_delete_form(&self.backend, id, chosen).await
+    }
+
+    async fn offset_delete(&self, id: &str, chosen: &[String]) -> OffsetDeleteResult {
+        gather::offset_delete(&self.backend, id, chosen).await
     }
 }

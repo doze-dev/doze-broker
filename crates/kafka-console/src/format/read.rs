@@ -9,7 +9,7 @@ const DAY: i64 = 24 * HOUR;
 /// How long ago, from a difference in milliseconds: `0.2 s ago`, `4 s ago`, `1 m ago`, `6 h ago`, `3 d ago`. A time ahead of
 /// the clock (the two clocks differ a little) reads as `0 s ago`.
 #[must_use]
-pub fn ago(diff_ms: i64) -> String {
+pub(crate) fn ago(diff_ms: i64) -> String {
     let d = diff_ms.max(0);
     if d < SEC {
         format!("{}.{} s ago", d / SEC, d % SEC / 100)
@@ -54,7 +54,7 @@ fn number(s: &str, width: std::ops::RangeInclusive<usize>) -> Option<i64> {
 /// A time typed into a filter, in milliseconds since the epoch: a whole number of milliseconds, or a UTC civil time
 /// `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` (`T` for the space, a trailing `Z` allowed). Years 1970 to 9999.
 #[must_use]
-pub fn parse_time(text: &str) -> Option<i64> {
+pub(crate) fn parse_time(text: &str) -> Option<i64> {
     let t = text.trim();
     if let Some(ms) = number(t, 1..=15) {
         return Some(ms);
@@ -91,7 +91,7 @@ pub fn parse_time(text: &str) -> Option<i64> {
 
 /// The hex of the first `n` bytes, `0a 09 6f`, and whether there were more.
 #[must_use]
-pub fn hex_prefix(bytes: &[u8], n: usize) -> (String, bool) {
+pub(crate) fn hex_prefix(bytes: &[u8], n: usize) -> (String, bool) {
     let shown: Vec<String> = bytes.iter().take(n).map(|b| format!("{b:02x}")).collect();
     (shown.join(" "), bytes.len() > n)
 }
@@ -99,7 +99,7 @@ pub fn hex_prefix(bytes: &[u8], n: usize) -> (String, bool) {
 /// A hex dump, eight bytes to a line: the offset, the bytes in hex, and the bytes as printable ASCII with a dot for the
 /// rest.
 #[must_use]
-pub fn hex_dump(bytes: &[u8]) -> String {
+pub(crate) fn hex_dump(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 5);
     for (i, line) in bytes.chunks(8).enumerate() {
         if i > 0 {

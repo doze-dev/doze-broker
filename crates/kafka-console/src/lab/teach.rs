@@ -2,10 +2,7 @@
 //! the settings that decide it (with the Java client's defaults, Kafka 4) and where to see it here. Static words, written once:
 //! the page, the dialog and the rule's sheet all read them from `GET /api/v1/lab/guide`.
 
-use crate::model::lab_guide::{LabIntro, LabSetting, LabStep, LabTeach};
-
-/// The dialog's tabs, in order.
-pub const TABS: [&str; 6] = ["slow", "fail", "drop", "expire", "rebalance", "compact"];
+use crate::model::lab::guide::{LabIntro, LabSetting, LabStep, LabTeach};
 
 fn s(text: &str) -> String {
     text.to_owned()
@@ -13,7 +10,7 @@ fn s(text: &str) -> String {
 
 /// How the Lab works.
 #[must_use]
-pub fn intro() -> LabIntro {
+pub(crate) fn intro() -> LabIntro {
     LabIntro {
         what: s(
             "Rehearse the failures your app will meet in production (a slow broker, an error, a dropped connection, a \
@@ -394,9 +391,9 @@ fn compact() -> LabTeach {
     }
 }
 
-/// Every rehearsal, taught, in the order of [`TABS`].
+/// Every rehearsal, taught, in the order of the dialog's tabs.
 #[must_use]
-pub fn rehearsals() -> Vec<LabTeach> {
+pub(crate) fn rehearsals() -> Vec<LabTeach> {
     vec![slow(), fail(), drop(), expire(), rebalance(), compact()]
 }
 

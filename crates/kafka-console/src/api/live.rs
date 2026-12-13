@@ -20,15 +20,16 @@ use futures_util::stream::{self, Stream, StreamExt};
 use serde::Serialize;
 
 use super::json;
-use crate::live_words::{
-    Kind as RequestKind, Limits as RequestLimits, Rule as RequestRule, fenced_rules,
-    fetch_commands, keyed_produce, refused_rules, too_large_rules,
-};
+use crate::http::state::Shared;
 use crate::model::{
     ClientsView, FirstView, GroupWireView, LiveState, LiveView, WireClass, WireDetail, WireQuery,
     WireRow, WireWindow,
 };
-use crate::state::Shared;
+use crate::source::Source;
+use crate::words::live::{
+    Kind as RequestKind, Limits as RequestLimits, Rule as RequestRule, fenced_rules,
+    fetch_commands, keyed_produce, refused_rules, too_large_rules,
+};
 
 /// The most rows the React page asks for in a snapshot (the tail keeps 200 in the page).
 pub const SNAPSHOT_MOST: usize = 100;
@@ -151,13 +152,14 @@ pub struct TailReady {
 }
 
 fn fields(query: Option<&str>) -> Vec<(String, String)> {
-    crate::form::parse(query.unwrap_or(""))
+    crate::http::form::parse(query.unwrap_or(""))
 }
 
 /// The filters of the React page: the classic ones, with the page's own size.
 fn query_of(fields: &[(String, String)]) -> WireQuery {
     let mut q = WireQuery::parse(fields);
-    let asked = crate::form::get(fields, "limit").and_then(|v| v.trim().parse::<usize>().ok());
+    let asked =
+        crate::http::form::get(fields, "limit").and_then(|v| v.trim().parse::<usize>().ok());
     q.limit = asked.map_or(SNAPSHOT_MOST, |n| n.clamp(1, SNAPSHOT_MOST));
     q
 }
@@ -180,7 +182,7 @@ fn phrases(q: &WireQuery) -> Vec<String> {
     if q.refused_only {
         out.push("it was refused".to_owned());
     }
-    out.extend(q.lab.map(crate::live_words::lab_phrase));
+    out.extend(q.lab.map(crate::words::live::lab_phrase));
     out
 }
 
@@ -190,7 +192,7 @@ impl LiveResponse {
         let words = LiveWords {
             empty: format!(
                 "No requests yet. Send one with any Kafka client, for example: echo hi | kcat -P -b {} -t orders -X client.id=admin-cli",
-                crate::live_words::shell_word(&live.listen)
+                crate::words::live::shell_word(&live.listen)
             ),
             phrases: phrases(&live.query),
             state: match live.state {
@@ -257,15 +259,15 @@ impl RequestResponse {
 }
 
 /// `GET /api/v1/live?q=&client=&api=&topic=&refused=1&idle=0&before=&limit=`.
-pub async fn live(State(s): State<Shared>, RawQuery(query): RawQuery) -> Response {
+pub async fn live<S: Source>(State(s): State<Shared<S>>, RawQuery(query): RawQuery) -> Response {
     let f = fields(query.as_deref());
     let q = query_of(&f);
-    let view = s.source.live(&q, crate::form::get(&f, "state"));
+    let view = s.source.live(&q, crate::http::form::get(&f, "state"));
     json(StatusCode::OK, &LiveResponse::new(view))
 }
 
 /// `GET /api/v1/live/request/{id}`.
-pub async fn request(State(s): State<Shared>, Path(id): Path<String>) -> Response {
+pub async fn request<S: Source>(State(s): State<Shared<S>>, Path(id): Path<String>) -> Response {
     let found = match id.parse::<u64>() {
         Ok(id) => s.source.request(id).await,
         Err(_) => None,
@@ -276,12 +278,12 @@ pub async fn request(State(s): State<Shared>, Path(id): Path<String>) -> Respons
 }
 
 /// `GET /api/v1/live/clients`.
-pub async fn clients(State(s): State<Shared>) -> Response {
+pub async fn clients<S: Source>(State(s): State<Shared<S>>) -> Response {
     json::<ClientsView>(StatusCode::OK, &s.source.clients())
 }
 
 /// `GET /api/v1/live/first`.
-pub async fn first(State(s): State<Shared>) -> Response {
+pub async fn first<S: Source>(State(s): State<Shared<S>>) -> Response {
     json(
         StatusCode::OK,
         &FirstResponse {
@@ -291,9 +293,12 @@ pub async fn first(State(s): State<Shared>) -> Response {
 }
 
 /// `GET /api/v1/live/topic-wire?topic=`.
-pub async fn topic_wire(State(s): State<Shared>, RawQuery(query): RawQuery) -> Response {
+pub async fn topic_wire<S: Source>(
+    State(s): State<Shared<S>>,
+    RawQuery(query): RawQuery,
+) -> Response {
     let f = fields(query.as_deref());
-    let topic = crate::form::text(&f, "topic").trim().to_owned();
+    let topic = crate::http::form::text(&f, "topic").trim().to_owned();
     let (rows, window, now_ms) = s.source.topic_wire(&topic);
     json(
         StatusCode::OK,
@@ -307,10 +312,13 @@ pub async fn topic_wire(State(s): State<Shared>, RawQuery(query): RawQuery) -> R
 }
 
 /// `GET /api/v1/live/group-wire?group=&kind=&refused=1&q=`.
-pub async fn group_wire(State(s): State<Shared>, RawQuery(query): RawQuery) -> Response {
+pub async fn group_wire<S: Source>(
+    State(s): State<Shared<S>>,
+    RawQuery(query): RawQuery,
+) -> Response {
     let f = fields(query.as_deref());
     let q = WireQuery {
-        group: crate::form::text(&f, "group").trim().to_owned(),
+        group: crate::http::form::text(&f, "group").trim().to_owned(),
         ..WireQuery::parse(&f)
     };
     json::<GroupWireView>(StatusCode::OK, &s.source.group_wire(&q))
@@ -324,7 +332,7 @@ struct Tail {
 
 impl Tail {
     /// One look: the rows changed since the last, or `None` when nothing was.
-    async fn look(&mut self, s: &Shared) -> Option<TailBatch> {
+    async fn look<S: Source>(&mut self, s: &Shared<S>) -> Option<TailBatch> {
         let (next, rows) = s.source.tail_since(&self.q, self.version);
         self.version = next;
         (!rows.is_empty()).then(|| TailBatch {
@@ -345,8 +353,8 @@ fn data<T: Serialize>(name: &str, value: &T, id: Option<&str>) -> Event {
 }
 
 /// The events of one tail: `ready` at once, then one `rows` per look that found something, until the console stops.
-fn events(
-    s: Shared,
+fn events<S: Source>(
+    s: Shared<S>,
     tail: Tail,
     reset: bool,
     pace: Duration,
@@ -381,8 +389,8 @@ fn events(
 }
 
 /// `GET /api/v1/tail/live?since=<cursor>&pace=<seconds>&<filters>`, `Last-Event-ID` winning over `since`.
-pub async fn tail(
-    State(s): State<Shared>,
+pub async fn tail<S: Source>(
+    State(s): State<Shared<S>>,
     RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Response {
@@ -391,7 +399,7 @@ pub async fn tail(
         .get("last-event-id")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned)
-        .or_else(|| crate::form::get(&f, "since").map(str::to_owned));
+        .or_else(|| crate::http::form::get(&f, "since").map(str::to_owned));
     let q = WireQuery {
         before: None,
         ..WireQuery::parse(&f)
@@ -411,11 +419,11 @@ pub async fn tail(
             "The console has as many event streams open as it allows. Close a tail in another tab and switch this one on again.",
         );
     };
-    let pace = crate::stream::pace_of(crate::form::get(&f, "pace"));
+    let pace = crate::tail::stream::pace_of(crate::http::form::get(&f, "pace"));
     Sse::new(events(s, Tail { q, version }, reset, pace, permit))
         .keep_alive(
             KeepAlive::new()
-                .interval(crate::stream::KEEP_ALIVE)
+                .interval(crate::tail::stream::KEEP_ALIVE)
                 .text("keep-alive"),
         )
         .into_response()
@@ -436,7 +444,7 @@ mod tests {
 
     #[test]
     fn the_snapshot_asks_for_at_most_a_hundred_rows() {
-        let f = |s: &str| crate::form::parse(s);
+        let f = |s: &str| crate::http::form::parse(s);
         assert_eq!(query_of(&f("")).limit, SNAPSHOT_MOST);
         assert_eq!(query_of(&f("limit=7")).limit, 7);
         assert_eq!(query_of(&f("limit=5000")).limit, SNAPSHOT_MOST);

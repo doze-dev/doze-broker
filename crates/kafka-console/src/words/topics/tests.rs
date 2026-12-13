@@ -1,5 +1,5 @@
 use super::*;
-use crate::fixtures_topics as world;
+use crate::market::topics as world;
 use crate::model::{MessageQuery, Reading, Span};
 use crate::words::reach_sentence;
 

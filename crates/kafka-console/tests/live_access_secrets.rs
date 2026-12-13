@@ -65,7 +65,7 @@ async fn no_planted_password_salt_or_key_is_in_any_page_fragment_stream_or_debug
         "/api/v1/settings",
         "/api/v1/settings/edit?key=log.retention.ms",
     ];
-    for path in kafka_console::api::GET_PATHS.iter().chain(&more) {
+    for path in support::GET_PATHS.iter().chain(&more) {
         let (_, doc) = page(&app, api_get(path)).await;
         seen.push_str(&doc);
     }

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use kafka_wire::messages::ApiKey;
 
 use super::*;
+use crate::recorder::errors::Class;
 use crate::recorder::row::Who;
 
 fn row(api: ApiKey, f: impl FnOnce(&mut Facts)) -> Row {
@@ -128,10 +129,7 @@ fn a_refusal_says_the_brokers_words_then_a_size_then_our_sentence() {
 }
 
 #[test]
-fn words_for_each_class_and_the_took_line() {
-    assert_eq!(word(Class::Denied, false), "Denied");
-    assert_eq!(word(Class::Refused, false), "Refused");
-    assert_eq!(word(Class::Ok, true), "Closed");
+fn the_took_line_says_how_long_a_fetch_would_wait_and_a_fold_takes_the_median() {
     let mut r = row(ApiKey::Fetch, |f| f.wait_ms = Some(480));
     assert_eq!(took_sub(&r).as_deref(), Some("willing to wait 480 ms"));
     r.count = 3;

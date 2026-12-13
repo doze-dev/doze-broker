@@ -10,20 +10,20 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use kafka_console::serve::{Running, Settings, start_with};
-use kafka_console::source::Source;
+use kafka_console::http::serve::{Running, Settings, start_with};
+use kafka_console::market::Market;
 use kafka_console::{Limits, MAX_CONNECTIONS, MAX_STREAMS};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-async fn console(limits: Limits) -> Running {
+async fn console(limits: Limits) -> Running<Market> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let settings = Settings {
         addr: listener.local_addr().unwrap(),
         prefix: "/".into(),
         allow_hosts: vec![],
     };
-    start_with(listener, Source::Fixture, settings, limits).unwrap()
+    start_with(listener, Market, settings, limits).unwrap()
 }
 
 fn small() -> Limits {

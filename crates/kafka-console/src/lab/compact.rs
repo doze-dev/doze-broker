@@ -5,13 +5,13 @@ use kafka_broker::CleanOutcome;
 
 use crate::backend::Backend;
 use crate::lab::Lab;
-use crate::log_words::{pct, would_rewrite};
 use crate::model::lab::{LabCompact, LabOnceKind};
 use crate::model::{LogCleaner, LogView};
+use crate::words::log::{pct, would_rewrite};
 
 /// The dialog for a partition's log: the planner's verdict and what a round would do. `lab_on`: the Lab is installed.
 #[must_use]
-pub fn dialog(log: &LogView, lab_on: bool) -> LabCompact {
+pub(crate) fn dialog(log: &LogView, lab_on: bool) -> LabCompact {
     let mut v = LabCompact {
         topic: log.topic.clone(),
         partition: log.partition,
@@ -61,7 +61,11 @@ pub fn dialog(log: &LogView, lab_on: bool) -> LabCompact {
 }
 
 /// Runs the round. `Ok` is that a round ran and was put in place; `Err` is the dialog again with what the broker said.
-pub async fn run(lab: &Lab, backend: &Backend, mut v: LabCompact) -> Result<(), Box<LabCompact>> {
+pub(crate) async fn run(
+    lab: &Lab,
+    backend: &Backend,
+    mut v: LabCompact,
+) -> Result<(), Box<LabCompact>> {
     let out = backend.lab_clean(&v.topic, v.partition).await;
     let name = format!("{}-{}", v.topic, v.partition);
     let (ok, text) = match out {

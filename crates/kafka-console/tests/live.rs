@@ -17,11 +17,11 @@ use axum::Router;
 use axum::http::StatusCode;
 use kafka_auth::Principal;
 use kafka_broker::{Broker, Caller, Config as BrokerConfig, Listener, Outcome};
-use kafka_console::base::Base;
 use kafka_console::facts::Facts;
+use kafka_console::http::base::Base;
+use kafka_console::http::state::State;
 use kafka_console::probe::Prober;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::source::Live;
 use kafka_console::{Backend, model::Verdict};
 use kafka_server::{Config as ServerConfig, Running, Server};
 use kafka_storage::fs::RealFs;
@@ -81,13 +81,8 @@ async fn world(name: &str, tweak: impl FnOnce(&mut BrokerConfig, &mut ServerConf
 impl World {
     fn router(&self) -> Router {
         let live = Live::new(self.backend.clone(), self.facts.clone());
-        let state = State::new(
-            Source::Live(Box::new(live)),
-            &Base::root(),
-            vec![],
-            CancellationToken::new(),
-        );
-        kafka_console::app::console(state)
+        let state = State::new(live, &Base::root(), vec![], CancellationToken::new());
+        kafka_console::http::app::console(state)
     }
 
     /// A request as a client would put it, at an explicit version.

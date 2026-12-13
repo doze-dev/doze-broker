@@ -1,6 +1,6 @@
 //! One builder per request the console sends: typed, bounded, nothing the pages do not show.
 
-pub mod alter_configs;
+pub(crate) mod alter_configs;
 mod configs;
 mod fetch;
 pub mod forms;
@@ -10,7 +10,7 @@ mod log_reads;
 mod metadata;
 mod offsets;
 mod producers;
-pub mod topics_write;
+pub(crate) mod topics_write;
 
 pub use configs::{KEYS as TOPIC_CONFIG_KEYS, describe_topic_configs};
 pub use fetch::{Isolation, TABLE_BYTES, fetch_partition};

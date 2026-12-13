@@ -4,7 +4,7 @@
 //! (bit 0 Origin, bit 1 Sec-Fetch-Site, bit 2 Host) and then the method, the origin, the site and the host, split at
 //! NUL bytes.
 
-use kafka_console::origin::check;
+use kafka_console::http::origin::check;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

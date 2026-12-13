@@ -17,16 +17,17 @@ use futures_util::stream::{self, StreamExt};
 
 use super::{fields, valid};
 use crate::api::error;
-use crate::form::get as field;
 use crate::gather::decode::{clean, shown};
+use crate::http::form::get as field;
+use crate::http::state::Shared;
 use crate::model::{HeaderRow, Shown};
 use crate::schemas::Codecs;
-use crate::state::Shared;
+use crate::source::Source;
+use crate::tail::filter::Candidate;
 use crate::tail::{
     Ask, EVENT_HEADERS, EVENT_ROWS, Follow, Hit, Looked, MOST_PARTITIONS, MOST_TOPICS, Start,
     TailCount, TailRecord, TopicsTailBatch, TopicsTailReady,
 };
-use crate::tail_filter::Candidate;
 
 /// How much of a value's text an event carries (the record Sheet reads the whole of it).
 const SENT_TEXT: usize = 512;
@@ -69,7 +70,7 @@ fn value_text(s: &Shown) -> Option<&str> {
 }
 
 /// One record read: kept, as a row, if the filters hold.
-fn row_of(s: &Shared, f: &Follow, h: Hit, codecs: &mut Codecs) -> Option<TailRecord> {
+fn row_of<S: Source>(s: &Shared<S>, f: &Follow, h: Hit, codecs: &mut Codecs) -> Option<TailRecord> {
     let headers: Vec<(String, String)> = h
         .headers
         .iter()
@@ -118,7 +119,7 @@ fn row_of(s: &Shared, f: &Follow, h: Hit, codecs: &mut Codecs) -> Option<TailRec
 }
 
 /// The event for a look; `None` when it read nothing and nothing changed.
-fn batch_of(s: &Shared, f: &Follow, mut looked: Looked) -> Option<TopicsTailBatch> {
+fn batch_of<S: Source>(s: &Shared<S>, f: &Follow, mut looked: Looked) -> Option<TopicsTailBatch> {
     let scanned: u64 = looked.scanned.iter().map(|(_, n)| n).sum();
     if scanned == 0 && looked.skipped == 0 && looked.joined.is_empty() && looked.left.is_empty() {
         return None;
@@ -199,7 +200,7 @@ fn notes(f: &Follow) -> Vec<String> {
     out
 }
 
-fn event(s: &Shared, f: &Follow, looked: Looked) -> Option<Event> {
+fn event<S: Source>(s: &Shared<S>, f: &Follow, looked: Looked) -> Option<Event> {
     let b = batch_of(s, f, looked)?;
     let data = serde_json::to_string(&b).unwrap_or_default();
     Some(Event::default().event("batch").id(b.cursor).data(data))
@@ -207,8 +208,8 @@ fn event(s: &Shared, f: &Follow, looked: Looked) -> Option<Event> {
 
 /// `GET /api/v1/tail/topics?topic=&pattern=&from=now|last&last=&partition=&key=&value=&header=&header_value=&field=&equals=
 /// &isolation=&pace=`: see the module.
-pub(super) async fn tail_topics(
-    State(s): State<Shared>,
+pub(super) async fn tail_topics<S: Source>(
+    State(s): State<Shared<S>>,
     RawQuery(q): RawQuery,
     headers: HeaderMap,
 ) -> Response {
@@ -225,7 +226,7 @@ pub(super) async fn tail_topics(
     let Ok(permit) = Arc::clone(&s.streams).try_acquire_owned() else {
         return crate::api::busy("The console has as many event streams open as it allows.");
     };
-    let pace = crate::stream::pace_of(field(&f, "pace"));
+    let pace = crate::tail::stream::pace_of(field(&f, "pace"));
     let mut follow = Follow::new(ask, resume.as_deref());
     // The first look settles the topics and where each partition starts; it reads nothing.
     s.source.tail_look(&mut follow).await;
@@ -268,7 +269,7 @@ pub(super) async fn tail_topics(
     Sse::new(head.chain(rest))
         .keep_alive(
             KeepAlive::new()
-                .interval(crate::stream::KEEP_ALIVE)
+                .interval(crate::tail::stream::KEEP_ALIVE)
                 .text("keep-alive"),
         )
         .into_response()

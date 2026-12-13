@@ -87,7 +87,7 @@ pub enum EmptyResult {
 
 /// "Removes 1,204 records (812 KiB on disk) from 6 partitions, each up to its high watermark."
 #[must_use]
-pub fn summary(v: &EmptyRecordsView) -> Vec<Span> {
+pub(crate) fn summary(v: &EmptyRecordsView) -> Vec<Span> {
     if v.records == 0 {
         return vec![Span::text(
             "Nothing to remove: every partition starts where it ends. The call would change nothing.",
@@ -117,7 +117,7 @@ pub fn summary(v: &EmptyRecordsView) -> Vec<Span> {
 
 /// What a group falling below the new start means, one sentence for all of them.
 #[must_use]
-pub fn groups_warning(v: &EmptyRecordsView) -> Vec<Span> {
+pub(crate) fn groups_warning(v: &EmptyRecordsView) -> Vec<Span> {
     if v.groups.is_empty() {
         return Vec::new();
     }
@@ -157,7 +157,7 @@ pub fn groups_warning(v: &EmptyRecordsView) -> Vec<Span> {
 
 /// What stays, the same for every topic but for the offsets it names.
 #[must_use]
-pub fn keeps(v: &EmptyRecordsView) -> Vec<String> {
+pub(crate) fn keeps(v: &EmptyRecordsView) -> Vec<String> {
     let mut out = vec!["The topic keeps its id, its configs and its partitions.".to_owned()];
     if let Some(p) = v.parts.first() {
         out.push(format!(
@@ -173,7 +173,7 @@ pub fn keeps(v: &EmptyRecordsView) -> Vec<String> {
 
 /// The button's words.
 #[must_use]
-pub fn button(v: &EmptyRecordsView) -> String {
+pub(crate) fn button(v: &EmptyRecordsView) -> String {
     if v.records == 0 {
         "Nothing to empty".to_owned()
     } else {
@@ -183,7 +183,7 @@ pub fn button(v: &EmptyRecordsView) -> String {
 
 /// The sentence of a refusal, after which the partitions are as they were.
 #[must_use]
-pub fn refused_sentence(r: &Refusal) -> String {
+pub(crate) fn refused_sentence(r: &Refusal) -> String {
     if r.code == kafka_wire::ResponseError::PolicyViolation.code() {
         "A topic whose cleanup.policy is only compact refuses DeleteRecords, as Kafka does: nothing was removed. The Data page's Empty removes its records anyway.".to_owned()
     } else {

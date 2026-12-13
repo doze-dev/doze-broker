@@ -39,6 +39,9 @@ fi
 # default features only. The lean build is the broker with no HTTP in it (ci.yml's weight-kafka job has its lines).
 if has doze-kafka; then step cargo clippy --no-default-features -p doze-kafka -p kafka-console --all-targets -- -D warnings; fi
 if has kafka-console; then step cargo test -p kafka-console; fi
+# The console's library as a release builds it: without the market world the tests add, so code only the market uses is
+# reported dead.
+if has kafka-console; then step cargo clippy -p kafka-console --lib -- -D warnings; fi
 if has doze-kafka; then step cargo test -p doze-kafka --no-default-features; fi
 # TLS is in the default build, so the runs above cover it; kafka-server's own TLS tests need its feature named, as the
 # crate keeps it optional.

@@ -13,13 +13,14 @@ use kafka_wire::ids::TopicName;
 use serde::Serialize;
 
 use super::json;
-use super::topic_writes::no_topic;
-use crate::config_effects::{page_moment, sentence_of};
-use crate::config_words::{
+use super::writes::no_topic;
+use crate::config::effects::{page_moment, sentence_of};
+use crate::http::state::Shared;
+use crate::model::{Cleanup, ConfigAsk, ConfigRow, ConfigSource, ConfigSynonym, Span};
+use crate::source::Source;
+use crate::words::config::{
     Group, first_sentence, group_of, has_more, page_sentence, plain_text, row_gloss, type_word,
 };
-use crate::model::{Cleanup, ConfigAsk, ConfigRow, ConfigSource, ConfigSynonym, Span};
-use crate::state::Shared;
 
 pub(super) fn valid(topic: &str) -> bool {
     TopicName::parse(topic).is_ok()
@@ -28,7 +29,7 @@ pub(super) fn valid(topic: &str) -> bool {
 /// One place a value could come from, as "Where from" lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ConfigPlace {
+pub(crate) struct ConfigPlace {
     pub title: String,
     /// `log.segment.bytes: not set`.
     pub detail: String,
@@ -41,7 +42,7 @@ pub struct ConfigPlace {
 /// A row of the Config tab: the config and every word the page says of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ConfigRowView {
+pub(crate) struct ConfigRowView {
     pub name: String,
     pub value: String,
     pub source: ConfigSource,
@@ -75,7 +76,7 @@ pub struct ConfigRowView {
 /// A group of rows on the tab, in the order the page shows them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ConfigGroup {
+pub(crate) struct ConfigGroup {
     pub id: String,
     pub title: String,
     pub lede: String,
@@ -84,7 +85,7 @@ pub struct ConfigGroup {
 /// `GET /api/v1/topics/{topic}/config`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ConfigTab {
+pub(crate) struct ConfigTab {
     pub topic: String,
     pub cleanup: Cleanup,
     /// The sentence under the tabs (static: counts, no live figure).
@@ -135,7 +136,7 @@ fn places(r: &ConfigRow) -> Vec<ConfigPlace> {
                     format!("{} {detail}", r.name)
                 } else if *source == ConfigSource::StaticFlag && syn.is_some() {
                     // The broker config behind it is the start value of a command-line flag: name the flag a person typed.
-                    match crate::settings_words::dynamic_flag(name) {
+                    match crate::words::settings::dynamic_flag(name) {
                         Some(flag) => format!("{flag} ({name}): {detail}"),
                         None => format!("{name}: {detail}"),
                     }
@@ -211,7 +212,7 @@ fn row_view(r: &ConfigRow, pace: Option<crate::model::ConfigPace>) -> ConfigRowV
     }
 }
 
-async fn tab(State(s): State<Shared>, Path(topic): Path<String>) -> Response {
+async fn tab<S: Source>(State(s): State<Shared<S>>, Path(topic): Path<String>) -> Response {
     if !valid(&topic) {
         return no_topic(&topic);
     }
@@ -238,9 +239,11 @@ async fn tab(State(s): State<Shared>, Path(topic): Path<String>) -> Response {
 }
 
 /// The routes of the Config tab under `web`.
-pub(super) fn routes(web: &crate::base::Base) -> Router<Shared> {
-    Router::new().route(&web.url("/api/v1/topics/{topic}/config"), get(tab))
+pub(super) fn routes<S: Source>(web: &crate::http::base::Base) -> Router<Shared<S>> {
+    Router::new().route(&web.url("/api/v1/topics/{topic}/config"), get(tab::<S>))
 }
+
+pub(crate) mod edit;
 
 #[cfg(test)]
 mod tests {

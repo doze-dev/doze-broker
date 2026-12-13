@@ -8,7 +8,7 @@ use crate::model::lab::{LabEnd, LabFirst, LabHome, LabRule};
 use crate::recorder::{errors, names};
 
 /// How long a rule that is over is kept on the Lab page: an hour. (The table keeps up to 200, however old.)
-pub const ENDED_FOR_MS: i64 = 3_600_000;
+pub(crate) const ENDED_FOR_MS: i64 = 3_600_000;
 
 fn end_of(why: EndedWhy) -> LabEnd {
     match why {
@@ -34,7 +34,7 @@ fn first_of(f: &FirstHit) -> LabFirst {
 
 /// A rule in force or over, for the pages. `ended`: why it is over, and when.
 #[must_use]
-pub fn rule_of(r: &Rule, ended: Option<(EndedWhy, i64)>) -> LabRule {
+pub(crate) fn rule_of(r: &Rule, ended: Option<(EndedWhy, i64)>) -> LabRule {
     let spec = &r.spec;
     let (delay_ms, code) = match spec.effect {
         Effect::Slow { delay_ms, .. } => (Some(delay_ms), None),
@@ -72,13 +72,13 @@ pub fn rule_of(r: &Rule, ended: Option<(EndedWhy, i64)>) -> LabRule {
 
 /// An ended rule.
 #[must_use]
-pub fn ended_of(e: &Ended) -> LabRule {
+pub(crate) fn ended_of(e: &Ended) -> LabRule {
     rule_of(&e.rule, Some((e.why, e.at_ms)))
 }
 
 /// The Lab page from the table and the rehearsals kept: what is in force, what ended in the last hour, what happened once.
 #[must_use]
-pub fn home(lab: &Lab) -> LabHome {
+pub(crate) fn home(lab: &Lab) -> LabHome {
     let table = lab.table();
     let now_ms = table.now_ms();
     let recent = |at: i64| now_ms.saturating_sub(at) <= ENDED_FOR_MS;
@@ -101,7 +101,7 @@ pub fn home(lab: &Lab) -> LabHome {
 
 /// One rule, in force or over, by its number.
 #[must_use]
-pub fn find(lab: &Lab, id: u32) -> Option<LabRule> {
+pub(crate) fn find(lab: &Lab, id: u32) -> Option<LabRule> {
     let table = lab.table();
     table
         .rule(id)

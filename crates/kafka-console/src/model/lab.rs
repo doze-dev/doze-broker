@@ -277,3 +277,5 @@ pub struct LabCompact {
     pub refused: Option<String>,
     pub off: bool,
 }
+
+pub(crate) mod guide;

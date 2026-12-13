@@ -9,7 +9,7 @@ mod table;
 
 /// How a result is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Class {
+pub(crate) enum Class {
     Ok,
     Warn,
     Bad,
@@ -19,7 +19,7 @@ pub enum Class {
 
 /// One error code.
 #[derive(Debug, Clone, Copy)]
-pub struct Row {
+pub(crate) struct Row {
     pub code: i16,
     /// Kafka's name for it, as clients print it.
     pub name: &'static str,
@@ -58,19 +58,19 @@ pub(crate) const UNKNOWN_WORDS: &str =
     "The server experienced an unexpected error when processing the request.";
 
 /// Every row, in code order.
-pub fn all() -> impl Iterator<Item = &'static Row> {
+pub(crate) fn all() -> impl Iterator<Item = &'static Row> {
     table::ROWS.iter()
 }
 
 /// The row of a code; `None` for 0 and for a code this broker never serves.
 #[must_use]
-pub fn of(code: i16) -> Option<&'static Row> {
+pub(crate) fn of(code: i16) -> Option<&'static Row> {
     all().find(|r| r.code == code)
 }
 
 /// The class of a code: zero is `Ok`, a code with no row is `Bad` (the broker said something it has no words for).
 #[must_use]
-pub fn class(code: i16) -> Class {
+pub(crate) fn class(code: i16) -> Class {
     if code == 0 {
         Class::Ok
     } else {
@@ -81,7 +81,7 @@ pub fn class(code: i16) -> Class {
 /// Kafka's name for a code: `NONE` for zero, a row's name, or `ERROR_<code>` for one with no row. Every page that names
 /// a code names it here.
 #[must_use]
-pub fn name(code: i16) -> String {
+pub(crate) fn name(code: i16) -> String {
     if code == 0 {
         "NONE".to_owned()
     } else {
@@ -92,13 +92,13 @@ pub fn name(code: i16) -> String {
 /// Kafka's own words for a code (its `Errors.java` text): a row's words, or `UNKNOWN_SERVER_ERROR`'s for a code with
 /// no row (zero included: there is nothing to describe).
 #[must_use]
-pub fn words(code: i16) -> &'static str {
+pub(crate) fn words(code: i16) -> &'static str {
     of(code).map_or(UNKNOWN_WORDS, |r| r.words)
 }
 
 /// `TOPIC_AUTHORIZATION_FAILED (29)`: a code by its name and number.
 #[must_use]
-pub fn named(code: i16) -> String {
+pub(crate) fn named(code: i16) -> String {
     format!("{} ({code})", name(code))
 }
 

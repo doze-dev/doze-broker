@@ -83,7 +83,7 @@ async fn where_it_has_to_stop_looking_it_says_so_and_never_claims_the_all_clear(
         "the near ones sort last and were not looked at"
     );
     // What Home says, built from that, says what it did not look at.
-    let mut v = kafka_console::fixtures::home(HomeState::Steady);
+    let mut v = kafka_console::market::home(HomeState::Steady);
     v.unchecked = seen.unchecked;
     let words = HomeResponse::new(v.clone()).words;
     assert_eq!(
@@ -95,7 +95,7 @@ async fn where_it_has_to_stop_looking_it_says_so_and_never_claims_the_all_clear(
         Some("5 open transactions were not checked.")
     );
     // And a cap that is met by what it found: "or more".
-    let mut a = kafka_console::fixtures::attention();
+    let mut a = kafka_console::market::attention();
     a.count = 2;
     v.state = HomeState::Attention(a);
     let words = HomeResponse::new(v).words;

@@ -9,7 +9,7 @@ const DAY: i64 = 86_400;
 
 /// How long, in the two largest units that matter: `41 s`, `2 min`, `3 h 5 min`, `3 d 4 h`. Negative is zero.
 #[must_use]
-pub fn span(secs: i64) -> String {
+pub(crate) fn span(secs: i64) -> String {
     let s = secs.max(0);
     let pair = |big: i64, big_unit: &str, rest: i64, small_unit: &str| {
         if rest == 0 {
@@ -31,13 +31,13 @@ pub fn span(secs: i64) -> String {
 
 /// [`span`] of milliseconds.
 #[must_use]
-pub fn span_ms(ms: i64) -> String {
+pub(crate) fn span_ms(ms: i64) -> String {
     span(ms / 1000)
 }
 
 /// Milliseconds as the rules of the probe write them: `2 ms`, `1.4 s`.
 #[must_use]
-pub fn millis(ms: u64) -> String {
+pub(crate) fn millis(ms: u64) -> String {
     if ms < 1000 {
         format!("{ms} ms")
     } else {
@@ -47,7 +47,7 @@ pub fn millis(ms: u64) -> String {
 
 /// A civil date and time (UTC) from milliseconds since the epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Civil {
+pub(crate) struct Civil {
     pub year: i64,
     pub month: u8,
     pub day: u8,
@@ -58,7 +58,7 @@ pub struct Civil {
 
 /// The days-to-civil algorithm of Howard Hinnant (public domain), for any `i64` of milliseconds that fits a year.
 #[must_use]
-pub fn civil(ms: i64) -> Civil {
+pub(crate) fn civil(ms: i64) -> Civil {
     let secs = ms.div_euclid(1000);
     let days = secs.div_euclid(DAY);
     let of_day = secs.rem_euclid(DAY);
@@ -88,7 +88,7 @@ const MONTHS: [&str; 12] = [
 
 /// `Nov 6 18:02 UTC`.
 #[must_use]
-pub fn date_time(ms: i64) -> String {
+pub(crate) fn date_time(ms: i64) -> String {
     let c = civil(ms);
     let month = MONTHS
         .get(usize::from(c.month).saturating_sub(1))
@@ -99,14 +99,14 @@ pub fn date_time(ms: i64) -> String {
 
 /// `22:13:33`, UTC.
 #[must_use]
-pub fn clock(ms: i64) -> String {
+pub(crate) fn clock(ms: i64) -> String {
     let c = civil(ms);
     format!("{:02}:{:02}:{:02}", c.hour, c.minute, c.second)
 }
 
 mod read;
 
-pub use read::{ago, hex_dump, hex_prefix, parse_time};
+pub(crate) use read::{ago, hex_dump, hex_prefix, parse_time};
 
 #[cfg(test)]
 mod tests;

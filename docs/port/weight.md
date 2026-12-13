@@ -940,3 +940,14 @@ console and the module. Measured on darwin arm64 against `main` the same hour: d
 (−32 B; `__text` 8,234,272 → 8,234,268), packages 142 → 142, idle 7,392 → 7,216 KB (medians of three; noise). The
 binary already linked kafka-wire, so the new edge adds no package; the moved code replaces copies rather than adding to
 them. The weight lines do not move.
+
+## The console's layout (2026-12-14)
+
+kafka-console's modules moved into folders by concept, the modules nothing outside needs became private (the dead code
+that showed was deleted), and the market world the tests answer from moved out of `src/` into `crates/kafka-console/market`
+behind the page traits, built only for tests (feature `market`, the old `examples`). The handlers are generic over the
+source; `start_on`, the binary's entry, takes a `Live` so that the console is built in kafka-console at `opt-level = "z"`
+and not in doze-kafka at 3 (built generically from the binary it was +554,432 B; behind `Box<dyn Source>` +149,760 B).
+Measured on darwin arm64 against `main` the same hour: doze-kafka 10,022,608 → 10,022,624 B (+16 B; `__text` 8,234,268 →
+8,234,652), packages 142 → 142, idle 7,184 → 7,232 KB (medians of three; noise). The release binary already carried no
+fixture code, so it does not shrink. The weight lines do not move.

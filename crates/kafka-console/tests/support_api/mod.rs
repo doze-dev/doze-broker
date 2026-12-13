@@ -11,10 +11,10 @@
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::base::Base;
-use kafka_console::limits::Limits;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
+use kafka_console::source::Live;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -23,8 +23,8 @@ use crate::support_write::{World, body};
 
 pub fn api(w: &World) -> Router {
     let live = Live::new(w.backend.clone(), w.facts.clone());
-    kafka_console::app::console(State::console(
-        Source::Live(Box::new(live)),
+    kafka_console::http::app::console(State::console(
+        live,
         &Base::root(),
         vec![],
         CancellationToken::new(),

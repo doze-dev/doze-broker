@@ -13,18 +13,18 @@ mod support;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::app::console;
-use kafka_console::base::Base;
-use kafka_console::limits::Limits;
-use kafka_console::source::Source;
-use kafka_console::state::State;
+use kafka_console::http::app::console;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
+use kafka_console::market::Market;
 use serde_json::Value;
 use support::{HOST, send};
 use tokio_util::sync::CancellationToken;
 
 fn app() -> Router {
     console(State::console(
-        Source::Fixture,
+        Market,
         &Base::new("/"),
         vec![],
         CancellationToken::new(),

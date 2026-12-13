@@ -9,15 +9,15 @@ use std::sync::Arc;
 use super::clip;
 
 /// The most topics one request keeps by name; the rest are counted.
-pub const TOPICS: usize = 20;
+pub(crate) const TOPICS: usize = 20;
 /// The most partitions kept for one topic.
-pub const PARTITIONS: usize = 8;
+pub(crate) const PARTITIONS: usize = 8;
 /// The most per-partition results kept; the rest are counted.
-pub const RESULTS: usize = 16;
+pub(crate) const RESULTS: usize = 16;
 
 /// A topic a request named, and some of its partitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TopicFact {
+pub(crate) struct TopicFact {
     /// Clipped, and shared with the results that name the same topic.
     pub name: Arc<str>,
     pub partitions: Vec<i32>,
@@ -27,7 +27,7 @@ pub struct TopicFact {
 
 /// One per-partition result of an answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PartResult {
+pub(crate) struct PartResult {
     /// Clipped, and shared with the topic of the request and the other results that name it.
     pub topic: Arc<str>,
     pub partition: i32,
@@ -40,7 +40,7 @@ pub struct PartResult {
 
 /// Everything a row keeps besides who, when and how long.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Facts {
+pub(crate) struct Facts {
     pub topics: Vec<TopicFact>,
     /// Topics past [`TOPICS`].
     pub topics_more: u32,
@@ -84,7 +84,7 @@ pub struct Facts {
 
 impl Facts {
     /// Names a topic with some of its partitions.
-    pub fn topic(&mut self, name: &str, partitions: impl IntoIterator<Item = i32>) {
+    pub(crate) fn topic(&mut self, name: &str, partitions: impl IntoIterator<Item = i32>) {
         if self.topics.iter().any(|t| &*t.name == name) {
             return;
         }
@@ -111,7 +111,7 @@ impl Facts {
 
     /// Makes room, once, for the topics and results a request or answer is about to name (up to the bounds), so the lists are
     /// not grown one step at a time.
-    pub fn expect(&mut self, topics: usize, results: usize) {
+    pub(crate) fn expect(&mut self, topics: usize, results: usize) {
         self.topics
             .reserve(topics.min(TOPICS.saturating_sub(self.topics.len())));
         self.results
@@ -121,7 +121,7 @@ impl Facts {
     /// The clipped name of `topic`, shared with the topic the request named when it is the same one: a result costs no copy
     /// of a name the row already holds.
     #[must_use]
-    pub fn shared(&self, topic: &str) -> Arc<str> {
+    pub(crate) fn shared(&self, topic: &str) -> Arc<str> {
         self.topics
             .iter()
             .map(|t| &t.name)
@@ -131,40 +131,40 @@ impl Facts {
     }
 
     /// Sets the group, clipped.
-    pub fn group(&mut self, group: &str) {
+    pub(crate) fn group(&mut self, group: &str) {
         if !group.is_empty() {
             self.group = Some(clip::name(group));
         }
     }
 
     /// Sets the member id, clipped.
-    pub fn member(&mut self, member: &str) {
+    pub(crate) fn member(&mut self, member: &str) {
         if !member.is_empty() {
             self.member = Some(clip::name(member));
         }
     }
 
     /// Sets the transactional id, clipped.
-    pub fn txn(&mut self, id: &str) {
+    pub(crate) fn txn(&mut self, id: &str) {
         if !id.is_empty() {
             self.txn_id = Some(clip::name(id));
         }
     }
 
     /// Sets what the request is about.
-    pub fn about(&mut self, what: &str) {
+    pub(crate) fn about(&mut self, what: &str) {
         self.what = clip::text(what);
     }
 
     /// Keeps the broker's own message, clipped.
-    pub fn say(&mut self, note: Option<&str>) {
+    pub(crate) fn say(&mut self, note: Option<&str>) {
         if self.note.is_none() {
             self.note = note.and_then(clip::text);
         }
     }
 
     /// Notes one result: the first non-zero code is the row's, and every failure is counted.
-    pub fn result(&mut self, topic: &str, partition: i32, code: i16, offset: Option<i64>) {
+    pub(crate) fn result(&mut self, topic: &str, partition: i32, code: i16, offset: Option<i64>) {
         self.part(code, |f| PartResult {
             topic: f.shared(topic),
             partition,
@@ -177,7 +177,7 @@ impl Facts {
 
     /// Notes one fully described result. `make` is called only when the result is kept, so a result past [`RESULTS`] is
     /// counted without its topic name being looked up or copied.
-    pub fn part(&mut self, code: i16, make: impl FnOnce(&Self) -> PartResult) {
+    pub(crate) fn part(&mut self, code: i16, make: impl FnOnce(&Self) -> PartResult) {
         self.error(code);
         if self.results.len() < RESULTS {
             let r = make(self);
@@ -188,7 +188,7 @@ impl Facts {
     }
 
     /// Notes an error code of the answer (the whole answer's, or one item's).
-    pub fn error(&mut self, code: i16) {
+    pub(crate) fn error(&mut self, code: i16) {
         if code != 0 {
             self.failed = self.failed.saturating_add(1);
             if self.code == 0 {
@@ -196,18 +196,12 @@ impl Facts {
             }
         }
     }
-
-    /// A short canonical text of the facts, for the golden files.
-    #[must_use]
-    pub fn canon(&self) -> String {
-        format!("{self:#?}")
-    }
 }
 
 /// Counts the records and batches in a Produce or Fetch payload from its batch headers alone: never a copy, never a read of
 /// a record. At most 64 batches are walked.
 #[must_use]
-pub fn batches(bytes: &[u8]) -> BatchSummary {
+pub(crate) fn batches(bytes: &[u8]) -> BatchSummary {
     const HEADER: usize = 61;
     let mut out = BatchSummary::default();
     let mut at = 0usize;
@@ -260,7 +254,7 @@ pub fn batches(bytes: &[u8]) -> BatchSummary {
 
 /// What the batch headers of a payload say.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct BatchSummary {
+pub(crate) struct BatchSummary {
     pub batches: u32,
     pub records: u32,
     pub bytes: u64,

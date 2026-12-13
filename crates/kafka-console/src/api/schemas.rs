@@ -16,30 +16,24 @@ use serde::Serialize;
 
 use super::topics::missing;
 use super::{error, json};
+use crate::http::state::Shared;
 use crate::schemas::{Schemas, named_topics};
-use crate::state::Shared;
+use crate::source::Source;
 
-#[path = "schemas_diff.rs"]
-pub mod diff;
-#[path = "schemas_fix.rs"]
+pub(crate) mod diff;
 mod fix;
-#[path = "schemas_layout.rs"]
-pub mod layout;
-#[path = "schemas_subject.rs"]
-pub mod subject;
-#[path = "schemas_try.rs"]
-pub mod try_it;
-#[path = "schemas_write.rs"]
-pub mod write;
+pub(crate) mod layout;
+pub(crate) mod subject;
+pub(crate) mod try_it;
+pub(crate) mod write;
 
-pub use layout::laid_out;
+pub(crate) use layout::laid_out;
 pub(crate) use subject::subject_of;
-pub use subject::{Holder, LevelWord, RefRow, SubjectResponse, VersionRow, VersionShown, levels};
 
 /// Why there is no registry, as the page says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct SchemasOff {
+pub(crate) struct SchemasOff {
     /// `Not running`, `Did not start`, `Not in this build`.
     pub title: String,
     pub reason: String,
@@ -50,7 +44,7 @@ pub struct SchemasOff {
 /// One subject in the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct SubjectRow {
+pub(crate) struct SubjectRow {
     pub subject: String,
     /// `AVRO`, `JSON`, `PROTOBUF` (of the latest version).
     pub kind: String,
@@ -77,7 +71,7 @@ pub struct SubjectRow {
 /// `GET /api/v1/schemas`: the list, or why there is none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct SchemasResponse {
+pub(crate) struct SchemasResponse {
     pub off: Option<SchemasOff>,
     /// `http://127.0.0.1:8081`.
     pub url: Option<String>,
@@ -136,7 +130,7 @@ pub(crate) fn off() -> Response {
 }
 
 /// The topic names (internal ones left out): what subjects are matched against.
-pub(crate) async fn topic_names(s: &Shared) -> Vec<String> {
+pub(crate) async fn topic_names<S: Source>(s: &Shared<S>) -> Vec<String> {
     s.source
         .topics("", false, None)
         .await
@@ -146,7 +140,7 @@ pub(crate) async fn topic_names(s: &Shared) -> Vec<String> {
         .collect()
 }
 
-async fn command(s: &Shared) -> String {
+async fn command<S: Source>(s: &Shared<S>) -> String {
     let data = s.source.home(None).await.instance.data_dir;
     if data.is_empty() {
         return "doze-kafka --schema-registry".to_owned();
@@ -159,7 +153,7 @@ async fn command(s: &Shared) -> String {
     format!("doze-kafka --data-dir {quoted} --schema-registry")
 }
 
-async fn list(State(s): State<Shared>) -> Response {
+async fn list<S: Source>(State(s): State<Shared<S>>) -> Response {
     let listen = s.source.listen();
     let topics = topic_names(&s).await;
     let example_topic = topics.iter().find(|t| !t.starts_with("__")).cloned();
@@ -231,30 +225,36 @@ pub(crate) fn no_subject(name: &str) -> Response {
 }
 
 /// The routes of the Schemas pages under `web`.
-pub fn routes(web: &crate::base::Base) -> axum::Router<Shared> {
+pub(crate) fn routes<S: Source>(web: &crate::http::base::Base) -> axum::Router<Shared<S>> {
     axum::Router::new()
-        .route(&web.url("/api/v1/schemas"), get(list))
+        .route(&web.url("/api/v1/schemas"), get(list::<S>))
         .route(
             &web.url("/api/v1/schemas/subjects/{subject}"),
-            get(subject::subject),
+            get(subject::subject::<S>),
         )
         .route(
             &web.url("/api/v1/schemas/subjects/{subject}/diff"),
-            get(diff::diff),
+            get(diff::diff::<S>),
         )
         .route(
             &web.url("/api/v1/schemas/subjects/{subject}/config"),
-            post(write::config),
+            post(write::config::<S>),
         )
         .route(
             &web.url("/api/v1/schemas/subjects/{subject}/delete"),
-            post(write::delete),
+            post(write::delete::<S>),
         )
-        .route(&web.url("/api/v1/schemas/check"), post(write::check))
-        .route(&web.url("/api/v1/schemas/register"), post(write::register))
-        .route(&web.url("/api/v1/schemas/try"), post(try_it::try_value))
+        .route(&web.url("/api/v1/schemas/check"), post(write::check::<S>))
+        .route(
+            &web.url("/api/v1/schemas/register"),
+            post(write::register::<S>),
+        )
+        .route(
+            &web.url("/api/v1/schemas/try"),
+            post(try_it::try_value::<S>),
+        )
         .route(
             &web.url("/api/v1/schemas/config"),
-            post(write::global_config),
+            post(write::global_config::<S>),
         )
 }

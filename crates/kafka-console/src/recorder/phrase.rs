@@ -2,7 +2,7 @@
 
 use kafka_wire::messages::ApiKey;
 
-use super::errors::{self, Class};
+use super::errors;
 use super::facts::Facts;
 use super::row::Row;
 use kafka_broker::amounts::{bytes, count, number};
@@ -32,7 +32,7 @@ fn first_target(f: &Facts) -> Option<(String, Option<String>)> {
 /// request touched (a group's commit names the group; a Metadata lists the other topics). `None` when the usual target already
 /// leads with a chosen topic.
 #[must_use]
-pub fn target_through(row: &Row, wanted: &[String]) -> Option<(String, Option<String>)> {
+pub(crate) fn target_through(row: &Row, wanted: &[String]) -> Option<(String, Option<String>)> {
     let f = &*row.facts;
     let hit: Vec<_> = f
         .topics
@@ -65,7 +65,7 @@ pub fn target_through(row: &Row, wanted: &[String]) -> Option<(String, Option<St
 
 /// The target column: what the request touched, and a second line.
 #[must_use]
-pub fn target(row: &Row) -> (String, Option<String>) {
+pub(crate) fn target(row: &Row) -> (String, Option<String>) {
     let f = &*row.facts;
     if let Some(group) = &f.group {
         let sub = match (f.generation, &f.member) {
@@ -96,7 +96,7 @@ pub fn target(row: &Row) -> (String, Option<String>) {
 
 /// What an answered request adds: `1 record`, `1 batch, 211 B`, `9 topics`; `None` when there is nothing to add.
 #[must_use]
-pub fn done(row: &Row) -> Option<String> {
+pub(crate) fn done(row: &Row) -> Option<String> {
     let f = &*row.facts;
     let each = row.count > 1;
     match row.api {
@@ -148,7 +148,7 @@ pub fn done(row: &Row) -> Option<String> {
 /// What a refused request says under its code: the broker's own message if it gave one, else a size for a batch that was too
 /// large, else our plain sentence for the code.
 #[must_use]
-pub fn refused(row: &Row) -> String {
+pub(crate) fn refused(row: &Row) -> String {
     let f = &*row.facts;
     if let Some(note) = f.record_note.as_ref().or(f.note.as_ref()) {
         return note.to_string();
@@ -159,22 +159,9 @@ pub fn refused(row: &Row) -> String {
     errors::of(row.code).map_or_else(String::new, |r| r.plain.to_owned())
 }
 
-/// The class's word.
-#[must_use]
-pub fn word(class: Class, closed: bool) -> &'static str {
-    match (class, closed) {
-        (_, true) => "Closed",
-        (Class::Ok, _) => "Done",
-        (Class::Warn, _) => "Told to retry",
-        (Class::Bad, _) => "Failed",
-        (Class::Refused, _) => "Refused",
-        (Class::Denied, _) => "Denied",
-    }
-}
-
 /// The second line of the took column.
 #[must_use]
-pub fn took_sub(row: &Row) -> Option<String> {
+pub(crate) fn took_sub(row: &Row) -> Option<String> {
     if row.count > 1 {
         return Some(if row.tooks.len() >= super::row::SAMPLES {
             "median of the last 64".to_owned()

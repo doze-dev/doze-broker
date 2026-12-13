@@ -7,9 +7,8 @@ mod build;
 mod flap;
 mod words;
 
-pub use build::{calm_of, causes_of, facts_of, generations_of, now_of, view_of};
-pub use flap::{NEEDS, WINDOW_MS, cycles, flap_of};
-pub use words::{ago_near, cause_phrase, last_clause, lasted, member_label};
+pub(crate) use build::{calm_of, facts_of, generations_of, view_of};
+pub(crate) use words::last_clause;
 
 #[cfg(test)]
 mod tests;

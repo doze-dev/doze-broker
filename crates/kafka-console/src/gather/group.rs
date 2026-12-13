@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kafka_broker::{GroupDetail, GroupKind};
 
+use self::read::{Commits, Described};
 use super::configs;
-use super::group_read::{self as read, Commits, Described};
 use crate::backend::Backend;
 use kafka_wire::lag::lag;
 
-use crate::lag::bar_percent;
+use crate::gather::lag::bar_percent;
 use crate::model::{
     GroupHead, GroupLagView, GroupMemberRow, GroupPhase, GroupProtocol, GroupRebalance,
     GroupShareView, LagRow, LagState, LagTopic, ShareRow,
@@ -21,7 +21,7 @@ const MOST_CHIPS: usize = 8;
 
 /// What a group page reads before it decides what to say.
 #[derive(Debug, Clone)]
-pub struct Loaded {
+pub(crate) struct Loaded {
     pub described: Option<Described>,
     pub detail: Option<GroupDetail>,
     pub commits: Commits,
@@ -30,7 +30,7 @@ pub struct Loaded {
 }
 
 /// Asks the broker about one group; `None` if nothing knows it (or the console may not describe it).
-pub async fn load(b: &Backend, id: &str) -> Option<Loaded> {
+pub(crate) async fn load(b: &Backend, id: &str) -> Option<Loaded> {
     let ids = [id.to_owned()];
     let described = read::describe(b, &ids).await.remove(id);
     let detail = b.group_detail(id).await;
@@ -113,7 +113,7 @@ fn chips(all: &[read::Listed], this: &str) -> Vec<String> {
 }
 
 /// The topics a group is about: committed on, held by a member, or subscribed to.
-pub fn topics_of(l: &Loaded) -> BTreeSet<String> {
+pub(crate) fn topics_of(l: &Loaded) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = l.commits.keys().map(|(t, _)| t.clone()).collect();
     if let Some(d) = &l.described {
         out.extend(d.subscribed.iter().cloned());
@@ -137,7 +137,7 @@ fn holders(l: &Loaded, topic: &str) -> Vec<String> {
 }
 
 /// The block of one topic: a row for each of its partitions.
-pub fn block(
+pub(crate) fn block(
     name: &str,
     l: &Loaded,
     count: Option<usize>,
@@ -198,11 +198,11 @@ pub fn block(
 }
 
 /// The configs a lag table says something about, by topic: whether it compacts and the retention it sets itself.
-pub type Cfgs = HashMap<String, (bool, Option<i64>)>;
+pub(crate) type Cfgs = HashMap<String, (bool, Option<i64>)>;
 
 /// The blocks of the lag table from what was read (the pure half).
 #[must_use]
-pub fn topic_blocks(
+pub(crate) fn topic_blocks(
     l: &Loaded,
     counts: &BTreeMap<String, usize>,
     ends: &HashMap<(String, i32), i64>,
@@ -263,7 +263,7 @@ pub fn lag_state(topics: &[LagTopic], expiring: bool) -> LagState {
 
 /// What was read besides the group itself: the groups there are, the partitions of each topic, where logs end, topic configs.
 #[derive(Debug, Clone, Copy)]
-pub struct Seen<'a> {
+pub(crate) struct Seen<'a> {
     pub all: &'a [read::Listed],
     pub counts: &'a BTreeMap<String, usize>,
     pub ends: &'a HashMap<(String, i32), i64>,
@@ -272,7 +272,7 @@ pub struct Seen<'a> {
 
 /// The whole of one group from what was read: the pure half of [`group`] (the fixtures run it too).
 #[must_use]
-pub fn assemble(id: &str, l: &Loaded, seen: &Seen<'_>, expiring: bool) -> GroupLagView {
+pub(crate) fn assemble(id: &str, l: &Loaded, seen: &Seen<'_>, expiring: bool) -> GroupLagView {
     let topics = topic_blocks(l, seen.counts, seen.ends, seen.cfgs);
     let mut head = head(id, l, chips(seen.all, id), &topics);
     if head.protocol == GroupProtocol::Consumer {
@@ -295,7 +295,7 @@ pub fn assemble(id: &str, l: &Loaded, seen: &Seen<'_>, expiring: bool) -> GroupL
 
 /// A share group's share-partitions as its page shows them, with the log's end and the lag from the start.
 #[must_use]
-pub fn share_view(
+pub(crate) fn share_view(
     v: &kafka_broker::ShareGroupView,
     ends: &HashMap<(String, i32), i64>,
 ) -> GroupShareView {
@@ -388,7 +388,11 @@ pub async fn group(b: &Backend, id: &str, expiring: bool) -> Option<GroupLagView
         view.streams = b
             .streams_group(id)
             .await
-            .map(|s| super::group_streams::streams_view(&s, &counts));
+            .map(|s| super::group::streams::streams_view(&s, &counts));
     }
     Some(view)
 }
+
+pub(crate) mod read;
+pub(crate) mod streams;
+pub(crate) mod write;

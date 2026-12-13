@@ -3,17 +3,17 @@
 
 use kafka_broker::{Instance, Intervals, LastStop};
 
-use super::settings_configs::{BrokerConfigs, of_broker, set_count};
-use super::settings_live::{last_round, soonest_expiry, speaking};
+use super::settings::configs::{BrokerConfigs, of_broker, set_count};
+use super::settings::live::{last_round, soonest_expiry, speaking};
 use crate::backend::Backend;
 use crate::facts::Facts;
-use crate::facts_start::StartFacts;
+use crate::facts::start::StartFacts;
 use crate::format::{date_time, span};
 use crate::model::{
     SettingsApi, SettingsConfigs, SettingsData, SettingsHead, SettingsHeard, SettingsInterval,
     SettingsIntervals, SettingsProfile, SettingsRound, SettingsView, SettingsWeight, StopView,
 };
-use crate::settings_words::{family_of, flag_duration, spoken, versions};
+use crate::words::settings::{family_of, flag_duration, spoken, versions};
 
 fn api_rows(list: &[kafka_wire::profile::Advertised]) -> Vec<SettingsApi> {
     let mut rows: Vec<(usize, SettingsApi)> = list
@@ -36,7 +36,7 @@ fn api_rows(list: &[kafka_wire::profile::Advertised]) -> Vec<SettingsApi> {
 
 /// The version profile: what ApiVersions offers now, what SASL would add, what this Kafka has that is not offered.
 #[must_use]
-pub fn profile(b: &Backend, facts: &Facts, heard: &[SettingsHeard]) -> SettingsProfile {
+pub(crate) fn profile(b: &Backend, facts: &Facts, heard: &[SettingsHeard]) -> SettingsProfile {
     let sasl_on = !facts.sasl.is_empty();
     let now = b.apis_offered(sasl_on);
     let with = b.apis_offered(true);
@@ -87,7 +87,7 @@ fn interval(
 
 /// The intervals table, from the flags' values the broker holds.
 #[must_use]
-pub fn intervals(
+pub(crate) fn intervals(
     i: &Intervals,
     start: &StartFacts,
     live: (Option<SettingsRound>, Option<(String, String)>),
@@ -180,7 +180,7 @@ fn interval_rows(
 /// The offsets-retention row says how long that is in words, from the value itself, and which group's offsets the sweep takes
 /// first and in how long (`soonest`: the group and the span, where some group has a date).
 #[must_use]
-pub fn offsets_note(i: &Intervals, soonest: Option<&(String, String)>) -> String {
+pub(crate) fn offsets_note(i: &Intervals, soonest: Option<&(String, String)>) -> String {
     let kept = if i.offsets_retention.is_zero() {
         "kept for ever".to_owned()
     } else {
@@ -237,7 +237,7 @@ fn weight(i: Option<&Instance>, start: &StartFacts, counts: (usize, usize)) -> S
 }
 
 /// The page.
-pub async fn settings(
+pub(crate) async fn settings(
     b: &Backend,
     (facts, start): (&Facts, &StartFacts),
     heard: &[SettingsHeard],
@@ -297,6 +297,11 @@ pub async fn settings(
         flags: start.flags.clone(),
     }
 }
+
+pub(crate) mod configs;
+pub(crate) mod edit;
+pub(crate) mod live;
+pub(crate) mod refuse;
 
 #[cfg(test)]
 mod tests;

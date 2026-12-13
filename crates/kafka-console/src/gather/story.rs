@@ -1,5 +1,5 @@
 //! The Story of a group: the group page's own data, and what the group's ring of notes says. Over a live broker the notes
-//! are `ConsoleView::group_events` as the console's principal; over the fixtures they are the market's (`fixtures_story`).
+//! are `ConsoleView::group_events` as the console's principal; over the fixtures they are the market's (`market::story`).
 
 use kafka_broker::GroupEvents;
 
@@ -14,7 +14,7 @@ const MOST_OTHERS: usize = 6;
 /// The Story page from what was read (the pure half; the fixtures run it too): `others` are the notes of the other
 /// groups, for the contrast card.
 #[must_use]
-pub fn assemble(
+pub(crate) fn assemble(
     lag: GroupLagView,
     events: Option<&GroupEvents>,
     others: &[(String, GroupEvents)],
@@ -39,7 +39,7 @@ fn calmest(
 }
 
 /// The Story of `id`, or `None` if there is no such group (or the console may not describe it).
-pub async fn story(b: &Backend, id: &str) -> Option<StoryView> {
+pub(crate) async fn story(b: &Backend, id: &str) -> Option<StoryView> {
     let lag = group(b, id, false).await?;
     let events = b.group_events(id).await;
     let mut others = Vec::new();

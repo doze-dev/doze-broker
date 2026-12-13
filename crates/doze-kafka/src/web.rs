@@ -26,7 +26,7 @@ pub(crate) struct Bound {
 
 /// A console that is serving.
 #[derive(Debug)]
-pub(crate) struct Serving(kafka_console::Running);
+pub(crate) struct Serving(kafka_console::Running<kafka_console::Live>);
 
 /// Where the console listens, from `--console-addr`: a host name is resolved, an empty host is every interface.
 async fn resolve(addr: &str) -> Result<SocketAddr> {
@@ -109,8 +109,8 @@ fn start_facts(
     console: &Console,
     addr: &SocketAddr,
     flags: Vec<kafka_console::model::SettingsFlag>,
-) -> kafka_console::facts_start::StartFacts {
-    kafka_console::facts_start::StartFacts {
+) -> kafka_console::facts::start::StartFacts {
+    kafka_console::facts::start::StartFacts {
         flags,
         console_addr: Some(addr.to_string()),
         #[cfg(feature = "tls")]
@@ -128,11 +128,11 @@ fn start_facts(
 /// The door a console served beyond loopback has without `--console-unprotected`: the start let it be only because nothing
 /// guarded the broker, and only the ACLs can change that later, so it closes to other machines while there are any.
 /// `None` for a loopback console and for one the person accepted with `--console-unprotected`.
-fn door(console: &Console, addr: &SocketAddr) -> Option<kafka_console::door::Door> {
+fn door(console: &Console, addr: &SocketAddr) -> Option<kafka_console::http::door::Door> {
     if addr.ip().is_loopback() || console.unprotected {
         return None;
     }
-    let path = kafka_console::base::Base::new(&console.prefix).url("/");
+    let path = kafka_console::http::base::Base::new(&console.prefix).url("/");
     // A console on every interface is on loopback too; one on a single address is not.
     let local = match addr.ip() {
         std::net::IpAddr::V4(ip) if ip.is_unspecified() => {
@@ -143,7 +143,7 @@ fn door(console: &Console, addr: &SocketAddr) -> Option<kafka_console::door::Doo
         }
         _ => None,
     };
-    Some(kafka_console::door::Door { local })
+    Some(kafka_console::http::door::Door { local })
 }
 
 /// What the console is given beside the broker: the recorder, the flags, the Lab's fault table and the registry.
@@ -181,7 +181,7 @@ impl Bound {
         if let Some(door) = door(console, &addr) {
             live = live.with_door(door);
         }
-        let source = kafka_console::Source::Live(Box::new(live));
+        let source = live;
         let settings = kafka_console::Settings {
             addr,
             prefix: console.prefix.clone(),

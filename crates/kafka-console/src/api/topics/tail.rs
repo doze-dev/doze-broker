@@ -13,17 +13,18 @@ use serde::Serialize;
 
 use super::{fields, no_topic, valid};
 use crate::api::error;
-use crate::form::get as field;
+use crate::http::form::get as field;
+use crate::http::state::Shared;
 use crate::model::{MessageQuery, RecordRow};
-use crate::state::Shared;
+use crate::source::Source;
 
 /// The most records a Messages tail looks at in one look.
-pub const TAIL_WINDOW: usize = crate::stream::MESSAGES_WINDOW;
+pub(crate) const TAIL_WINDOW: usize = crate::tail::stream::MESSAGES_WINDOW;
 
 /// One event of the Messages tail: the rows a look found that the page did not have, newest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TailRows {
+pub(crate) struct TailRows {
     pub rows: Vec<RecordRow>,
 }
 
@@ -37,7 +38,7 @@ struct Follow {
 
 impl Follow {
     /// One look: the rows that are new since the last one (`None`: nothing new, nothing is sent).
-    async fn look(&mut self, s: &Shared) -> Option<(i64, Vec<RecordRow>)> {
+    async fn look<S: Source>(&mut self, s: &Shared<S>) -> Option<(i64, Vec<RecordRow>)> {
         let view = s
             .source
             .messages(&self.topic, self.q.clone(), vec![])
@@ -63,13 +64,13 @@ impl Follow {
 /// `GET /api/v1/tail/messages?topic=&pace=&since=&partition=&isolation=`: the Messages tail, server-paced
 /// (`pace` seconds between looks, 1 to 30) and coalesced: an event only when a look found new rows, its `id` the cursor
 /// to resume from (`Last-Event-ID` on a reconnect, else `since`), so a reconnect brings what it missed and nothing twice.
-pub(super) async fn tail_messages(
-    State(s): State<Shared>,
+pub(super) async fn tail_messages<S: Source>(
+    State(s): State<Shared<S>>,
     RawQuery(q): RawQuery,
     headers: HeaderMap,
 ) -> Response {
     let f = fields(q.as_deref());
-    let topic = crate::form::text(&f, "topic").to_owned();
+    let topic = crate::http::form::text(&f, "topic").to_owned();
     if !valid(&topic) {
         return no_topic(&topic);
     }
@@ -94,7 +95,7 @@ pub(super) async fn tail_messages(
     let Ok(permit) = Arc::clone(&s.streams).try_acquire_owned() else {
         return crate::api::busy("The console has as many event streams open as it allows.");
     };
-    let pace = crate::stream::pace_of(field(&f, "pace"));
+    let pace = crate::tail::stream::pace_of(field(&f, "pace"));
     let follow = Follow {
         topic,
         q: query,
@@ -125,7 +126,7 @@ pub(super) async fn tail_messages(
     Sse::new(ready.chain(rest))
         .keep_alive(
             KeepAlive::new()
-                .interval(crate::stream::KEEP_ALIVE)
+                .interval(crate::tail::stream::KEEP_ALIVE)
                 .text("keep-alive"),
         )
         .into_response()

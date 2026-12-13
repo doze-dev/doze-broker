@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::group::read;
 use super::group::{Loaded, block, topics_of};
-use super::group_read as read;
 use crate::backend::Backend;
 use crate::model::{
     GroupAttention, GroupPhase, GroupProtocol, GroupRow, GroupStates, GroupsView, LagTopic, RowLag,
@@ -17,7 +17,7 @@ pub const MOST_ROWS: usize = 100;
 
 /// A group as the list reads it.
 #[derive(Debug, Clone)]
-pub struct Entry {
+pub(crate) struct Entry {
     pub listed: read::Listed,
     pub loaded: Loaded,
 }
@@ -56,7 +56,7 @@ fn row_lag(topics: &[LagTopic], any_commit: bool) -> RowLag {
 
 /// How many groups are in each state: all, stable, rebalancing, empty.
 #[must_use]
-pub fn counts(phases: &[GroupPhase]) -> [usize; 4] {
+pub(crate) fn counts(phases: &[GroupPhase]) -> [usize; 4] {
     let n = |f: fn(GroupPhase) -> bool| phases.iter().filter(|p| f(**p)).count();
     [
         phases.len(),
@@ -68,7 +68,7 @@ pub fn counts(phases: &[GroupPhase]) -> [usize; 4] {
 
 /// The phase and protocol a group is in, from what the protocol said of it.
 #[must_use]
-pub fn phase_of(listed: &read::Listed, loaded: &Loaded) -> (GroupPhase, GroupProtocol) {
+pub(crate) fn phase_of(listed: &read::Listed, loaded: &Loaded) -> (GroupPhase, GroupProtocol) {
     let d = loaded.described.as_ref();
     let state = loaded
         .detail
@@ -109,7 +109,7 @@ fn row(e: &Entry, topics: &[LagTopic]) -> GroupRow {
 /// The rebalancing group the page's one callout is about, among `entries`. The callout is about the broker and not about the
 /// state chip, so the caller gives it every group the name filter matched, not only those the chip shows.
 #[must_use]
-pub fn attention(entries: &[Entry]) -> Option<GroupAttention> {
+pub(crate) fn attention(entries: &[Entry]) -> Option<GroupAttention> {
     entries.iter().find_map(|e| {
         let (phase, protocol) = phase_of(&e.listed, &e.loaded);
         if protocol != GroupProtocol::Classic || phase != GroupPhase::Rebalancing {
@@ -130,7 +130,7 @@ pub fn attention(entries: &[Entry]) -> Option<GroupAttention> {
 /// group the name filter matched (for the chips), `total` how many groups there are.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
-pub fn view(
+pub(crate) fn view(
     filter: &str,
     state: &GroupStates,
     total: usize,

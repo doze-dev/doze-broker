@@ -2,10 +2,13 @@
 
 use std::collections::BTreeMap;
 
+use super::log::{
+    CompactDialog, CompactDone, LogResponse, LogToCome, ProducersResponse, TxnResponse,
+};
+use super::tail::TailRows;
 use super::*;
+use crate::api::topics::ruler::{Cell, Key, Mark, Ruler, RulerCell};
 use crate::api::types::one;
-use crate::log_ruler::{Cell, Key, Mark, Ruler, RulerCell};
-use crate::log_words::{Expiry, Rule, RuleTone};
 use crate::model::{
     CallVersions, HeaderRow, Hold, Kind, LogCleaner, LogCompaction, LogDurability, LogLimit,
     LogMoved, LogOther, LogOtherLink, LogPass, LogPlanner, LogRetentionView, LogRound, LogRules,
@@ -13,6 +16,8 @@ use crate::model::{
     ProdBatch, ProdCell, ProdRow, ProdTail, ProdTxn, ProducersView, Reach, Reading, RecordRow,
     RecordTxn, Shown, Standing, TabCounts, TopicRow, TxnPart, TxnRow, TxnView,
 };
+use crate::words::log::planner::RuleTone;
+use crate::words::log::{Expiry, Rule};
 use ts_rs::Config;
 
 pub(crate) fn all(cfg: &Config, out: &mut BTreeMap<String, String>) {
@@ -38,8 +43,8 @@ pub(crate) fn all(cfg: &Config, out: &mut BTreeMap<String, String>) {
     one::<crate::tail::TailRecord>(cfg, out);
     one::<crate::tail::TopicsTailBatch>(cfg, out);
     // The topic page's Empty.
-    one::<crate::api::topic_admin::EmptyRecordsForm>(cfg, out);
-    one::<crate::api::topic_admin::RecordsEmptiedAnswer>(cfg, out);
+    one::<crate::api::writes::admin::EmptyRecordsForm>(cfg, out);
+    one::<crate::api::writes::admin::RecordsEmptiedAnswer>(cfg, out);
     one::<crate::empty_records::EmptyRecordsView>(cfg, out);
     one::<crate::empty_records::EmptyPart>(cfg, out);
     one::<crate::empty_records::EmptyGroup>(cfg, out);
