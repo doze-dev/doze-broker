@@ -19,18 +19,19 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::app::console;
-use kafka_console::base::Base;
-use kafka_console::limits::Limits;
+use kafka_console::http::app::console;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
+use kafka_console::market::Market;
 use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
 use kafka_wire::messages::{ApiKey, MetadataRequest};
 use serde_json::Value;
 use support::{HOST, send};
 use support_lab::{Raw, fetch_req, lab_world, produce_req};
 use tokio_util::sync::CancellationToken;
 
-fn app_of(source: Source) -> Router {
+fn app_of<S: Source>(source: S) -> Router {
     console(State::console(
         source,
         &Base::root(),
@@ -88,7 +89,7 @@ async fn the_guide_teaches_and_its_recipes_name_the_brokers_own_topic_and_app() 
     let live = Live::new(l.w.backend.clone(), l.w.facts.clone())
         .with_recorder(Arc::clone(&l.rec))
         .with_lab(Arc::clone(l.lab.table()));
-    let app = app_of(Source::Live(Box::new(live)));
+    let app = app_of(live);
     let mut c = Raw::connect(&l.w, "payments").await;
     for _ in 0..3 {
         c.try_call(ApiKey::Produce, 9, &produce_req("orders"))
@@ -133,7 +134,7 @@ async fn the_guide_teaches_and_its_recipes_name_the_brokers_own_topic_and_app() 
         "{v}"
     );
     // The fixtures have no Lab: the words, no recipe.
-    let (s, g) = json(&app_of(Source::Fixture), get("/api/v1/lab/guide")).await;
+    let (s, g) = json(&app_of(Market), get("/api/v1/lab/guide")).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(g["rehearsals"].as_array().unwrap().len(), 6);
     assert!(g["recipes"].as_array().unwrap().is_empty());
@@ -148,7 +149,7 @@ async fn stop_all_ends_every_rule_and_live_filters_by_the_lab_tag() {
     let live = Live::new(l.w.backend.clone(), l.w.facts.clone())
         .with_recorder(Arc::clone(&l.rec))
         .with_lab(Arc::clone(l.lab.table()));
-    let app = app_of(Source::Live(Box::new(live)));
+    let app = app_of(live);
     let mut ids = Vec::new();
     for (kind, fields) in [
         (
@@ -208,7 +209,7 @@ async fn stop_all_ends_every_rule_and_live_filters_by_the_lab_tag() {
     assert_eq!(v["stopped"], 0, "nothing left to stop");
     // Without the Lab, Stop all says so.
     let (s, v) = json(
-        &app_of(Source::Fixture),
+        &app_of(Market),
         post("/api/v1/lab/stop-all", &serde_json::json!({})),
     )
     .await;

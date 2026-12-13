@@ -6,12 +6,12 @@ use kafka_storage::SegmentWalk;
 use super::meta;
 use crate::backend::Backend;
 use crate::format::span_ms;
-use crate::log_words::{expiry, pct, ratio_text};
 use crate::model::{
     Cleanup, LogCleaner, LogCompaction, LogDurability, LogLimit, LogMoved, LogOther, LogOtherLink,
     LogPass, LogPlanner, LogRetentionView, LogRound, LogRules, LogSegment, LogState, LogStop,
     LogTombstone, LogView,
 };
+use crate::words::log::{expiry, pct, ratio_text};
 use kafka_broker::amounts::{bytes, count, number};
 
 /// How many other topics the page lists.

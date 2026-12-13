@@ -7,16 +7,10 @@ mod config;
 mod connect;
 mod consumers;
 mod data;
-mod group_share;
-mod group_span;
-mod group_states;
-mod group_streams;
 mod groups;
 mod home;
 pub mod lab;
-pub mod lab_guide;
 pub mod live;
-mod live_clients;
 mod log;
 mod messages;
 mod producers;
@@ -41,12 +35,12 @@ pub use data::{
 pub use home::{
     Attention, HeldBack, HomeState, HomeView, InstanceView, OfflinePartition, StopView,
 };
+pub use live::clients::{
+    ClientRow, ClientsView, Facet, Facets, FirstView, GroupWireView, SpokeView,
+};
 pub use live::{
     LiveState, LiveView, WIRE_LIMIT, WIRE_MOST, WireClass, WireDetail, WirePart, WireQuery,
     WireRefusal, WireRow, WireWindow,
-};
-pub use live_clients::{
-    ClientRow, ClientsView, Facet, Facets, FirstView, GroupWireView, SpokeView,
 };
 pub use log::{
     LogCleaner, LogCompaction, LogDurability, LogLimit, LogMoved, LogOther, LogOtherLink, LogPass,
@@ -79,9 +73,9 @@ pub use story::{
     StoryLast, StoryLeft, StoryNow, StoryParts, StoryRule, StoryTone, StoryView, StoryWho,
 };
 
-pub use group_share::{GroupShareView, ShareRow};
-pub use group_states::GroupStates;
-pub use group_streams::{
+pub use groups::share::{GroupShareView, ShareRow};
+pub use groups::states::GroupStates;
+pub use groups::streams::{
     GroupStreamsView, StreamsInternalTopic, StreamsMemberRow, StreamsNotReady, StreamsRoles,
     StreamsSubtopologyRow, StreamsTopicKind,
 };

@@ -13,14 +13,15 @@ use serde::Serialize;
 use super::{no_topic, valid};
 use crate::api::json;
 use crate::api::schemas::laid_out;
+use crate::http::state::Shared;
 use crate::model::MessageQuery;
 use crate::schemas::named_topics;
-use crate::state::Shared;
+use crate::source::Source;
 
 /// A subject a topic uses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TopicSubject {
+pub(crate) struct TopicSubject {
     pub subject: String,
     /// `value`, `key`, `record` (named for a record on this topic), or `carried` (only its ids are on the records).
     pub position: String,
@@ -37,7 +38,7 @@ pub struct TopicSubject {
 /// `GET /api/v1/topics/{topic}/schemas`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TopicSchemas {
+pub(crate) struct TopicSchemas {
     pub topic: String,
     /// Why there is no registry, when there is none.
     pub off: Option<String>,
@@ -99,7 +100,7 @@ fn holder<'a>(subjects: &'a [String], topic: &str) -> Option<&'a String> {
 }
 
 /// The tab's answer with no registry: why there is none.
-fn off_answer(s: &Shared, topic: String) -> Response {
+fn off_answer<S: Source>(s: &Shared<S>, topic: String) -> Response {
     let why = match s.source.schemas() {
         crate::schemas::Schemas::Off(o) => o.reason(),
         crate::schemas::Schemas::On { .. } => String::new(),
@@ -116,7 +117,10 @@ fn off_answer(s: &Shared, topic: String) -> Response {
     )
 }
 
-pub(crate) async fn schemas(State(s): State<Shared>, Path(name): Path<String>) -> Response {
+pub(crate) async fn schemas<S: Source>(
+    State(s): State<Shared<S>>,
+    Path(name): Path<String>,
+) -> Response {
     if !valid(&name) {
         return no_topic(&name);
     }
@@ -183,7 +187,10 @@ pub(crate) async fn schemas(State(s): State<Shared>, Path(name): Path<String>) -
 
 /// The subject of each topic's values (else keys), for the topics list.
 #[must_use]
-pub fn list_subjects(s: &crate::schemas::Schemas, topics: &[String]) -> Vec<(String, String)> {
+pub(crate) fn list_subjects(
+    s: &crate::schemas::Schemas,
+    topics: &[String],
+) -> Vec<(String, String)> {
     let Some(r) = s.registry() else {
         return Vec::new();
     };

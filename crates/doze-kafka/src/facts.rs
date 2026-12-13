@@ -190,7 +190,7 @@ fn flag_of(arg: &Arg, group: &str, matches: &ArgMatches) -> SettingsFlag {
         what: arg
             .get_help()
             .map_or_else(String::new, |h| first_sentence(&h.to_string())),
-        dynamic: kafka_console::settings_words::flag_dynamic(&long).map(str::to_owned),
+        dynamic: kafka_console::words::settings::flag_dynamic(&long).map(str::to_owned),
         name: long,
     }
 }

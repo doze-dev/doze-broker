@@ -10,7 +10,7 @@ use crate::model::lab::LabKind;
 use crate::recorder::{errors, names};
 
 /// The error codes the Fail form offers, with the words under each (three).
-pub const CODES: [(i16, &str); 3] = [
+pub(crate) const CODES: [(i16, &str); 3] = [
     (
         7,
         "The broker took too long. Clients retry; most treat it as a normal hiccup.",
@@ -26,7 +26,7 @@ pub const CODES: [(i16, &str); 3] = [
 ];
 
 /// How often a rule fires, as the list in the form writes it: its value and its words.
-pub const SHARES: [(&str, &str); 10] = [
+pub(crate) const SHARES: [(&str, &str); 10] = [
     ("every", "Every request"),
     ("2", "1 in 2"),
     ("3", "1 in 3"),
@@ -40,7 +40,7 @@ pub const SHARES: [(&str, &str); 10] = [
 ];
 
 /// How long a rule lasts, as the form's choices write it: minutes and words.
-pub const ENDS: [(u64, &str); 5] = [
+pub(crate) const ENDS: [(u64, &str); 5] = [
     (1, "1 min"),
     (5, "5 min"),
     (10, "10 min"),
@@ -50,7 +50,7 @@ pub const ENDS: [(u64, &str); 5] = [
 
 /// The share a form value names.
 #[must_use]
-pub fn share_of(value: &str) -> Option<Share> {
+pub(crate) fn share_of(value: &str) -> Option<Share> {
     match value {
         "every" => Some(Share::Every),
         v => {
@@ -71,7 +71,7 @@ pub fn share_of(value: &str) -> Option<Share> {
 
 /// `1 in 4`, `every request`, `a random 10 %`: how often, as the tables write it.
 #[must_use]
-pub fn share_words(s: Share) -> String {
+pub(crate) fn share_words(s: Share) -> String {
     match s {
         Share::Every => "every request".to_owned(),
         Share::EveryNth(n) => format!("1 in {n}"),
@@ -81,7 +81,7 @@ pub fn share_words(s: Share) -> String {
 
 /// `Produce`, `Produce and Fetch`, `any`.
 #[must_use]
-pub fn apis_words(apis: &[ApiKey]) -> String {
+pub(crate) fn apis_words(apis: &[ApiKey]) -> String {
     let names: Vec<&str> = apis.iter().map(|a| names::api(*a)).collect();
     match names.as_slice() {
         [] => "any".to_owned(),
@@ -92,7 +92,7 @@ pub fn apis_words(apis: &[ApiKey]) -> String {
 
 /// What the matcher names, as a phrase after "to": `orders`, `orders-1`, `orders and payments`; empty when it names no topic.
 #[must_use]
-pub fn topics_words(m: &Matcher) -> String {
+pub(crate) fn topics_words(m: &Matcher) -> String {
     let topics: Vec<&str> = m.topics.iter().map(|t| t.as_str()).collect();
     let base = match topics.as_slice() {
         [] => String::new(),
@@ -131,7 +131,7 @@ fn requests(spec: &Spec) -> String {
 
 /// What a rule does, in a sentence: `+400 ms on 1 in 4 Produce requests to orders.` It holds no number that follows the broker.
 #[must_use]
-pub fn sentence(spec: &Spec) -> String {
+pub(crate) fn sentence(spec: &Spec) -> String {
     let to = topics_words(&spec.matcher);
     let to = if to.is_empty() {
         String::new()
@@ -175,7 +175,7 @@ pub fn sentence(spec: &Spec) -> String {
 /// the broker's [`LONGEST_NAME`] with an ellipsis: a topic or client name may be longer than a rule's name may be, and a
 /// default the broker refuses would make the rule impossible to start without typing a name.
 #[must_use]
-pub fn default_name(spec: &Spec) -> String {
+pub(crate) fn default_name(spec: &Spec) -> String {
     let whole = whole_name(spec);
     if whole.chars().count() <= LONGEST_NAME {
         return whole;
@@ -222,7 +222,7 @@ fn plural_of(word: &str) -> String {
 
 /// `10 min`, `1 hour`, `45 s`.
 #[must_use]
-pub fn ttl_words(ttl: Duration) -> String {
+pub(crate) fn ttl_words(ttl: Duration) -> String {
     let s = ttl.as_secs();
     if s < 60 {
         format!("{s} s")
@@ -237,7 +237,7 @@ pub fn ttl_words(ttl: Duration) -> String {
 
 /// The kind of a rule.
 #[must_use]
-pub fn kind_of(e: Effect) -> LabKind {
+pub(crate) fn kind_of(e: Effect) -> LabKind {
     match e {
         Effect::Slow { .. } => LabKind::Slow,
         Effect::Fail { .. } => LabKind::Fail,
@@ -247,7 +247,7 @@ pub fn kind_of(e: Effect) -> LabKind {
 
 /// What the engine refused, in a sentence.
 #[must_use]
-pub fn refused_words(e: AddError) -> String {
+pub(crate) fn refused_words(e: AddError) -> String {
     match e {
         AddError::TooMany => {
             "The Lab holds 50 rules at once. Clear one, or wait for one to end.".to_owned()
@@ -274,7 +274,7 @@ pub fn refused_words(e: AddError) -> String {
 
 /// What the wire shows for a request a rule touched: the words for the preview.
 #[must_use]
-pub fn wire_words(spec: &Spec) -> String {
+pub(crate) fn wire_words(spec: &Spec) -> String {
     let api = spec
         .matcher
         .apis
@@ -294,7 +294,7 @@ pub fn wire_words(spec: &Spec) -> String {
 /// What a rule will do, in plain words, for the dialog's preview: `Every Produce request to orders from payments will wait
 /// 800 ms longer before the broker answers. It ends after 10 min, or when you remove it.` Made from the form alone.
 #[must_use]
-pub fn plain(spec: &Spec) -> String {
+pub(crate) fn plain(spec: &Spec) -> String {
     let m = &spec.matcher;
     let api = apis_words(&m.apis);
     let noun = if m.apis.is_empty() {

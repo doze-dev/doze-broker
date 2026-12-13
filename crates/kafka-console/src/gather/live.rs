@@ -3,7 +3,7 @@
 use kafka_wire::api::Response;
 
 use crate::backend::{Backend, requests};
-use crate::live_words::Limits as RequestLimits;
+use crate::words::live::Limits as RequestLimits;
 
 /// The config source of a value set on the topic itself.
 const DYNAMIC_TOPIC: i8 = 1;

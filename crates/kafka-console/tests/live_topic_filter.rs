@@ -23,7 +23,7 @@ use kafka_wire::messages::*;
 use support_live::*;
 
 fn query(s: &str) -> WireQuery {
-    WireQuery::parse(&kafka_console::form::parse(&format!("idle=0&{s}")))
+    WireQuery::parse(&kafka_console::http::form::parse(&format!("idle=0&{s}")))
 }
 
 fn commit(group: &str, topic: &str) -> OffsetCommitRequest {

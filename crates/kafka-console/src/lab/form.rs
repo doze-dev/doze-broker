@@ -29,7 +29,7 @@ pub(crate) fn cut(s: &str) -> String {
 /// What a form carried: every field as text, cut to a length no rule needs.
 #[must_use]
 pub fn fields_of(f: &[(String, String)]) -> LabFields {
-    let get = |k: &str| cut(crate::form::text(f, k));
+    let get = |k: &str| cut(crate::http::form::text(f, k));
     LabFields {
         api: get("api"),
         topic: get("topic"),

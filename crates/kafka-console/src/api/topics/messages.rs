@@ -6,11 +6,12 @@ use axum::response::Response;
 
 use super::{MessagesResponse, fields, no_topic, valid};
 use crate::api::json;
+use crate::http::state::Shared;
 use crate::model::MessageQuery;
-use crate::state::Shared;
+use crate::source::Source;
 
-pub(super) async fn messages(
-    State(s): State<Shared>,
+pub(super) async fn messages<S: Source>(
+    State(s): State<Shared<S>>,
     Path(name): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {

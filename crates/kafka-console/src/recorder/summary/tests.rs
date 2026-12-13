@@ -47,7 +47,7 @@ fn every_served_api_has_a_golden_file() {
 fn each_summary_is_what_its_golden_file_says() {
     let bless = std::env::var_os("BLESS").is_some();
     for (key, req, resp) in cases() {
-        let text = facts_of(&req, &resp).canon();
+        let text = format!("{:#?}", facts_of(&req, &resp));
         let path = golden_path(key);
         if bless {
             std::fs::write(&path, &text).unwrap();

@@ -22,7 +22,7 @@ mod topics;
 mod txn;
 
 /// What the request says.
-pub fn of_request(request: &Request, f: &mut Facts) {
+pub(crate) fn of_request(request: &Request, f: &mut Facts) {
     match request {
         Request::Produce(r) => produce::request(r, f),
         Request::Fetch(r) => fetch::request(r, f),
@@ -96,7 +96,7 @@ pub fn of_request(request: &Request, f: &mut Facts) {
 }
 
 /// What an ApiVersions request says: the software that sent it (kept as one line, clipped).
-pub fn of_api_versions(r: &kafka_wire::messages::ApiVersionsRequest, f: &mut Facts) {
+pub(crate) fn of_api_versions(r: &kafka_wire::messages::ApiVersionsRequest, f: &mut Facts) {
     security::versions_request(r, f);
 }
 
@@ -105,7 +105,7 @@ pub fn of_api_versions(r: &kafka_wire::messages::ApiVersionsRequest, f: &mut Fac
     clippy::too_many_lines,
     reason = "one typed match over every response with no wildcard, so an API with no summary does not compile"
 )]
-pub fn of_response(response: &Response, f: &mut Facts) {
+pub(crate) fn of_response(response: &Response, f: &mut Facts) {
     match response {
         Response::Produce(r) => produce::response(r, f),
         Response::Fetch(r) => fetch::response(r, f),

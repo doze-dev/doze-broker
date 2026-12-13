@@ -12,12 +12,13 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize, Serializer};
 
 use super::{error, json};
-use crate::gather::settings_edit::SettingsFields;
+use crate::gather::settings::edit::SettingsFields;
+use crate::http::state::Shared;
 use crate::model::{
     ConfigSource, Refusal, SettingsEditView, SettingsRefused, SettingsResult, SettingsSaved,
     SettingsView, Span,
 };
-use crate::state::Shared;
+use crate::source::Source;
 
 /// A refusal as the pages show it: Kafka's error name and number, its sentence, and the console's reading where it has one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -89,7 +90,7 @@ pub mod source_word {
     /// # Errors
     /// The serialiser's.
     pub fn serialize<S: Serializer>(c: &ConfigSource, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(crate::gather::settings_configs::source_label(*c))
+        s.serialize_str(crate::gather::settings::configs::source_label(*c))
     }
 }
 
@@ -149,7 +150,7 @@ fn cut(s: &str) -> String {
     s.chars().take(MOST).collect()
 }
 
-pub(super) async fn page(State(s): State<Shared>) -> Response {
+pub(super) async fn page<S: Source>(State(s): State<Shared<S>>) -> Response {
     json(
         StatusCode::OK,
         &SettingsResponse {
@@ -158,10 +159,13 @@ pub(super) async fn page(State(s): State<Shared>) -> Response {
     )
 }
 
-pub(super) async fn edit_form(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
-    let f = crate::form::parse(q.as_deref().unwrap_or(""));
-    let key = cut(crate::form::get(&f, "key").unwrap_or(""));
-    let scope = crate::form::get(&f, "scope").unwrap_or("all");
+pub(super) async fn edit_form<S: Source>(
+    State(s): State<Shared<S>>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let f = crate::http::form::parse(q.as_deref().unwrap_or(""));
+    let key = cut(crate::http::form::get(&f, "key").unwrap_or(""));
+    let scope = crate::http::form::get(&f, "scope").unwrap_or("all");
     match s.source.settings_form(&key, scope).await {
         Some(v) => json(StatusCode::OK, &v),
         None => error(
@@ -172,7 +176,7 @@ pub(super) async fn edit_form(State(s): State<Shared>, RawQuery(q): RawQuery) ->
     }
 }
 
-pub(super) async fn edit(State(s): State<Shared>, body: Bytes) -> Response {
+pub(super) async fn edit<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let Ok(p) = serde_json::from_slice::<SettingsPost>(&body) else {
         return error(
             StatusCode::BAD_REQUEST,

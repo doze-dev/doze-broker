@@ -2,11 +2,11 @@
 //! apps and groups. Pure: [`recipes`] is a function of what the broker has ([`Seen`]); `gather::lab::guide` reads it.
 
 use crate::model::lab::LabFields;
-use crate::model::lab_guide::LabRecipe;
+use crate::model::lab::guide::LabRecipe;
 
 /// What the broker has that a recipe can name.
 #[derive(Debug, Clone, Default)]
-pub struct Seen {
+pub(crate) struct Seen {
     /// The topics, internal ones left out.
     pub topics: Vec<String>,
     /// The busiest topic written to on the wire, and the app writing to it most.
@@ -62,7 +62,7 @@ fn recipe(
 
 /// The recipes, in the order a newcomer would try them. One the broker cannot serve now says what it needs.
 #[must_use]
-pub fn recipes(seen: &Seen) -> Vec<LabRecipe> {
+pub(crate) fn recipes(seen: &Seen) -> Vec<LabRecipe> {
     let topic = seen
         .producing
         .as_ref()

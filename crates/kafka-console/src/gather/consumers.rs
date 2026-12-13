@@ -6,19 +6,19 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::group::read::{self as read, Listed};
 use super::group::{Loaded, block};
-use super::group_read::{self as read, Listed};
 use super::groups::phase_of;
 use super::meta;
 use crate::backend::Backend;
 use crate::model::{ConsumersView, TopicHead, TopicReader};
 
 /// The most groups a tab lists (and so the most looked into).
-pub const MOST_READERS: usize = 25;
+pub(crate) const MOST_READERS: usize = 25;
 
 /// The tab from what was read: `groups` are the groups that committed on the topic, loaded; `ends` are its log ends.
 #[must_use]
-pub fn view(
+pub(crate) fn view(
     head: TopicHead,
     total: usize,
     groups: &[(Listed, Loaded)],
@@ -70,7 +70,7 @@ pub fn view(
 }
 
 /// The tab of the topic `name`, or `None` if there is no such topic (or the console may not describe it).
-pub async fn consumers(b: &Backend, name: &str) -> Option<ConsumersView> {
+pub(crate) async fn consumers(b: &Backend, name: &str) -> Option<ConsumersView> {
     let meta = meta::one(b, name).await?;
     let head = super::topic::head_of(b, &meta).await;
     let committed: BTreeSet<String> = super::readers::all(b)

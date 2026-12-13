@@ -11,17 +11,18 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize};
 
 use super::{error, json};
-use crate::acl_words::{KINDS, OPERATIONS};
-use crate::gather::access_dialogs::{AclFields, entry_of, input_of, missing};
+use crate::gather::access::dialogs::{AclFields, entry_of, input_of, missing};
+use crate::http::state::Shared;
 use crate::model::{
     AccessView, AclCreateResult, AclCreateView, AclDeleteResult, AclDeleteView, AclEntry,
 };
-use crate::state::Shared;
+use crate::source::Source;
+use crate::words::acl::{KINDS, OPERATIONS};
 
 /// A choice of a list of the ACL form: the word the form carries, Kafka's label, its wire number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct AclChoice {
+pub(crate) struct AclChoice {
     pub value: String,
     pub label: String,
     pub wire: String,
@@ -31,7 +32,7 @@ pub struct AclChoice {
 /// `GET /api/v1/access`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct AccessResponse {
+pub(crate) struct AccessResponse {
     pub access: AccessView,
     /// The resource types and the operations, for the form's lists and the table's labels.
     pub kinds: Vec<AclChoice>,
@@ -52,7 +53,7 @@ fn choices(list: &[(&str, &str, &str, i8)]) -> Vec<AclChoice> {
 /// What the ACL dialogs post: the ACL, in the form's words.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
-pub struct AclPost {
+pub(crate) struct AclPost {
     #[serde(rename = "type")]
     pub kind: String,
     pub name: String,
@@ -77,8 +78,8 @@ impl AclPost {
     }
 
     fn of_query(q: Option<&str>) -> Self {
-        let f = crate::form::parse(q.unwrap_or(""));
-        let t = |k: &str| crate::form::text(&f, k).to_owned();
+        let f = crate::http::form::parse(q.unwrap_or(""));
+        let t = |k: &str| crate::http::form::text(&f, k).to_owned();
         Self {
             kind: t("type"),
             name: t("name"),
@@ -95,7 +96,7 @@ impl AclPost {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum AclCreateOutcome {
+pub(crate) enum AclCreateOutcome {
     Created,
     /// A field is missing: the dialog with the sentence.
     Invalid {
@@ -111,7 +112,7 @@ pub enum AclCreateOutcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum QuotaOutcome {
+pub(crate) enum QuotaOutcome {
     Done,
     /// Kafka said no, in its words.
     Refused {
@@ -122,7 +123,7 @@ pub enum QuotaOutcome {
 }
 
 /// `POST /api/v1/access/quotas`: one quota set or removed, as AlterClientQuotas from the console.
-pub(super) async fn quota(State(s): State<Shared>, body: Bytes) -> Response {
+pub(super) async fn quota<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let Ok(p) = serde_json::from_slice::<crate::gather::quotas::QuotaPost>(&body) else {
         return error(
             StatusCode::BAD_REQUEST,
@@ -141,7 +142,7 @@ pub(super) async fn quota(State(s): State<Shared>, body: Bytes) -> Response {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum AclDeleteOutcome {
+pub(crate) enum AclDeleteOutcome {
     Deleted,
     /// The ACL is no longer there.
     Gone {
@@ -152,20 +153,23 @@ pub enum AclDeleteOutcome {
     },
 }
 
-pub(super) async fn page(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
+pub(super) async fn page<S: Source>(State(s): State<Shared<S>>, RawQuery(q): RawQuery) -> Response {
     // `?state=secured` is read by the fixtures only; a live broker decides by its data.
-    let f = crate::form::parse(q.as_deref().unwrap_or(""));
+    let f = crate::http::form::parse(q.as_deref().unwrap_or(""));
     json(
         StatusCode::OK,
         &AccessResponse {
-            access: s.source.access(crate::form::get(&f, "state")).await,
+            access: s.source.access(crate::http::form::get(&f, "state")).await,
             kinds: choices(&KINDS),
             operations: choices(&OPERATIONS),
         },
     )
 }
 
-pub(super) async fn create_form(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
+pub(super) async fn create_form<S: Source>(
+    State(s): State<Shared<S>>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let p = AclPost::of_query(q.as_deref());
     json(StatusCode::OK, &s.source.acl_create_form(&p.fields()))
 }
@@ -182,7 +186,7 @@ fn not_posted() -> Response {
     )
 }
 
-pub(super) async fn create(State(s): State<Shared>, body: Bytes) -> Response {
+pub(super) async fn create<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let Some(p) = posted(&body) else {
         return not_posted();
     };
@@ -208,14 +212,17 @@ fn no_acl() -> Response {
     )
 }
 
-pub(super) async fn delete_form(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
+pub(super) async fn delete_form<S: Source>(
+    State(s): State<Shared<S>>,
+    RawQuery(q): RawQuery,
+) -> Response {
     match target(&AclPost::of_query(q.as_deref())) {
         Some(e) => json(StatusCode::OK, &s.source.acl_delete_form(e).await),
         None => no_acl(),
     }
 }
 
-pub(super) async fn delete(State(s): State<Shared>, body: Bytes) -> Response {
+pub(super) async fn delete<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let Some(p) = posted(&body) else {
         return not_posted();
     };

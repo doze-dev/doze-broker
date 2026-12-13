@@ -4,7 +4,7 @@ use crate::model::StoryCause;
 
 /// The cause in a sentence: `a member timed out`.
 #[must_use]
-pub const fn cause_phrase(c: StoryCause) -> &'static str {
+pub(crate) const fn cause_phrase(c: StoryCause) -> &'static str {
     match c {
         StoryCause::MemberJoined => "a member joined",
         StoryCause::MemberLeft => "a member left",
@@ -23,10 +23,10 @@ pub const fn cause_phrase(c: StoryCause) -> &'static str {
 
 /// How long a generation ran, the way the Story writes it: `1.1 s`, `5 m 17 s`, `2 h 24 m`, `3 d 4 h`.
 #[must_use]
-pub fn lasted(ms: u64) -> String {
+pub(crate) fn lasted(ms: u64) -> String {
     let s = ms / 1000;
     if ms < 60_000 {
-        return crate::groups_words::span_precise(ms);
+        return crate::words::groups::span_precise(ms);
     }
     let (m, h, d) = (s / 60, s / 3600, s / 86_400);
     if s < 3600 {
@@ -41,7 +41,7 @@ pub fn lasted(ms: u64) -> String {
 /// A member's id as a person reads it: the client's name, without the unique tail the broker adds to a member id
 /// (`fulfilment-py-1-7b0f6a0e-...`: a client id and a UUID). The id as it is stays in the page's `title`.
 #[must_use]
-pub fn member_label(id: &str) -> String {
+pub(crate) fn member_label(id: &str) -> String {
     let Some(cut) = id.len().checked_sub(37) else {
         return id.to_owned();
     };
@@ -64,7 +64,7 @@ fn is_uuid(s: &str) -> bool {
 
 /// How long ago, to the nearest second under a minute (`3 s ago` for 2.9 s), else as the pages say it.
 #[must_use]
-pub fn ago_near(ms: u64) -> String {
+pub(crate) fn ago_near(ms: u64) -> String {
     if (1000..60_000).contains(&ms) {
         format!("{} s ago", (ms + 500) / 1000)
     } else {
@@ -75,7 +75,7 @@ pub fn ago_near(ms: u64) -> String {
 /// The newest rebalance as a clause that follows its age: `fulfilment-py-2 left 3 s ago`, `a topic changed 6 h ago`. The
 /// member is returned apart, so a page can set it in bold.
 #[must_use]
-pub fn last_clause(last: &crate::model::StoryLast) -> (Option<String>, String) {
+pub(crate) fn last_clause(last: &crate::model::StoryLast) -> (Option<String>, String) {
     let ago = ago_near(last.ago_ms);
     let who = last.who.as_deref().map(member_label);
     let verb = match last.cause {

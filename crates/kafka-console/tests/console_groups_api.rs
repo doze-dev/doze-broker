@@ -12,18 +12,18 @@ mod support;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::app::console;
-use kafka_console::base::Base;
-use kafka_console::limits::Limits;
-use kafka_console::source::Source;
-use kafka_console::state::State;
+use kafka_console::http::app::console;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
+use kafka_console::market::Market;
 use serde_json::Value;
 use support::{HOST, send};
 use tokio_util::sync::CancellationToken;
 
 fn app() -> Router {
     console(State::console(
-        Source::Fixture,
+        Market,
         &Base::new("/"),
         vec![],
         CancellationToken::new(),
@@ -235,7 +235,7 @@ async fn deleting_offsets_needs_a_topic_and_is_refused_while_a_member_reads_it()
 #[tokio::test]
 async fn every_get_of_one_group_is_json_that_no_cache_keeps_and_carries_no_memory_figure() {
     let app = app();
-    for path in kafka_console::api::groups::GROUP_GET_PATHS {
+    for path in support::GROUP_GET_PATHS {
         let req = Request::builder()
             .uri(*path)
             .header(header::HOST, HOST)

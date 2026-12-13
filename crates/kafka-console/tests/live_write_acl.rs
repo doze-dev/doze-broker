@@ -73,7 +73,7 @@ async fn a_get_never_asks_the_broker_to_change_anything() {
         "/api/v1/lab/once/drop",
         "/api/v1/lab/compact?topic=orders",
     ];
-    for path in kafka_console::api::GET_PATHS.iter().chain(&more) {
+    for path in support::GET_PATHS.iter().chain(&more) {
         let (status, body) = page(&app, api_get(path)).await;
         assert!(
             status.as_u16() < 500,

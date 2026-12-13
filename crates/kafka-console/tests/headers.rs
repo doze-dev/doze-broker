@@ -11,7 +11,7 @@ mod support;
 
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use kafka_console::state::State;
+use kafka_console::http::state::State;
 use support::{HOST, app, get, head, send};
 
 /// The policy, written out in full here and not read from the code under test.
@@ -29,7 +29,7 @@ fn assert_all_five(h: &HeaderMap, what: &str) {
 }
 
 /// A file of the bundle whose name ends with `suffix` (`.js`, `.css`, `.woff2`), as its address.
-fn bundle_file(state: &State, suffix: &str) -> String {
+fn bundle_file<S>(state: &State<S>, suffix: &str) -> String {
     let mut paths: Vec<_> = state
         .bundle
         .paths()

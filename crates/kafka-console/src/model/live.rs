@@ -1,7 +1,7 @@
 //! What the Live pages say: the tape of requests, one request in full, the clients, and the docks that filter the same tape.
 //! Plain data; the recorder makes it, the pages write it. Nothing here is a ring type.
 
-pub use super::live_clients::{Facet, Facets};
+pub use super::live::clients::{Facet, Facets};
 
 /// How a request ended, as a word and a colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
@@ -316,14 +316,15 @@ impl WireQuery {
     #[must_use]
     pub fn parse(fields: &[(String, String)]) -> Self {
         let text = |name: &str| {
-            crate::form::text(fields, name)
+            crate::http::form::text(fields, name)
                 .trim()
                 .chars()
                 .take(MOST_TEXT)
                 .collect::<String>()
         };
-        let number =
-            |name: &str| crate::form::get(fields, name).and_then(|v| v.trim().parse::<u64>().ok());
+        let number = |name: &str| {
+            crate::http::form::get(fields, name).and_then(|v| v.trim().parse::<u64>().ok())
+        };
         Self {
             text: text("q"),
             client: values(fields, "client"),
@@ -332,10 +333,10 @@ impl WireQuery {
             topic: values(fields, "topic"),
             group: text("group"),
             kind: text("kind"),
-            refused_only: crate::form::get(fields, "refused") == Some("1"),
-            lab: crate::form::get(fields, "lab")
+            refused_only: crate::http::form::get(fields, "refused") == Some("1"),
+            lab: crate::http::form::get(fields, "lab")
                 .and_then(|v| if v == "all" { Some(0) } else { v.parse().ok() }),
-            hide_idle: crate::form::get(fields, "idle") != Some("0"),
+            hide_idle: crate::http::form::get(fields, "idle") != Some("0"),
             before: number("before"),
             limit: number("limit")
                 .and_then(|n| usize::try_from(n).ok())
@@ -347,7 +348,7 @@ impl WireQuery {
     #[must_use]
     pub fn to_query(&self) -> String {
         let before = self.before.map(|n| n.to_string()).unwrap_or_default();
-        let lab = crate::live_words::lab_word(self.lab);
+        let lab = crate::words::live::lab_word(self.lab);
         let limit = if self.limit == WIRE_LIMIT {
             String::new()
         } else {
@@ -366,7 +367,7 @@ impl WireQuery {
             ("before", &before),
             ("limit", &limit),
         ]);
-        crate::form::encode_query(&fields)
+        crate::http::form::encode_query(&fields)
     }
 
     /// Whether an app passes the client filter.
@@ -442,6 +443,8 @@ impl WireQuery {
         q
     }
 }
+
+pub(crate) mod clients;
 
 #[cfg(test)]
 mod tests;

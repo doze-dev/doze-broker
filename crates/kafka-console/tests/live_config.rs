@@ -14,7 +14,7 @@ mod support_config;
 mod support_write;
 
 use kafka_console::backend::requests::forms::topic_configs;
-use kafka_console::config_effects::{Moment, moment};
+use kafka_console::config::effects::{Moment, moment};
 use kafka_wire::api::Response;
 use support_config::{TOPIC, seeded};
 

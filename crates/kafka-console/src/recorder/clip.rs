@@ -1,13 +1,13 @@
 //! Clipping: nothing a client sent is kept longer than the recorder says, and never in the middle of a character.
 
 /// The longest a name is kept (a client id, a topic, a group, a member).
-pub const NAME: usize = 128;
+pub(crate) const NAME: usize = 128;
 /// The longest free text is kept (a reason, a broker's own message, a note).
-pub const TEXT: usize = 256;
+pub(crate) const TEXT: usize = 256;
 
 /// `s` cut to at most `max` bytes at a character boundary, with a marker when it was cut.
 #[must_use]
-pub fn clip(s: &str, max: usize) -> Box<str> {
+pub(crate) fn clip(s: &str, max: usize) -> Box<str> {
     if s.len() <= max {
         return s.into();
     }
@@ -23,14 +23,14 @@ pub fn clip(s: &str, max: usize) -> Box<str> {
 
 /// [`clip`] of a name.
 #[must_use]
-pub fn name(s: &str) -> Box<str> {
+pub(crate) fn name(s: &str) -> Box<str> {
     clip(s, NAME)
 }
 
 /// Whether `kept` is what [`name`] keeps of `s`, without making a copy unless `s` is past the bound (rare: a name that long is
 /// never equal to its clipped self).
 #[must_use]
-pub fn is(kept: &str, s: &str) -> bool {
+pub(crate) fn is(kept: &str, s: &str) -> bool {
     if s.len() <= NAME {
         kept == s
     } else {
@@ -40,7 +40,7 @@ pub fn is(kept: &str, s: &str) -> bool {
 
 /// [`clip`] of free text, and `None` for text that is empty.
 #[must_use]
-pub fn text(s: &str) -> Option<Box<str>> {
+pub(crate) fn text(s: &str) -> Option<Box<str>> {
     (!s.is_empty()).then(|| clip(s, TEXT))
 }
 

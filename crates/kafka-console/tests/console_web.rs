@@ -12,17 +12,17 @@ mod support;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::app::console;
-use kafka_console::base::Base;
-use kafka_console::limits::Limits;
-use kafka_console::source::Source;
-use kafka_console::state::State;
+use kafka_console::http::app::console;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
+use kafka_console::market::Market;
 use support::{HOST, send};
 use tokio_util::sync::CancellationToken;
 
 fn app(prefix: &str) -> Router {
     let state = State::console(
-        Source::Fixture,
+        Market,
         &Base::new(prefix),
         vec![],
         CancellationToken::new(),
@@ -118,7 +118,7 @@ async fn a_hashed_file_is_gzip_to_a_client_that_accepts_it_and_cached_for_a_year
 #[tokio::test]
 async fn the_api_answers_json_only_to_the_consoles_own_fetch() {
     let app = app("/");
-    for path in kafka_console::api::GET_PATHS {
+    for path in support::GET_PATHS {
         let (res, body) = send(&app, api_get(path)).await;
         assert_eq!(res.status(), StatusCode::OK, "{path}: {body}");
         assert_eq!(
@@ -295,7 +295,7 @@ async fn the_host_guard_and_the_security_headers_stand_in_front_of_all_of_it() {
         let csp = res.headers()[header::CONTENT_SECURITY_POLICY]
             .to_str()
             .unwrap();
-        assert_eq!(csp, kafka_console::headers::CSP, "{path}");
+        assert_eq!(csp, kafka_console::http::headers::CSP, "{path}");
         assert!(csp.contains("connect-src 'self'") && !csp.contains("unsafe-eval"));
         assert_eq!(res.headers()[header::X_FRAME_OPTIONS], "DENY", "{path}");
         assert_eq!(

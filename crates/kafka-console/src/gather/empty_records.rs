@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use kafka_wire::api::Response;
 use kafka_wire::messages::ApiKey;
 
-use super::{forms, group_write};
+use super::forms;
+use super::group::write as group_write;
 use crate::backend::{Backend, requests::topics_write};
 use crate::empty_records::{
     EmptyGroup, EmptyPart, EmptyRecordsView, EmptyResult, GroupMoved, RecordsEmptied,

@@ -3,7 +3,7 @@
 //! input (a byte that is not UTF-8 becomes a three-byte replacement), a component with no `%` and no `+` comes back as it
 //! was, and the fields found are the `&`-separated non-empty pieces in order (up to the limit).
 
-use kafka_console::form::{decode, get, parse};
+use kafka_console::http::form::{decode, get, parse};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

@@ -5,12 +5,16 @@ use kafka_broker::{DataRefusal, DataUsage, TopicUsage};
 
 use super::{configs, forms, readers, txns};
 use crate::backend::Backend;
-use crate::data_words;
 use crate::growth::{Growth, Rates};
 use crate::model::{DataTopicRow, DataView, EmptyTopicView, VolumeView};
+use crate::words::data as data_words;
 
 /// The Data page; `None` if the console may not describe the cluster. `subjects` is the registry's count, if there is one.
-pub async fn view(b: &Backend, growth: &Growth, subjects: Option<usize>) -> Option<DataView> {
+pub(crate) async fn view(
+    b: &Backend,
+    growth: &Growth,
+    subjects: Option<usize>,
+) -> Option<DataView> {
     let usage = b.data_usage().await?;
     let ongoing = txns::ongoing(b).await;
     let readers = readers::all(b).await;
@@ -47,7 +51,7 @@ pub async fn view(b: &Backend, growth: &Growth, subjects: Option<usize>) -> Opti
 }
 
 /// The heads-up for Home: one look at the data directory (counted toward growth as the page's are), nothing else asked.
-pub async fn alarm(b: &Backend, growth: &Growth) -> Option<crate::model::DiskAlarm> {
+pub(crate) async fn alarm(b: &Backend, growth: &Growth) -> Option<crate::model::DiskAlarm> {
     let usage = b.data_usage().await?;
     let sizes: Vec<(String, u64)> = usage
         .topics
@@ -62,7 +66,7 @@ pub async fn alarm(b: &Backend, growth: &Growth) -> Option<crate::model::DiskAla
 
 /// The page from a usage and its rows: what the live broker and the fixtures share.
 #[must_use]
-pub fn assemble(
+pub(crate) fn assemble(
     usage: &DataUsage,
     topics: Vec<DataTopicRow>,
     subjects: Option<usize>,
@@ -107,7 +111,7 @@ impl DataView {
 
 /// One topic's row: its share of `total`, what it keeps and why, its growth.
 #[must_use]
-pub fn row(t: &TopicUsage, total: u64, now: i64, rates: &Rates) -> DataTopicRow {
+pub(crate) fn row(t: &TopicUsage, total: u64, now: i64, rates: &Rates) -> DataTopicRow {
     DataTopicRow {
         name: t.name.clone(),
         partitions: t.partitions,
@@ -129,7 +133,7 @@ pub fn row(t: &TopicUsage, total: u64, now: i64, rates: &Rates) -> DataTopicRow 
 }
 
 /// What Empty topic will remove; `None` if there is no such topic (or the console may not describe it).
-pub async fn empty_form(b: &Backend, topic: &str) -> Option<EmptyTopicView> {
+pub(crate) async fn empty_form(b: &Backend, topic: &str) -> Option<EmptyTopicView> {
     let facts = forms::topic(b, topic).await?;
     let policy = forms::configs(b, topic, &["cleanup.policy"]).await;
     let cleanup = configs::cleanup_of(

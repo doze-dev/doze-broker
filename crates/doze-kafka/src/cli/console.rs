@@ -6,7 +6,7 @@
 //! TLS on, ACLs in force, or Kafka listening on loopback only, a console address that other machines can reach is refused
 //! unless `--console-unprotected` accepts it (the console has no login, is plain HTTP and acts as a super user), and the
 //! choices that leave something open are reported once at start. ACLs made after the start are a guard too: the console holds
-//! the same rule for them while it runs (`kafka_console::door`).
+//! the same rule for them while it runs (`kafka_console::http::door`).
 
 use std::net::{IpAddr, SocketAddr};
 

@@ -2,19 +2,19 @@
 
 use axum::http::StatusCode;
 
-use crate::source::Source;
+use crate::market::Market;
 
 async fn answer(method: &str, path: &str, body: &str) -> (StatusCode, serde_json::Value) {
     use axum::body::Body;
     use axum::http::{Request, header};
     use tower::ServiceExt;
-    let state = crate::state::State::new(
-        Source::Fixture,
-        &crate::base::Base::root(),
+    let state = crate::http::state::State::new(
+        Market,
+        &crate::http::base::Base::root(),
         vec![],
         tokio_util::sync::CancellationToken::new(),
     );
-    let app = crate::app::console(state);
+    let app = crate::http::app::console(state);
     let req = Request::builder()
         .method(method)
         .uri(path)

@@ -4,7 +4,7 @@
 //! Every answer is JSON. A refusal is `{ "code": "...", "message": "..." }` with Kafka's own words where a Kafka error is the
 //! cause. Every request must carry `X-Console: 1` (the console's fetch client sets it): a page on another site cannot send a
 //! custom header without a CORS preflight, which this server never grants. A request that is not a plain read must also pass
-//! the same-origin proof of [`crate::origin`]. The TypeScript types of every answer are generated from these Rust types by a
+//! the same-origin proof of [`crate::http::origin`]. The TypeScript types of every answer are generated from these Rust types by a
 //! test (`types::the_typescript_types_of_the_api_are_current`), so the two cannot drift.
 //!
 //! How to add an endpoint: a response type here (derive `serde::Serialize` and, under `cfg(test)`, `ts_rs::TS`), a handler,
@@ -20,28 +20,25 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Serialize;
 
+use crate::http::origin;
+use crate::http::state::Shared;
 use crate::model::{ConnectView, HomeState, HomeView, ProbeView, Span};
-use crate::state::Shared;
-use crate::{origin, snippets, words};
+use crate::source::Source;
+use crate::{snippets, words};
 
 pub mod groups;
 pub mod live;
-pub mod topics;
+pub(crate) mod topics;
 #[cfg(test)]
 mod types;
 
-pub mod access;
-pub mod config;
-pub mod config_edit;
-pub mod data;
-pub mod lab;
-pub mod lab_routes;
-mod paths;
-pub use paths::GET_PATHS;
-pub mod schemas;
+pub(crate) mod access;
+pub(crate) mod config;
+pub(crate) mod data;
+pub(crate) mod lab;
+pub(crate) mod schemas;
 pub mod settings;
-pub mod topic_admin;
-pub mod topic_writes;
+pub(crate) mod writes;
 
 /// The header the console's fetch client sends on every API request.
 pub const PROOF_HEADER: &str = "x-console";
@@ -95,7 +92,7 @@ pub fn busy(message: &str) -> Response {
     let mut res = error(StatusCode::SERVICE_UNAVAILABLE, "BUSY", message);
     res.headers_mut().insert(
         axum::http::header::RETRY_AFTER,
-        HeaderValue::from_static(crate::limits::RETRY_AFTER_SECS),
+        HeaderValue::from_static(crate::http::limits::RETRY_AFTER_SECS),
     );
     res
 }
@@ -278,14 +275,14 @@ pub struct JumpView {
 /// The most names of each kind the palette is sent.
 pub const JUMP_MOST: usize = 200;
 
-async fn home(State(s): State<Shared>) -> Response {
+async fn home<S: Source>(State(s): State<Shared<S>>) -> Response {
     json(
         StatusCode::OK,
         &HomeResponse::new(s.source.home(None).await),
     )
 }
 
-async fn connect(State(s): State<Shared>) -> Response {
+async fn connect<S: Source>(State(s): State<Shared<S>>) -> Response {
     let mut answer = ConnectResponse::new(s.source.connect().await);
     if let crate::schemas::Schemas::On {
         url, basic_auth, ..
@@ -297,11 +294,11 @@ async fn connect(State(s): State<Shared>) -> Response {
 }
 
 /// `POST /api/v1/probe`: run the advertised-listener check now.
-async fn probe(State(s): State<Shared>) -> Response {
+async fn probe<S: Source>(State(s): State<Shared<S>>) -> Response {
     json::<ProbeView>(StatusCode::OK, &s.source.probe(true).await)
 }
 
-async fn shell(State(s): State<Shared>) -> Response {
+async fn shell<S: Source>(State(s): State<Shared<S>>) -> Response {
     let chrome = s.source.chrome().await;
     let topics = s.source.topics("", false, None).await.total;
     let groups = s.source.group_names().await.len();
@@ -325,9 +322,9 @@ async fn shell(State(s): State<Shared>) -> Response {
     )
 }
 
-async fn jump(State(s): State<Shared>, RawQuery(query): RawQuery) -> Response {
-    let fields = crate::form::parse(query.as_deref().unwrap_or(""));
-    let q: String = crate::form::get(&fields, "q")
+async fn jump<S: Source>(State(s): State<Shared<S>>, RawQuery(query): RawQuery) -> Response {
+    let fields = crate::http::form::parse(query.as_deref().unwrap_or(""));
+    let q: String = crate::http::form::get(&fields, "q")
         .unwrap_or("")
         .trim()
         .chars()
@@ -363,43 +360,51 @@ async fn jump(State(s): State<Shared>, RawQuery(query): RawQuery) -> Response {
 }
 
 /// The API's routes under `web` (the console's root, `--console-prefix`), behind [`guard`].
-pub fn routes(web: &crate::base::Base) -> Router<Shared> {
+pub fn routes<S: Source>(web: &crate::http::base::Base) -> Router<Shared<S>> {
     Router::new()
-        .route(&web.url("/api/v1/home"), get(home))
-        .route(&web.url("/api/v1/connect"), get(connect))
-        .route(&web.url("/api/v1/probe"), post(probe))
-        .route(&web.url("/api/v1/shell"), get(shell))
-        .route(&web.url("/api/v1/jump"), get(jump))
-        .merge(topic_writes::routes(web))
-        .merge(topic_admin::routes(web))
+        .route(&web.url("/api/v1/home"), get(home::<S>))
+        .route(&web.url("/api/v1/connect"), get(connect::<S>))
+        .route(&web.url("/api/v1/probe"), post(probe::<S>))
+        .route(&web.url("/api/v1/shell"), get(shell::<S>))
+        .route(&web.url("/api/v1/jump"), get(jump::<S>))
+        .merge(writes::routes(web))
         .merge(data::routes(web))
         .merge(config::routes(web))
-        .merge(config_edit::routes(web))
+        .merge(config::edit::routes(web))
         .merge(groups::routes(web))
-        .route(&web.url("/api/v1/live"), get(live::live))
-        .route(&web.url("/api/v1/live/request/{id}"), get(live::request))
-        .route(&web.url("/api/v1/live/clients"), get(live::clients))
-        .route(&web.url("/api/v1/live/first"), get(live::first))
-        .route(&web.url("/api/v1/live/topic-wire"), get(live::topic_wire))
-        .route(&web.url("/api/v1/live/group-wire"), get(live::group_wire))
-        .route(&web.url("/api/v1/tail/live"), get(live::tail))
+        .route(&web.url("/api/v1/live"), get(live::live::<S>))
+        .route(
+            &web.url("/api/v1/live/request/{id}"),
+            get(live::request::<S>),
+        )
+        .route(&web.url("/api/v1/live/clients"), get(live::clients::<S>))
+        .route(&web.url("/api/v1/live/first"), get(live::first::<S>))
+        .route(
+            &web.url("/api/v1/live/topic-wire"),
+            get(live::topic_wire::<S>),
+        )
+        .route(
+            &web.url("/api/v1/live/group-wire"),
+            get(live::group_wire::<S>),
+        )
+        .route(&web.url("/api/v1/tail/live"), get(live::tail::<S>))
         .merge(topics::routes(web))
-        .route(&web.url("/api/v1/settings"), get(settings::page))
+        .route(&web.url("/api/v1/settings"), get(settings::page::<S>))
         .route(
             &web.url("/api/v1/settings/edit"),
-            get(settings::edit_form).post(settings::edit),
+            get(settings::edit_form::<S>).post(settings::edit::<S>),
         )
-        .route(&web.url("/api/v1/access"), get(access::page))
+        .route(&web.url("/api/v1/access"), get(access::page::<S>))
         .route(
             &web.url("/api/v1/access/acls/new"),
-            get(access::create_form).post(access::create),
+            get(access::create_form::<S>).post(access::create::<S>),
         )
         .route(
             &web.url("/api/v1/access/acls/delete"),
-            get(access::delete_form).post(access::delete),
+            get(access::delete_form::<S>).post(access::delete::<S>),
         )
-        .route(&web.url("/api/v1/access/quotas"), post(access::quota))
-        .merge(lab_routes::routes(web))
+        .route(&web.url("/api/v1/access/quotas"), post(access::quota::<S>))
+        .merge(lab::routes::routes(web))
         .merge(schemas::routes(web))
         .route_layer(from_fn(guard))
 }

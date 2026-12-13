@@ -1,5 +1,5 @@
 //! The Live tail page's stream (`GET /api/v1/tail/topics`): which topics it follows, where each of their
-//! partitions stands, and what each event says. The reading is `gather::tail`; the filters are [`crate::tail_filter`].
+//! partitions stands, and what each event says. The reading is `gather::tail`; the filters are [`crate::tail::filter`].
 //!
 //! Bounds, per connection: at most [`MOST_TOPICS`] topics and [`MOST_PARTITIONS`] partitions are followed; one look reads at
 //! most [`LOOK_BYTES`] of records in at most [`LOOK_FETCHES`] Fetch requests, round robin over the partitions that have
@@ -8,23 +8,23 @@
 
 use kafka_wire::Uuid;
 
-use crate::form::get as field;
+use self::filter::{Filter, MOST_TEXT};
+use crate::http::form::get as field;
 use crate::model::{HeaderRow, Reading, Shown, Standing};
-use crate::tail_filter::{self, Filter, MOST_TEXT};
 
-pub const MOST_TOPICS: usize = 32;
-pub const MOST_PARTITIONS: usize = 512;
+pub(crate) const MOST_TOPICS: usize = 32;
+pub(crate) const MOST_PARTITIONS: usize = 512;
 /// The most names and patterns a tail is asked for.
-pub const MOST_ASKED: usize = 32;
+pub(crate) const MOST_ASKED: usize = 32;
 /// The most records "last N per partition" starts with, per partition.
-pub const MOST_LAST: i64 = 200;
-pub const LOOK_BYTES: usize = 4 << 20;
-pub const LOOK_FETCHES: usize = 64;
-pub const SKIP_PAST: i64 = 20_000;
-pub const SKIP_TO: i64 = 1_000;
-pub const EVENT_ROWS: usize = 200;
+pub(crate) const MOST_LAST: i64 = 200;
+pub(crate) const LOOK_BYTES: usize = 4 << 20;
+pub(crate) const LOOK_FETCHES: usize = 64;
+pub(crate) const SKIP_PAST: i64 = 20_000;
+pub(crate) const SKIP_TO: i64 = 1_000;
+pub(crate) const EVENT_ROWS: usize = 200;
 /// The most headers of a record an event carries (the record Sheet has them all).
-pub const EVENT_HEADERS: usize = 16;
+pub(crate) const EVENT_HEADERS: usize = 16;
 
 /// Where a tail starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,8 +66,7 @@ fn filter_of(f: &[(String, String)]) -> Result<Filter, String> {
     let field_text = text_of(f, "field");
     let path = match &field_text {
         Some(t) => Some(
-            tail_filter::path(t)
-                .ok_or("A JSON field is a path like customer.id or items[0].sku.")?,
+            filter::path(t).ok_or("A JSON field is a path like customer.id or items[0].sku.")?,
         ),
         None => None,
     };
@@ -104,7 +103,7 @@ impl Ask {
         }
         let mut patterns: Vec<String> = Vec::new();
         for p in all_of(f, "pattern") {
-            if !tail_filter::valid_pattern(&p) {
+            if !filter::valid_pattern(&p) {
                 return Err("A pattern is the characters of a topic name, with * for any run of them and ? for one.".into());
             }
             if !patterns.contains(&p) {
@@ -153,7 +152,7 @@ impl Ask {
     #[must_use]
     pub fn wants(&self, name: &str, internal: bool) -> bool {
         self.names.iter().any(|n| n == name)
-            || (!internal && self.patterns.iter().any(|p| tail_filter::glob(p, name)))
+            || (!internal && self.patterns.iter().any(|p| filter::glob(p, name)))
     }
 }
 
@@ -223,7 +222,7 @@ impl Follow {
 
 /// The places of a cursor written by [`Follow::cursor`]; `None` if it is not one.
 #[must_use]
-pub fn decode(text: &str) -> Option<Vec<(String, i32, i64)>> {
+pub(crate) fn decode(text: &str) -> Option<Vec<(String, i32, i64)>> {
     let mut out = Vec::new();
     for topic in text.trim().split(';').filter(|t| !t.is_empty()) {
         let (name, parts) = topic.split_once(':')?;
@@ -285,7 +284,7 @@ pub struct TailTopic {
 /// The first event: what is followed and from where.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TopicsTailReady {
+pub(crate) struct TopicsTailReady {
     pub topics: Vec<TailTopic>,
     pub cursor: String,
     /// What the page says about the ask (a pattern that matched nothing yet, topics left out past the limits).
@@ -298,7 +297,7 @@ pub struct TopicsTailReady {
 /// What one look read of one topic.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TailCount {
+pub(crate) struct TailCount {
     pub topic: String,
     pub scanned: u64,
     pub matched: u64,
@@ -307,7 +306,7 @@ pub struct TailCount {
 /// A record of the tail: where it is, its key and value as the Messages table shows them, its first headers.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TailRecord {
+pub(crate) struct TailRecord {
     pub topic: String,
     pub partition: i32,
     pub offset: i64,
@@ -323,7 +322,7 @@ pub struct TailRecord {
 /// An event of the tail: a look that read something, or found the topics changed.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TopicsTailBatch {
+pub(crate) struct TopicsTailBatch {
     /// The records the filters kept, newest first, at most [`EVENT_ROWS`].
     pub rows: Vec<TailRecord>,
     /// Records read, and kept, by this look.
@@ -338,12 +337,15 @@ pub struct TopicsTailBatch {
     pub at_ms: i64,
 }
 
+pub(crate) mod filter;
+pub(crate) mod stream;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn q(s: &str) -> Vec<(String, String)> {
-        crate::form::parse(s)
+        crate::http::form::parse(s)
     }
 
     #[test]

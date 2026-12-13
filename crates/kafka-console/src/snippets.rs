@@ -15,7 +15,7 @@ fn mixed(parts: &[(Tok, &str)]) -> Line {
 
 /// The five snippets for a bootstrap address.
 #[must_use]
-pub fn for_address(addr: &str) -> Vec<ClientSnippet> {
+pub(crate) fn for_address(addr: &str) -> Vec<ClientSnippet> {
     use Tok::{Comment, Keyword, Plain, Str};
     let quoted = format!("\"{addr}\"");
     let single = format!("'{addr}'");
@@ -89,10 +89,10 @@ pub fn for_address(addr: &str) -> Vec<ClientSnippet> {
 
 /// The command the Home card suggests: ask the broker what it has, naming the client.
 #[must_use]
-pub fn first_command(addr: &str) -> String {
+pub(crate) fn first_command(addr: &str) -> String {
     format!(
         "kcat -b {} -X client.id=admin-cli -L",
-        crate::live_words::shell_word(addr)
+        crate::words::live::shell_word(addr)
     )
 }
 

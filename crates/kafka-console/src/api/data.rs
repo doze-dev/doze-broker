@@ -1,5 +1,5 @@
 //! The Data page: what is using the disk and why, and Empty topic, Empty all topics and Erase
-//! everything. The writes answer as the topic writes do (`topic_writes`): a 200 with `outcome` `done`, `refused` (Kafka's
+//! everything. The writes answer as the topic writes do (`api::writes`): a 200 with `outcome` `done`, `refused` (Kafka's
 //! error name and the broker's sentence, `detail` the refusal to draw) or `invalid` (the phrase typed was not the one asked).
 
 use axum::Router;
@@ -12,16 +12,17 @@ use kafka_broker::DataRefusal;
 use serde::Serialize;
 
 use super::json;
-use super::topic_writes::{done, invalid, kafka_refused, no_topic, query};
-use crate::data_words::{self, EMPTY_ALL_PHRASE, ERASE_PHRASE};
-use crate::form::{get as field, parse_body, text};
+use super::writes::{done, invalid, kafka_refused, no_topic, query};
+use crate::http::form::{get as field, parse_body, text};
+use crate::http::state::Shared;
 use crate::model::{DataView, EmptyTopicView, Refusal};
-use crate::state::Shared;
+use crate::source::Source;
+use crate::words::data::{self as data_words, EMPTY_ALL_PHRASE, ERASE_PHRASE};
 
 /// The words of the dialogs that do not depend on the data: what each action removes and keeps, and the phrases typed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct DataWords {
+pub(crate) struct DataWords {
     pub empty_all_phrase: String,
     pub erase_phrase: String,
     /// What Empty all topics keeps, line by line.
@@ -34,7 +35,7 @@ pub struct DataWords {
 /// `GET /api/v1/data`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct DataResponse {
+pub(crate) struct DataResponse {
     pub view: DataView,
     pub words: DataWords,
 }
@@ -42,7 +43,7 @@ pub struct DataResponse {
 /// `GET /api/v1/data/empty?topic=`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct EmptyForm {
+pub(crate) struct EmptyForm {
     pub view: EmptyTopicView,
     pub button: String,
 }
@@ -50,7 +51,7 @@ pub struct EmptyForm {
 /// A topic was emptied (200).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct EmptiedAnswer {
+pub(crate) struct EmptiedAnswer {
     pub topic: String,
     pub partitions: usize,
     pub records: i64,
@@ -61,7 +62,7 @@ pub struct EmptiedAnswer {
 /// Every topic was emptied (200).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct EmptiedAllAnswer {
+pub(crate) struct EmptiedAllAnswer {
     pub topics: usize,
     pub records: i64,
     pub freed_bytes: u64,
@@ -71,7 +72,7 @@ pub struct EmptiedAllAnswer {
 /// Everything was erased (200).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ErasedAnswer {
+pub(crate) struct ErasedAnswer {
     pub topics: usize,
     pub groups: usize,
     pub groups_kept: Vec<String>,
@@ -100,7 +101,7 @@ fn refused(r: &DataRefusal) -> Response {
     kafka_refused(&refusal, &refusal)
 }
 
-async fn page(State(s): State<Shared>) -> Response {
+async fn page<S: Source>(State(s): State<Shared<S>>) -> Response {
     match s.source.data().await {
         Some(view) => json(
             StatusCode::OK,
@@ -116,7 +117,7 @@ async fn page(State(s): State<Shared>) -> Response {
     }
 }
 
-async fn empty_form(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
+async fn empty_form<S: Source>(State(s): State<Shared<S>>, RawQuery(q): RawQuery) -> Response {
     let f = query(q.as_ref());
     let topic = field(&f, "topic").unwrap_or("");
     match s.source.empty_form(topic).await {
@@ -131,7 +132,7 @@ async fn empty_form(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response 
     }
 }
 
-async fn empty(State(s): State<Shared>, body: Bytes) -> Response {
+async fn empty<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let f = parse_body(&body);
     let topic = text(&f, "topic");
     match s.source.empty_topic(topic).await {
@@ -153,7 +154,7 @@ fn mistyped(phrase: &str) -> Response {
     invalid(&message, &message)
 }
 
-async fn empty_all(State(s): State<Shared>, body: Bytes) -> Response {
+async fn empty_all<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let f = parse_body(&body);
     if text(&f, "confirm").trim() != EMPTY_ALL_PHRASE {
         return mistyped(EMPTY_ALL_PHRASE);
@@ -169,7 +170,7 @@ async fn empty_all(State(s): State<Shared>, body: Bytes) -> Response {
     }
 }
 
-async fn erase(State(s): State<Shared>, body: Bytes) -> Response {
+async fn erase<S: Source>(State(s): State<Shared<S>>, body: Bytes) -> Response {
     let f = parse_body(&body);
     if text(&f, "confirm").trim() != ERASE_PHRASE {
         return mistyped(ERASE_PHRASE);
@@ -193,12 +194,15 @@ async fn erase(State(s): State<Shared>, body: Bytes) -> Response {
 }
 
 /// The routes of this file under `web`.
-pub(super) fn routes(web: &crate::base::Base) -> Router<Shared> {
+pub(super) fn routes<S: Source>(web: &crate::http::base::Base) -> Router<Shared<S>> {
     Router::new()
-        .route(&web.url("/api/v1/data"), get(page))
-        .route(&web.url("/api/v1/data/empty"), get(empty_form).post(empty))
-        .route(&web.url("/api/v1/data/empty-all"), post(empty_all))
-        .route(&web.url("/api/v1/data/erase"), post(erase))
+        .route(&web.url("/api/v1/data"), get(page::<S>))
+        .route(
+            &web.url("/api/v1/data/empty"),
+            get(empty_form::<S>).post(empty::<S>),
+        )
+        .route(&web.url("/api/v1/data/empty-all"), post(empty_all::<S>))
+        .route(&web.url("/api/v1/data/erase"), post(erase::<S>))
 }
 
 /// The types of this file and of the Data page's view-models.

@@ -88,15 +88,15 @@ fn r4_access(cfg: &Config, out: &mut BTreeMap<String, String>) {
 }
 
 fn r4_lab(cfg: &Config, out: &mut BTreeMap<String, String>) {
+    use super::lab::routes::LabStopped;
     use super::lab::{
         LabCompactOutcome, LabHit, LabMadeOutcome, LabOnceOutcome, LabResponse, LabRuleResponse,
     };
-    use super::lab_routes::LabStopped;
+    use crate::model::lab::guide::{LabGuide, LabIntro, LabRecipe, LabSetting, LabStep, LabTeach};
     use crate::model::lab::{
         LabChoice, LabCompact, LabEnd, LabFields, LabFirst, LabForm, LabHome, LabKind, LabOnce,
         LabOnceForm, LabOnceKind, LabPreview, LabRule,
     };
-    use crate::model::lab_guide::{LabGuide, LabIntro, LabRecipe, LabSetting, LabStep, LabTeach};
     one::<LabGuide>(cfg, out);
     one::<LabIntro>(cfg, out);
     one::<LabStep>(cfg, out);
@@ -181,15 +181,15 @@ fn all() -> BTreeMap<String, String> {
 /// The Schemas pages and the schema parts of the others (10d).
 fn schemas(cfg: &Config, out: &mut BTreeMap<String, String>) {
     use super::schemas::diff::{DiffLine, DiffResponse, LevelCheck};
+    use super::schemas::subject::{
+        Holder, LevelWord, RefRow, SubjectResponse, VersionRow, VersionShown,
+    };
     use super::schemas::try_it::{Encoded, TryPost};
     use super::schemas::write::{
         CheckAnswer, ConfigPost, DeletePost, FindingView, FixView, ReasonView, RefPost, SchemaPost,
         SchemaWrite,
     };
-    use super::schemas::{
-        Holder, LevelWord, RefRow, SchemasOff, SchemasResponse, SubjectResponse, SubjectRow,
-        VersionRow, VersionShown,
-    };
+    use super::schemas::{SchemasOff, SchemasResponse, SubjectRow};
     use super::topics::schema::{TopicSchemas, TopicSubject};
     use crate::model::SchemaShown;
     use crate::schemas::RegistryConnect;
@@ -224,8 +224,9 @@ fn schemas(cfg: &Config, out: &mut BTreeMap<String, String>) {
 
 /// The topic writes and the Config tab.
 fn r1b(cfg: &Config, out: &mut BTreeMap<String, String>) {
-    use super::topic_admin::*;
-    use super::topic_writes::*;
+    use super::writes::admin::*;
+    use super::writes::create::*;
+    use super::writes::produce::*;
     use crate::model::write::{RecordRow, TopicHead, Visibility};
     use crate::model::*;
     one::<CreateForm>(cfg, out);
@@ -270,8 +271,8 @@ fn r1b(cfg: &Config, out: &mut BTreeMap<String, String>) {
 
 /// The Config tab.
 fn r1b_config(cfg: &Config, out: &mut BTreeMap<String, String>) {
+    use super::config::edit::*;
     use super::config::*;
-    use super::config_edit::*;
     use crate::model::*;
     one::<ConfigPlace>(cfg, out);
     one::<ConfigRowView>(cfg, out);
@@ -368,12 +369,12 @@ fn live_types(cfg: &Config, out: &mut BTreeMap<String, String>) {
         FetchCopy, FirstResponse, LiveResponse, LiveWords, RequestAnswer, RequestResponse,
         TailBatch, TailReady, TopicWireView,
     };
-    use crate::live_words::{Kind as RequestKind, Limits as RequestLimits, Rule as RequestRule};
     use crate::model::live::{LabDid, LabTag};
     use crate::model::{
         ClientRow, ClientsView, Facet, Facets, FirstView, GroupWireView, LiveState, LiveView,
         WireClass, WireDetail, WirePart, WireQuery, WireRefusal, WireRow, WireWindow,
     };
+    use crate::words::live::{Kind as RequestKind, Limits as RequestLimits, Rule as RequestRule};
     one::<LiveResponse>(cfg, out);
     one::<LiveWords>(cfg, out);
     one::<LiveView>(cfg, out);
@@ -437,7 +438,7 @@ fn the_typescript_types_of_the_api_are_current() {
 
 #[test]
 fn a_home_answer_carries_no_memory_figure() {
-    let home = crate::fixtures::home(HomeState::Steady);
+    let home = crate::market::home(HomeState::Steady);
     let text = serde_json::to_string(&super::HomeResponse::new(home)).expect("json");
     assert!(!text.contains("resident"), "{text}");
     assert!(text.contains("\"kind\":\"steady\""), "{text}");

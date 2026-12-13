@@ -2,8 +2,11 @@
 
 use kafka_broker::{Cause, GroupEvent};
 
+use super::build::causes_of;
+use super::flap::{WINDOW_MS, flap_of};
+use super::words::{ago_near, lasted, member_label};
 use super::*;
-use crate::fixtures_story::{Began, at, began, events, flapping_world, formed, settled};
+use crate::market::story::{Began, at, began, events, flapping_world, formed, settled};
 use crate::model::{GroupProtocol, StoryCause, StoryGen, StoryTone};
 
 fn gens(id: &str) -> Vec<StoryGen> {
@@ -126,7 +129,7 @@ fn notes_about_a_generation_whose_beginning_was_let_go_are_not_drawn() {
 #[test]
 fn a_member_dropped_as_the_generation_forms_is_told_with_how_long_it_was_waited_for() {
     let t = at("10:00:00", 0);
-    let mut dropped = crate::fixtures_story::blank(kafka_broker::EventKind::Dropped, t + 30_000, 2);
+    let mut dropped = crate::market::story::blank(kafka_broker::EventKind::Dropped, t + 30_000, 2);
     dropped.member = Some("m2".into());
     dropped.cause = Some(Cause::RebalanceTimeout);
     dropped.wait_ms = Some(30_000);

@@ -40,7 +40,7 @@ impl<'a> Reader<'a> {
 
 /// The partitions an assignment gives, topic by topic in order; `None` if the bytes are not one.
 #[must_use]
-pub fn assignment(bytes: &[u8]) -> Option<Vec<GroupPart>> {
+pub(crate) fn assignment(bytes: &[u8]) -> Option<Vec<GroupPart>> {
     let mut r = Reader(bytes);
     r.i16()?;
     let mut by_topic: BTreeMap<String, Vec<i32>> = BTreeMap::new();
@@ -68,7 +68,7 @@ pub fn assignment(bytes: &[u8]) -> Option<Vec<GroupPart>> {
 
 /// The topics a subscription names; `None` if the bytes are not one (versions 0 to 3).
 #[must_use]
-pub fn subscription(bytes: &[u8]) -> Option<Vec<String>> {
+pub(crate) fn subscription(bytes: &[u8]) -> Option<Vec<String>> {
     let mut r = Reader(bytes);
     if !(0..=3).contains(&r.i16()?) {
         return None;

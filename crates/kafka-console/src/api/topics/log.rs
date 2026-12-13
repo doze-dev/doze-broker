@@ -7,17 +7,17 @@ use kafka_wire::lag::lag;
 use serde::Serialize;
 
 use super::{fields, no_topic, partition_of, valid};
+use crate::api::topics::ruler::Ruler;
 use crate::api::{error, json};
-use crate::log_ruler::Ruler;
-use crate::log_words::{Expiry, Rule};
+use crate::http::state::Shared;
 use crate::model::{LogState, LogView, ProducersView, Span, TxnView};
 use crate::source::Source;
-use crate::state::Shared;
+use crate::words::log::{Expiry, Rule};
 
 /// What a log that is not due still needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct LogToCome {
+pub(crate) struct LogToCome {
     /// `dirty over 15 MiB`'s figure.
     pub needs: String,
     pub has: String,
@@ -27,7 +27,7 @@ pub struct LogToCome {
 /// The Compact now dialog: the planner's verdict and what a round would do, or why nothing can be done.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct CompactDialog {
+pub(crate) struct CompactDialog {
     /// `61 % dirty against 50 %`, when a round is due.
     pub due: Option<String>,
     pub rewrite: Vec<Span>,
@@ -42,7 +42,7 @@ pub struct CompactDialog {
 /// `GET /api/v1/topics/{topic}/log?partition=`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct LogResponse {
+pub(crate) struct LogResponse {
     pub view: LogView,
     pub state: LogState,
     pub ruler: Ruler,
@@ -61,14 +61,14 @@ pub struct LogResponse {
 /// `POST /api/v1/topics/{topic}/log/compact?partition=`: what the round did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct CompactDone {
+pub(crate) struct CompactDone {
     pub message: String,
 }
 
 /// `GET /api/v1/topics/{topic}/producers?partition=`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ProducersResponse {
+pub(crate) struct ProducersResponse {
     pub view: ProducersView,
     pub held: i64,
 }
@@ -76,7 +76,7 @@ pub struct ProducersResponse {
 /// `GET /api/v1/topics/{topic}/transactions/{id}`: the transaction, with the sentences of its two pages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TxnResponse {
+pub(crate) struct TxnResponse {
     pub view: TxnView,
     pub held: i64,
     pub sentence: Vec<Span>,
@@ -99,7 +99,7 @@ pub struct TxnResponse {
 /// A group with a commit on the partition a transaction holds back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct HeldReader {
+pub(crate) struct HeldReader {
     pub group: String,
     pub committed: i64,
     /// Records between its commit and the high watermark.
@@ -137,12 +137,8 @@ fn held_readers(
     out
 }
 
-fn lab_on(s: &Shared) -> bool {
-    match &s.source {
-        Source::Live(l) => l.lab.is_some(),
-        #[cfg(any(test, feature = "examples"))]
-        Source::Fixture => false,
-    }
+fn lab_on<S: Source>(s: &Shared<S>) -> bool {
+    s.source.broker().is_some_and(|l| l.lab.is_some())
 }
 
 fn compact_dialog(v: &LogView, lab: bool) -> CompactDialog {
@@ -158,20 +154,20 @@ fn compact_dialog(v: &LogView, lab: bool) -> CompactDialog {
 
 /// The Log answer of a partition's log.
 #[must_use]
-pub fn log_response(v: LogView, lab: bool) -> LogResponse {
+pub(crate) fn log_response(v: LogView, lab: bool) -> LogResponse {
     let state = v.state();
-    let ruler = crate::log_ruler::ruler(&v);
+    let ruler = crate::api::topics::ruler::ruler(&v);
     let (rules, would_rewrite, round, to_come) = match &v.compaction {
         Some(c) => {
-            let (needs, has, coming) = crate::log_words::still_to_come(&v, c);
+            let (needs, has, coming) = crate::words::log::still_to_come(&v, c);
             (
-                crate::log_words::rules(&v),
+                crate::words::log::rules(&v),
                 if c.planner.due {
-                    crate::log_words::would_rewrite(&v)
+                    crate::words::log::would_rewrite(&v)
                 } else {
                     Vec::new()
                 },
-                crate::log_words::round_sentence(&v, c),
+                crate::words::log::round_sentence(&v, c),
                 (!c.planner.due).then_some(LogToCome { needs, has, coming }),
             )
         }
@@ -179,8 +175,8 @@ pub fn log_response(v: LogView, lab: bool) -> LogResponse {
     };
     let (retention_rules, expiry) = if v.retention.is_some() && v.compaction.is_none() {
         (
-            crate::log_words::retention_rules(&v),
-            crate::log_words::expiry(&v),
+            crate::words::log::retention_rules(&v),
+            crate::words::log::expiry(&v),
         )
     } else {
         (Vec::new(), None)
@@ -200,8 +196,8 @@ pub fn log_response(v: LogView, lab: bool) -> LogResponse {
     }
 }
 
-pub(super) async fn log(
-    State(s): State<Shared>,
+pub(super) async fn log<S: Source>(
+    State(s): State<Shared<S>>,
     Path(name): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -217,8 +213,8 @@ pub(super) async fn log(
 
 /// `POST /api/v1/topics/{topic}/log/compact?partition=`: the cleaner's real round, now (the Lab's Compact now). Refused,
 /// with the dialog's sentence, when the topic does not compact, nothing is due or the Lab is off.
-pub(super) async fn compact(
-    State(s): State<Shared>,
+pub(super) async fn compact<S: Source>(
+    State(s): State<Shared<S>>,
     Path(name): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -226,18 +222,12 @@ pub(super) async fn compact(
         return no_topic(&name);
     }
     let partition = partition_of(&fields(q.as_deref()));
-    // Without the fixtures (the lean build) the match has one arm; with them it has two.
-    #[allow(clippy::infallible_destructuring_match)]
-    let live = match &s.source {
-        Source::Live(l) => l,
-        #[cfg(any(test, feature = "examples"))]
-        Source::Fixture => {
-            return error(
-                StatusCode::CONFLICT,
-                "LAB_OFF",
-                "The Lab runs on a live broker only.",
-            );
-        }
+    let Some(live) = s.source.broker() else {
+        return error(
+            StatusCode::CONFLICT,
+            "LAB_OFF",
+            "The Lab runs on a live broker only.",
+        );
     };
     let Some(lab) = &live.lab else {
         return error(
@@ -271,8 +261,8 @@ pub(super) async fn compact(
     }
 }
 
-pub(super) async fn producers(
-    State(s): State<Shared>,
+pub(super) async fn producers<S: Source>(
+    State(s): State<Shared<S>>,
     Path(name): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -289,11 +279,11 @@ pub(super) async fn producers(
     }
 }
 
-pub(super) async fn txn(
-    State(s): State<Shared>,
+pub(super) async fn txn<S: Source>(
+    State(s): State<Shared<S>>,
     Path((name, id)): Path<(String, String)>,
 ) -> Response {
-    use crate::producers_words as w;
+    use crate::words::producers as w;
     if !valid(&name) {
         return no_topic(&name);
     }
@@ -317,14 +307,9 @@ pub(super) async fn txn(
         _ => Vec::new(),
     };
     let x = &view.txn;
-    let staged = match &s.source {
-        Source::Live(l) => l
-            .recorder
-            .as_ref()
-            .map(|r| r.staged(&x.id, (x.producer_id, x.producer_epoch), x.since_ms)),
-        #[cfg(any(test, feature = "examples"))]
-        Source::Fixture => Some(vec!["payments-workers".to_owned()]),
-    };
+    let staged = s
+        .source
+        .staged(&x.id, (x.producer_id, x.producer_epoch), x.since_ms);
     json(
         StatusCode::OK,
         &TxnResponse {

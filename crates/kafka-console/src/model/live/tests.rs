@@ -1,7 +1,7 @@
 use super::*;
 
 fn q(s: &str) -> WireQuery {
-    WireQuery::parse(&crate::form::parse(s))
+    WireQuery::parse(&crate::http::form::parse(s))
 }
 
 #[test]

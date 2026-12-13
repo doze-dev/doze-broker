@@ -16,11 +16,12 @@ use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use kafka_console::app::console;
-use kafka_console::base::Base;
-use kafka_console::limits::Limits;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::http::app::console;
+use kafka_console::http::base::Base;
+use kafka_console::http::limits::Limits;
+use kafka_console::http::state::State;
+use kafka_console::market::Market;
+use kafka_console::source::Live;
 use kafka_wire::messages::*;
 use support::{HOST, send};
 use support_live::*;
@@ -30,7 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 fn fixtures() -> axum::Router {
     console(State::console(
-        Source::Fixture,
+        Market,
         &Base::new("/"),
         vec![],
         CancellationToken::new(),
@@ -123,12 +124,12 @@ async fn the_live_api_says_the_tape_the_requests_the_clients_and_the_docks() {
 async fn follow(
     w: &support_write::World,
     rec: &std::sync::Arc<kafka_console::recorder::Recorder>,
-) -> kafka_console::serve::Running {
+) -> kafka_console::http::serve::Running<kafka_console::Live> {
     let live =
         Live::new(w.backend.clone(), w.facts.clone()).with_recorder(std::sync::Arc::clone(rec));
-    kafka_console::serve::start(
-        Source::Live(Box::new(live)),
-        kafka_console::serve::Settings {
+    kafka_console::http::serve::start(
+        live,
+        kafka_console::http::serve::Settings {
             addr: "127.0.0.1:0".parse().unwrap(),
             prefix: "/".into(),
             allow_hosts: vec![],

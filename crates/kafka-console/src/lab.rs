@@ -6,12 +6,12 @@
 //! pages, and every change is a POST the console's same-origin rule has judged.
 
 pub mod act;
-pub mod compact;
+pub(crate) mod compact;
 pub mod form;
 mod handle;
-pub mod recipes;
-pub mod teach;
-pub mod views;
-pub mod words;
+pub(crate) mod recipes;
+pub(crate) mod teach;
+pub(crate) mod views;
+pub(crate) mod words;
 
 pub use handle::{Lab, MOST_ONCE};

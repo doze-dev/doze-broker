@@ -10,7 +10,7 @@ use super::facts::Facts;
 
 /// Who a request came from, shared by the rows of a connection while nothing about it changes.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Who {
+pub(crate) struct Who {
     pub client: Box<str>,
     /// What ApiVersions said: the software and its version.
     pub software: Option<Box<str>>,
@@ -31,11 +31,11 @@ impl Who {
 }
 
 /// The most took samples a folded row keeps.
-pub const SAMPLES: usize = 64;
+pub(crate) const SAMPLES: usize = 64;
 
 /// Which Lab rule touched a request, and what it did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LabTag {
+pub(crate) struct LabTag {
     pub rule: u32,
     pub name: Box<str>,
     pub applied: kafka_server::fault::Applied,
@@ -43,7 +43,7 @@ pub struct LabTag {
 
 /// A row: one request, or several of the same kind folded together.
 #[derive(Debug)]
-pub struct Row {
+pub(crate) struct Row {
     pub id: u64,
     /// The version of the ring when the row last changed (a fold bumps it).
     pub touched: u64,
@@ -78,7 +78,7 @@ pub struct Row {
 impl Row {
     /// About how many bytes the row holds: the struct, its text and its vectors. Clipped text bounds it; a test checks it.
     #[must_use]
-    pub fn weight(&self) -> usize {
+    pub(crate) fn weight(&self) -> usize {
         let f = &*self.facts;
         let text = |o: &Option<Box<str>>| o.as_ref().map_or(0, |s| s.len());
         size_of::<Self>()
@@ -114,7 +114,7 @@ impl Row {
 
     /// The median took, in microseconds, of the samples kept.
     #[must_use]
-    pub fn median(&self) -> u32 {
+    pub(crate) fn median(&self) -> u32 {
         let mut s = self.tooks.clone();
         s.sort_unstable();
         s.get(s.len() / 2).copied().unwrap_or(0)
@@ -123,7 +123,7 @@ impl Row {
 
 /// What the recorder keeps from `begin` until `end`.
 #[derive(Debug)]
-pub struct Begun {
+pub(crate) struct Begun {
     pub conn: u64,
     pub who: Arc<Who>,
     pub api: ApiKey,

@@ -122,6 +122,19 @@ pub fn unchecked_note(unchecked: usize) -> Option<String> {
     }
 }
 
+pub(crate) mod access;
+pub(crate) mod acl;
+pub(crate) mod config;
+pub(crate) mod data;
+pub(crate) mod groups;
+pub(crate) mod live;
+pub(crate) mod log;
+pub(crate) mod phrases;
+pub(crate) mod producers;
+pub(crate) mod quota;
+pub mod settings;
+pub(crate) mod write;
+
 mod reach;
 mod topics;
 

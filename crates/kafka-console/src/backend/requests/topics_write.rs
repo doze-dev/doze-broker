@@ -24,7 +24,7 @@ fn name(s: &str) -> TopicName {
 /// Make one topic with `partitions` partitions, replication factor 1 (the broker is the only replica), and these configs.
 /// `validate_only` asks the broker to run every check and create nothing ("Check only").
 #[must_use]
-pub fn create_topic(
+pub(crate) fn create_topic(
     topic: &str,
     partitions: i32,
     configs: &[(&str, &str)],
@@ -53,7 +53,13 @@ pub fn create_topic(
 /// Write one batch (as a client frames it) to one partition. The topic is named and, for versions that address it by
 /// id, also identified. `acks` is -1, 1 or 0.
 #[must_use]
-pub fn produce(topic: &str, topic_id: Uuid, partition: i32, acks: i16, batch: Bytes) -> Request {
+pub(crate) fn produce(
+    topic: &str,
+    topic_id: Uuid,
+    partition: i32,
+    acks: i16,
+    batch: Bytes,
+) -> Request {
     let mut p = PartitionProduceData::default();
     p.index = partition;
     p.records = Some(batch);
@@ -71,7 +77,7 @@ pub fn produce(topic: &str, topic_id: Uuid, partition: i32, acks: i16, batch: By
 
 /// Raise a topic's partition count to `count` (the new total, not the number to add); `validate_only` checks only.
 #[must_use]
-pub fn create_partitions(topic: &str, count: i32, validate_only: bool) -> Request {
+pub(crate) fn create_partitions(topic: &str, count: i32, validate_only: bool) -> Request {
     let mut t = kafka_wire::messages::create_partitions_request::CreatePartitionsTopic::default();
     t.name = name(topic);
     t.count = count;
@@ -85,7 +91,7 @@ pub fn create_partitions(topic: &str, count: i32, validate_only: bool) -> Reques
 
 /// Move a partition's log start to `offset` (-1: the high watermark).
 #[must_use]
-pub fn delete_records(topic: &str, partition: i32, offset: i64) -> Request {
+pub(crate) fn delete_records(topic: &str, partition: i32, offset: i64) -> Request {
     let mut p = DeleteRecordsPartition::default();
     p.partition_index = partition;
     p.offset = offset;
@@ -100,7 +106,7 @@ pub fn delete_records(topic: &str, partition: i32, offset: i64) -> Request {
 
 /// Records of every partition of `partitions` deleted up to the high watermark (`-1`), in one request.
 #[must_use]
-pub fn delete_all_records(topic: &str, partitions: &[i32]) -> Request {
+pub(crate) fn delete_all_records(topic: &str, partitions: &[i32]) -> Request {
     let mut t = DeleteRecordsTopic::default();
     t.name = name(topic);
     t.partitions = partitions
@@ -120,7 +126,7 @@ pub fn delete_all_records(topic: &str, partitions: &[i32]) -> Request {
 
 /// Delete one topic, by name.
 #[must_use]
-pub fn delete_topic(topic: &str) -> Request {
+pub(crate) fn delete_topic(topic: &str) -> Request {
     let mut s = DeleteTopicState::default();
     s.name = Some(name(topic));
     let mut r = DeleteTopicsRequest::default();

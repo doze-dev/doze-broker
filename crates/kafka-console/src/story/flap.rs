@@ -8,9 +8,9 @@ use crate::model::{StoryCause, StoryFlap, StoryGen, StoryRule};
 use kafka_broker::amounts::count;
 
 /// How many cycles make flapping.
-pub const NEEDS: usize = 3;
+pub(crate) const NEEDS: usize = 3;
 /// The window the cycles are counted in.
-pub const WINDOW_MS: u64 = 10 * 60 * 1000;
+pub(crate) const WINDOW_MS: u64 = 10 * 60 * 1000;
 /// A member that joined and left within this is worth a look, though it is not flapping.
 const QUICK_MS: u64 = 6 * 60 * 1000;
 
@@ -25,7 +25,7 @@ fn who_key(g: &StoryGen) -> Option<&str> {
 /// The cycles (a session expiry, then the same client joining) among `gens`, oldest first, that began at or after `since`.
 /// Each expiry is used once.
 #[must_use]
-pub fn cycles(gens: &[StoryGen], since: i64) -> usize {
+pub(crate) fn cycles(gens: &[StoryGen], since: i64) -> usize {
     let mut open: Vec<Option<&str>> = Vec::new();
     let mut n = 0;
     for g in gens.iter().filter(|g| g.at_ms >= since) {
@@ -187,7 +187,7 @@ fn quick_row(gens: &[StoryGen], found: usize) -> StoryRule {
 
 /// The rule held against a group's generations (oldest first) at `now_ms`.
 #[must_use]
-pub fn flap_of(gens: &[StoryGen], now_ms: i64) -> StoryFlap {
+pub(crate) fn flap_of(gens: &[StoryGen], now_ms: i64) -> StoryFlap {
     let since = now_ms.saturating_sub(i64::try_from(WINDOW_MS).unwrap_or(i64::MAX));
     let found = cycles(gens, since);
     let window = Window {

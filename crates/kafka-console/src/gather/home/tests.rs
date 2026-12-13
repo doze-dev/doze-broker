@@ -1,9 +1,9 @@
 use super::*;
-use crate::fixtures;
+use crate::market;
 
 #[test]
 fn the_state_follows_the_data_and_attention_wins() {
-    let a = fixtures::attention();
+    let a = market::attention();
     assert_eq!(choose(0, None), HomeState::Quiet);
     assert_eq!(choose(3, None), HomeState::Steady);
     assert_eq!(choose(3, Some(a.clone())), HomeState::Attention(a.clone()));
@@ -36,7 +36,7 @@ fn an_instance_card_counts_the_run_from_its_start() {
         process: kafka_broker::Process::default(),
     };
     let now = i.started_ms + (3 * 86_400 + 4 * 3600) * 1000;
-    let v = instance_view(&i, &facts, fixtures::access_open(), now);
+    let v = instance_view(&i, &facts, market::access_open(), now);
     assert_eq!(v.started, "Nov 6 18:02 UTC");
     assert_eq!(v.up_secs, 3 * 86_400 + 4 * 3600);
     assert_eq!(v.last_stop, StopView::Clean);
@@ -45,7 +45,7 @@ fn an_instance_card_counts_the_run_from_its_start() {
     assert_eq!(v.open_files, None);
     // A clock that is behind the start never makes a negative age.
     assert_eq!(
-        instance_view(&i, &facts, fixtures::access_open(), 0).up_secs,
+        instance_view(&i, &facts, market::access_open(), 0).up_secs,
         0
     );
 }

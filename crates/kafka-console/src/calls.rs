@@ -11,7 +11,7 @@ type Line = Vec<(Tok, String)>;
 
 /// `s` on one line, with control characters written out (`\n`, `\u{0}`), cut after `most` characters.
 #[must_use]
-pub fn visible(s: &str, most: usize) -> String {
+pub(crate) fn visible(s: &str, most: usize) -> String {
     let mut out = String::new();
     for (n, c) in s.chars().enumerate() {
         if n == most {
@@ -55,7 +55,7 @@ fn num(depth: usize, key: &str, value: impl std::fmt::Display) -> Line {
 
 /// What a `CreateTopics` call sends. `configs` are `(key, value)` in order; none is shown as "all defaults".
 #[must_use]
-pub fn create_topics(
+pub(crate) fn create_topics(
     version: i16,
     name: &str,
     partitions: &str,
@@ -87,7 +87,7 @@ pub fn create_topics(
 
 /// The answer to one topic of a CreateTopics.
 #[must_use]
-pub fn create_topics_answer(version: i16, name: &str, r: &Refusal) -> Lines {
+pub(crate) fn create_topics_answer(version: i16, name: &str, r: &Refusal) -> Lines {
     vec![
         head("CreateTopics", version, " response"),
         plain(1, "topics[0]"),
@@ -101,7 +101,13 @@ pub fn create_topics_answer(version: i16, name: &str, r: &Refusal) -> Lines {
 
 /// What a `Produce` call sends: one batch of one record.
 #[must_use]
-pub fn produce(version: i16, topic: &str, partition: i32, acks: i16, r: &RecordText<'_>) -> Lines {
+pub(crate) fn produce(
+    version: i16,
+    topic: &str,
+    partition: i32,
+    acks: i16,
+    r: &RecordText<'_>,
+) -> Lines {
     let mut out = vec![
         head("Produce", version, ""),
         num(1, "acks", acks),
@@ -133,7 +139,7 @@ pub fn produce(version: i16, topic: &str, partition: i32, acks: i16, r: &RecordT
 
 /// The parts of the record a Produce call draws, as text.
 #[derive(Debug, Clone, Copy)]
-pub struct RecordText<'a> {
+pub(crate) struct RecordText<'a> {
     pub key: Option<&'a str>,
     pub value: Option<&'a str>,
     pub headers: &'a [(String, String)],
@@ -141,7 +147,7 @@ pub struct RecordText<'a> {
 
 /// What the broker answered a produce with, for the partition: its code (0 is none), the code's name and the base offset.
 #[derive(Debug, Clone, Copy)]
-pub struct Outcome<'a> {
+pub(crate) struct Outcome<'a> {
     pub code: i16,
     pub name: &'a str,
     pub base_offset: i64,
@@ -149,7 +155,7 @@ pub struct Outcome<'a> {
 
 /// What a Produce answered, for one partition; `more` are the fields of a success that follow the offset.
 #[must_use]
-pub fn produce_answer(
+pub(crate) fn produce_answer(
     version: i16,
     topic: &str,
     partition: i32,
@@ -178,7 +184,12 @@ pub fn produce_answer(
 
 /// What a `CreatePartitions` call sends.
 #[must_use]
-pub fn create_partitions(version: i16, topic: &str, count: &str, validate_only: bool) -> Lines {
+pub(crate) fn create_partitions(
+    version: i16,
+    topic: &str,
+    count: &str,
+    validate_only: bool,
+) -> Lines {
     vec![
         head("CreatePartitions", version, ""),
         plain(1, "topics[0]"),
@@ -191,7 +202,7 @@ pub fn create_partitions(version: i16, topic: &str, count: &str, validate_only: 
 
 /// What a CreatePartitions answered.
 #[must_use]
-pub fn create_partitions_answer(version: i16, topic: &str, r: &Refusal) -> Lines {
+pub(crate) fn create_partitions_answer(version: i16, topic: &str, r: &Refusal) -> Lines {
     vec![
         head("CreatePartitions", version, " response"),
         kv(1, "name", Tok::Str, &visible(topic, 80)),
@@ -202,7 +213,7 @@ pub fn create_partitions_answer(version: i16, topic: &str, r: &Refusal) -> Lines
 
 /// What a `DeleteRecords` call sends.
 #[must_use]
-pub fn delete_records(version: i16, topic: &str, partition: i32, offset: &str) -> Lines {
+pub(crate) fn delete_records(version: i16, topic: &str, partition: i32, offset: &str) -> Lines {
     vec![
         head("DeleteRecords", version, ""),
         plain(1, "topics[0]"),
@@ -216,7 +227,7 @@ pub fn delete_records(version: i16, topic: &str, partition: i32, offset: &str) -
 
 /// What the topic page's Empty sends: one DeleteRecords, every partition to the high watermark (`-1`).
 #[must_use]
-pub fn delete_all_records(version: i16, topic: &str, partitions: &[i32]) -> Lines {
+pub(crate) fn delete_all_records(version: i16, topic: &str, partitions: &[i32]) -> Lines {
     let mut out = vec![
         head("DeleteRecords", version, ""),
         plain(1, "topics[0]"),
@@ -237,7 +248,7 @@ pub fn delete_all_records(version: i16, topic: &str, partitions: &[i32]) -> Line
 
 /// What a DeleteRecords answered.
 #[must_use]
-pub fn delete_records_answer(
+pub(crate) fn delete_records_answer(
     version: i16,
     topic: &str,
     partition: i32,
@@ -255,7 +266,7 @@ pub fn delete_records_answer(
 
 /// What a `DeleteTopics` call sends.
 #[must_use]
-pub fn delete_topics(version: i16, topic: &str) -> Lines {
+pub(crate) fn delete_topics(version: i16, topic: &str) -> Lines {
     vec![
         head("DeleteTopics", version, ""),
         plain(1, "topics[0]"),
@@ -263,11 +274,11 @@ pub fn delete_topics(version: i16, topic: &str) -> Lines {
     ]
 }
 
-pub use crate::live_words::shell_word;
+pub(crate) use crate::words::live::shell_word;
 
 /// `kafka-topics.sh --create`, the same call from a terminal.
 #[must_use]
-pub fn create_command(
+pub(crate) fn create_command(
     address: &str,
     name: &str,
     partitions: &str,
@@ -294,7 +305,7 @@ pub fn create_command(
 
 /// The `kcat` lines of the created page: produce one record, and read it in a group.
 #[must_use]
-pub fn kcat_produce(address: &str, topic: &str) -> Vec<String> {
+pub(crate) fn kcat_produce(address: &str, topic: &str) -> Vec<String> {
     let (a, t) = (shell_word(address), shell_word(topic));
     vec![
         "echo '{\"order_id\":\"ord-88420\"}' \\".to_owned(),
@@ -305,7 +316,7 @@ pub fn kcat_produce(address: &str, topic: &str) -> Vec<String> {
 
 /// `kcat -C -G`, a consumer in a group.
 #[must_use]
-pub fn kcat_consume(address: &str, topic: &str) -> Vec<String> {
+pub(crate) fn kcat_consume(address: &str, topic: &str) -> Vec<String> {
     let (a, t) = (shell_word(address), shell_word(topic));
     vec![
         format!("kcat -C -b {a} \\"),
@@ -315,6 +326,9 @@ pub fn kcat_consume(address: &str, topic: &str) -> Vec<String> {
         ),
     ]
 }
+
+pub(crate) mod config;
+pub(crate) mod groups;
 
 #[cfg(test)]
 mod tests;

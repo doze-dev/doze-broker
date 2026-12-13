@@ -16,11 +16,11 @@ use kafka_auth::scram::Kind;
 use kafka_auth::{Authenticator, Credentials, Mechanism, Users};
 use kafka_console::Backend;
 use kafka_console::backend::requests::broker_configs;
-use kafka_console::base::Base;
 use kafka_console::facts::Facts;
-use kafka_console::facts_start::StartFacts;
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::facts::start::StartFacts;
+use kafka_console::http::base::Base;
+use kafka_console::http::state::State;
+use kafka_console::source::Live;
 use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::AlterUserScramCredentialsRequest;
@@ -140,13 +140,8 @@ pub fn start(tls: bool) -> StartFacts {
 /// A router over `backend` with these facts.
 pub fn router_with(facts: Facts, start: StartFacts, backend: Backend) -> Router {
     let live = Live::new(backend, facts).with_start(start);
-    let state = State::new(
-        Source::Live(Box::new(live)),
-        &Base::root(),
-        vec![],
-        CancellationToken::new(),
-    );
-    kafka_console::app::console(state)
+    let state = State::new(live, &Base::root(), vec![], CancellationToken::new());
+    kafka_console::http::app::console(state)
 }
 
 impl Secured {

@@ -24,10 +24,10 @@ use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use bytes::{Buf, Bytes};
 use http_body_util::BodyExt;
-use kafka_console::base::Base;
-use kafka_console::door::{CLOSED, Door};
-use kafka_console::source::{Live, Source};
-use kafka_console::state::State;
+use kafka_console::http::base::Base;
+use kafka_console::http::door::{CLOSED, Door};
+use kafka_console::http::state::State;
+use kafka_console::source::Live;
 use kafka_protocol::messages::ResponseHeader;
 use kafka_protocol::protocol::Decodable;
 use kafka_wire::messages::create_acls_request::AclCreation;
@@ -50,13 +50,8 @@ fn console(w: &World, door: bool) -> Router {
             local: Some("http://127.0.0.1:9093/".to_owned()),
         });
     }
-    let state = State::new(
-        Source::Live(Box::new(live)),
-        &Base::root(),
-        vec![],
-        CancellationToken::new(),
-    );
-    kafka_console::app::console(state)
+    let state = State::new(live, &Base::root(), vec![], CancellationToken::new());
+    kafka_console::http::app::console(state)
 }
 
 /// `req` as if it came over a connection from `peer`.

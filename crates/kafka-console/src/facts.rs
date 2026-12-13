@@ -128,5 +128,7 @@ pub fn chrome(facts: &Facts, access: &Access) -> Chrome {
     }
 }
 
+pub mod start;
+
 #[cfg(test)]
 mod tests;

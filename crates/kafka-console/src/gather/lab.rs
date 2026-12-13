@@ -7,11 +7,11 @@ use crate::backend::Backend;
 use crate::lab::Lab;
 use crate::lab::act::{self, Choices};
 use crate::lab::{compact, views};
+use crate::model::lab::guide::LabGuide;
 use crate::model::lab::{
     LabChoice, LabCompact, LabFields, LabForm, LabHome, LabKind, LabMade, LabOnceDone, LabOnceForm,
     LabOnceKind, LabRuleView,
 };
-use crate::model::lab_guide::LabGuide;
 use crate::model::{Cleanup, LogView};
 use crate::recorder::Recorder;
 
@@ -43,7 +43,7 @@ pub async fn choices(backend: &Backend, recorder: Option<&Recorder>) -> Choices 
         .map(|r| r.open_clients().into_iter().map(|(c, _)| c).collect())
         .unwrap_or_default();
     clients.truncate(64);
-    let mut groups: Vec<String> = super::group_read::listed(backend)
+    let mut groups: Vec<String> = super::group::read::listed(backend)
         .await
         .into_iter()
         .map(|g| g.id)
@@ -161,7 +161,7 @@ pub async fn expire_form(backend: &Backend, target: &str) -> LabOnceForm {
         call: String::new(),
         follows: None,
     };
-    for g in super::group_read::listed(backend)
+    for g in super::group::read::listed(backend)
         .await
         .into_iter()
         .take(MOST_GROUPS)
@@ -200,7 +200,7 @@ pub async fn rebalance_form(backend: &Backend, target: &str) -> LabOnceForm {
     f.kind = LabOnceKind::Rebalance;
     f.target = target.to_owned();
     f.choices.clear();
-    for g in super::group_read::listed(backend)
+    for g in super::group::read::listed(backend)
         .await
         .into_iter()
         .take(MOST_GROUPS)

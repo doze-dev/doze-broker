@@ -14,15 +14,16 @@ use kafka_wire::ids::TopicName;
 use serde::Serialize;
 
 use super::{error, json};
-use crate::form::{get as field, parse};
+use crate::http::form::{get as field, parse};
+use crate::http::state::Shared;
 use crate::model::{
     Cleanup, ConsumersView, MessagesView, RecordView, Span, TopicHead, TopicsState, TopicsView,
 };
-use crate::state::Shared;
+use crate::source::Source;
 
 /// `delete`, `compact`, `compact,delete`: the policy as the pill says it.
 #[must_use]
-pub fn policy_word(c: Cleanup) -> &'static str {
+pub(crate) fn policy_word(c: Cleanup) -> &'static str {
     match c {
         Cleanup::Delete => "delete",
         Cleanup::Compact => "compact",
@@ -33,7 +34,7 @@ pub fn policy_word(c: Cleanup) -> &'static str {
 /// `GET /api/v1/topics?q=&internal=1`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TopicsResponse {
+pub(crate) struct TopicsResponse {
     pub view: TopicsView,
     pub state: TopicsState,
     /// Each topic's schema subject (`<topic>-value`, else `<topic>-key`) where the registry has one.
@@ -44,7 +45,7 @@ pub struct TopicsResponse {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
-pub enum TopicActs {
+pub(crate) enum TopicActs {
     /// Partitions, Produce, Delete topic.
     Full,
     /// Produce and Delete topic: nothing in it, no partitions page worth opening.
@@ -56,7 +57,7 @@ pub enum TopicActs {
 /// `GET /api/v1/topics/{topic}`: what every page of a topic shows above its tabs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct TopicFrame {
+pub(crate) struct TopicFrame {
     pub head: TopicHead,
     /// `delete`, `compact`, `compact,delete`.
     pub policy: String,
@@ -82,7 +83,7 @@ pub struct TopicFrame {
 
 impl TopicFrame {
     #[must_use]
-    pub fn new(head: TopicHead) -> Self {
+    pub(crate) fn new(head: TopicHead) -> Self {
         let policy = policy_word(head.cleanup).to_owned();
         let retention = head.retention_ms.map_or_else(
             || policy.clone(),
@@ -117,7 +118,7 @@ impl TopicFrame {
 /// `GET /api/v1/topics/{topic}/messages?partition=&offset=&time=&key=&isolation=&limit=`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct MessagesResponse {
+pub(crate) struct MessagesResponse {
     pub view: MessagesView,
     /// What the read did, as a sentence (only when a filter is set).
     pub reach: Vec<Span>,
@@ -135,7 +136,7 @@ pub struct MessagesResponse {
 /// One row of the Consumers tab: a partition of this topic as one group stands on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ReaderPartition {
+pub(crate) struct ReaderPartition {
     pub partition: i32,
     pub end: Option<i64>,
     pub committed: Option<i64>,
@@ -150,7 +151,7 @@ pub struct ReaderPartition {
 /// A group that reads the topic.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct Reader {
+pub(crate) struct Reader {
     pub id: String,
     /// The consumer protocol (KIP-848), else classic.
     pub consumer_protocol: bool,
@@ -166,7 +167,7 @@ pub struct Reader {
 /// `GET /api/v1/topics/{topic}/consumers`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ConsumersResponse {
+pub(crate) struct ConsumersResponse {
     pub topic: String,
     pub readers: Vec<Reader>,
     /// How many groups have committed on the topic, before the cap of what is listed.
@@ -176,7 +177,7 @@ pub struct ConsumersResponse {
 
 impl ConsumersResponse {
     #[must_use]
-    pub fn new(v: ConsumersView) -> Self {
+    pub(crate) fn new(v: ConsumersView) -> Self {
         use crate::model::GroupProtocol;
         use kafka_wire::lag::Lag;
         let readers = v
@@ -232,7 +233,7 @@ pub(super) fn valid(name: &str) -> bool {
 /// error in the browser's console (Chromium and Safari log every failed fetch) on a page that is working as it should.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct Missing {
+pub(crate) struct Missing {
     pub missing: super::ApiError,
 }
 
@@ -279,7 +280,7 @@ pub(super) fn partition_of(f: &[(String, String)]) -> i32 {
         .unwrap_or(0)
 }
 
-async fn topics(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
+async fn topics<S: Source>(State(s): State<Shared<S>>, RawQuery(q): RawQuery) -> Response {
     let f = fields(q.as_deref());
     let filter: String = field(&f, "q")
         .unwrap_or("")
@@ -302,7 +303,7 @@ async fn topics(State(s): State<Shared>, RawQuery(q): RawQuery) -> Response {
     )
 }
 
-async fn frame(State(s): State<Shared>, Path(name): Path<String>) -> Response {
+async fn frame<S: Source>(State(s): State<Shared<S>>, Path(name): Path<String>) -> Response {
     if !valid(&name) {
         return no_such_topic(&name);
     }
@@ -325,8 +326,8 @@ async fn frame(State(s): State<Shared>, Path(name): Path<String>) -> Response {
     }
 }
 
-async fn record(
-    State(s): State<Shared>,
+async fn record<S: Source>(
+    State(s): State<Shared<S>>,
     Path((name, partition, offset)): Path<(String, String, String)>,
 ) -> Response {
     if !valid(&name) {
@@ -356,7 +357,7 @@ async fn record(
     }
 }
 
-async fn consumers(State(s): State<Shared>, Path(name): Path<String>) -> Response {
+async fn consumers<S: Source>(State(s): State<Shared<S>>, Path(name): Path<String>) -> Response {
     if !valid(&name) {
         return no_topic(&name);
     }
@@ -367,54 +368,56 @@ async fn consumers(State(s): State<Shared>, Path(name): Path<String>) -> Respons
 }
 
 /// Whether the Lab is on: a live broker started with it.
+pub(crate) mod ruler;
+
 mod log;
 mod messages;
-pub mod schema;
+pub(crate) mod schema;
 mod tail;
 mod tail_topics;
 #[cfg(test)]
 pub(super) mod types;
 
-pub use log::{
-    CompactDialog, CompactDone, LogResponse, LogToCome, ProducersResponse, TxnResponse,
-    log_response,
-};
-pub use tail::{TAIL_WINDOW, TailRows};
-
 /// The routes of this module, joined to the API's (`api::routes`), behind the same guard.
-pub fn routes(web: &crate::base::Base) -> Router<Shared> {
+pub(crate) fn routes<S: Source>(web: &crate::http::base::Base) -> Router<Shared<S>> {
     Router::new()
-        .route(&web.url("/api/v1/topics"), get(topics))
-        .route(&web.url("/api/v1/topics/{topic}"), get(frame))
+        .route(&web.url("/api/v1/topics"), get(topics::<S>))
+        .route(&web.url("/api/v1/topics/{topic}"), get(frame::<S>))
         .route(
             &web.url("/api/v1/topics/{topic}/messages"),
-            get(messages::messages),
+            get(messages::messages::<S>),
         )
         .route(
             &web.url("/api/v1/topics/{topic}/records/{partition}/{offset}"),
-            get(record),
+            get(record::<S>),
         )
-        .route(&web.url("/api/v1/topics/{topic}/consumers"), get(consumers))
+        .route(
+            &web.url("/api/v1/topics/{topic}/consumers"),
+            get(consumers::<S>),
+        )
         .route(
             &web.url("/api/v1/topics/{topic}/schemas"),
-            get(schema::schemas),
+            get(schema::schemas::<S>),
         )
-        .route(&web.url("/api/v1/topics/{topic}/log"), get(log::log))
+        .route(&web.url("/api/v1/topics/{topic}/log"), get(log::log::<S>))
         .route(
             &web.url("/api/v1/topics/{topic}/log/compact"),
-            axum::routing::post(log::compact),
+            axum::routing::post(log::compact::<S>),
         )
         .route(
             &web.url("/api/v1/topics/{topic}/producers"),
-            get(log::producers),
+            get(log::producers::<S>),
         )
         .route(
             &web.url("/api/v1/topics/{topic}/transactions/{id}"),
-            get(log::txn),
+            get(log::txn::<S>),
         )
-        .route(&web.url("/api/v1/tail/messages"), get(tail::tail_messages))
+        .route(
+            &web.url("/api/v1/tail/messages"),
+            get(tail::tail_messages::<S>),
+        )
         .route(
             &web.url("/api/v1/tail/topics"),
-            get(tail_topics::tail_topics),
+            get(tail_topics::tail_topics::<S>),
         )
 }

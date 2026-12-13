@@ -1,5 +1,8 @@
 use super::*;
 
+/// The dialog's tabs, in order.
+const TABS: [&str; 6] = ["slow", "fail", "drop", "expire", "rebalance", "compact"];
+
 fn every_text(t: &LabTeach) -> Vec<&str> {
     let mut all = vec![&*t.title, &*t.lede, &*t.simulates, &*t.expect, &*t.watch];
     all.extend(t.client.iter().map(String::as_str));

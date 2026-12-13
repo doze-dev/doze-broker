@@ -11,17 +11,17 @@ use std::collections::{HashMap, VecDeque};
 use super::row::{Row, SAMPLES};
 
 /// The most rows kept.
-pub const ROWS: usize = 2000;
+pub(crate) const ROWS: usize = 2000;
 /// The most bytes the rows may hold, by [`Row::weight`].
-pub const BUDGET: usize = 1 << 20;
+pub(crate) const BUDGET: usize = 1 << 20;
 /// How long ago a poll may have been for the next one to fold into it.
-pub const FOLD_POLL_MS: i64 = 10 * 60 * 1000;
+pub(crate) const FOLD_POLL_MS: i64 = 10 * 60 * 1000;
 /// How soon after the last one a request that is not a poll folds into it: only a stream of them does.
-pub const FOLD_STREAM_MS: i64 = 2000;
+pub(crate) const FOLD_STREAM_MS: i64 = 2000;
 
 /// How a row may fold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fold {
+pub(crate) enum Fold {
     Never,
     /// Repeats within ten minutes (heartbeats, polls that found nothing).
     Poll,
@@ -31,7 +31,7 @@ pub enum Fold {
 
 /// The rows.
 #[derive(Debug, Default)]
-pub struct Ring {
+pub(crate) struct Ring {
     rows: VecDeque<Row>,
     bytes: usize,
     next_id: u64,
@@ -46,41 +46,37 @@ pub struct Ring {
 }
 
 impl Ring {
-    pub fn version(&self) -> u64 {
+    pub(crate) fn version(&self) -> u64 {
         self.version
     }
 
-    pub fn requests(&self) -> u64 {
+    pub(crate) fn requests(&self) -> u64 {
         self.requests
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.rows.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
-    }
-
-    pub fn bytes(&self) -> usize {
+    pub(crate) fn bytes(&self) -> usize {
         self.bytes
     }
 
-    pub fn high_water(&self) -> usize {
+    pub(crate) fn high_water(&self) -> usize {
         self.high_water
     }
 
-    pub fn newest_id(&self) -> u64 {
+    pub(crate) fn newest_id(&self) -> u64 {
         self.rows.back().map_or(0, |r| r.id)
     }
 
     /// The rows, oldest first.
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Row> {
+    pub(crate) fn iter(&self) -> impl DoubleEndedIterator<Item = &Row> {
         self.rows.iter()
     }
 
     /// The row with `id`, if it is still kept.
-    pub fn get(&self, id: u64) -> Option<&Row> {
+    pub(crate) fn get(&self, id: u64) -> Option<&Row> {
         let first = self.rows.front()?.id;
         let at = usize::try_from(id.checked_sub(first)?).ok()?;
         self.rows.get(at).filter(|r| r.id == id)
@@ -92,18 +88,10 @@ impl Ring {
         self.rows.get_mut(at).filter(|r| r.id == id)
     }
 
-    /// Adds `row`, folded into a recent one if its kind allows. Returns the id of the row it became part of.
-    pub fn record(&mut self, row: Row, fold: Fold) -> u64 {
-        if let Some(id) = self.fold_in(row.fold, fold, &Repeat::of(&row)) {
-            return id;
-        }
-        self.push(row, fold)
-    }
-
     /// Folds a repeat into the recent row that has fold key `key`, if its kind allows and that row is recent enough. Returns
     /// the id of the row it became part of, or `None` (and nothing changed) when it must be a row of its own: the recorder
     /// asks this before it builds a row, so a repeat costs no row at all.
-    pub fn fold_in(&mut self, key: u64, fold: Fold, repeat: &Repeat<'_>) -> Option<u64> {
+    pub(crate) fn fold_in(&mut self, key: u64, fold: Fold, repeat: &Repeat<'_>) -> Option<u64> {
         if fold == Fold::Never || key == 0 {
             return None;
         }
@@ -127,7 +115,7 @@ impl Ring {
     }
 
     /// Adds `row` as a row of its own (after [`Ring::fold_in`] said it does not fold). Returns its id.
-    pub fn push(&mut self, mut row: Row, fold: Fold) -> u64 {
+    pub(crate) fn push(&mut self, mut row: Row, fold: Fold) -> u64 {
         self.requests = self.requests.saturating_add(1);
         self.version = self.version.wrapping_add(1);
         let version = self.version;
@@ -171,7 +159,7 @@ impl Ring {
 
 /// What a repeat adds to the row it folds into: its counts and times, and nothing it would need a row of its own to hold.
 #[derive(Debug, Clone, Copy)]
-pub struct Repeat<'a> {
+pub(crate) struct Repeat<'a> {
     /// When it was answered (it folds only if the row's newest request was close enough before).
     pub at_ms: i64,
     /// When its newest request was answered: the same as `at_ms` for one request.
@@ -186,26 +174,6 @@ pub struct Repeat<'a> {
     pub from_offset: Option<i64>,
     /// How long it took, in microseconds; the newest last.
     pub tooks: &'a [u32],
-}
-
-impl<'a> Repeat<'a> {
-    /// What `row` would add, were it folded.
-    #[must_use]
-    pub fn of(row: &'a Row) -> Self {
-        Self {
-            at_ms: row.first_ms,
-            last_ms: row.last_ms,
-            count: row.count,
-            correlation: row.correlation,
-            request_bytes: row.request_bytes,
-            response_bytes: row.response_bytes,
-            records: row.facts.records,
-            batches: row.facts.batches,
-            bytes: row.facts.bytes,
-            from_offset: row.facts.from_offset,
-            tooks: &row.tooks,
-        }
-    }
 }
 
 /// Folds `new` into `prev`; returns the weight of `prev` after.

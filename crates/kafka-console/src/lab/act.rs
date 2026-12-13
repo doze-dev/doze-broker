@@ -235,7 +235,7 @@ fn outcome_words(o: LabOutcome) -> (bool, &'static str) {
 #[must_use]
 pub fn split_member(value: &str) -> Option<(String, String)> {
     let (g, m) = value.split_once('/')?;
-    Some((crate::form::decode(g), crate::form::decode(m)))
+    Some((crate::http::form::decode(g), crate::http::form::decode(m)))
 }
 
 /// The value of a choice that names a group and one of its members.
@@ -243,8 +243,8 @@ pub fn split_member(value: &str) -> Option<(String, String)> {
 pub fn member_value(group: &str, member: &str) -> String {
     format!(
         "{}/{}",
-        crate::base::segment(group),
-        crate::base::segment(member)
+        crate::http::base::segment(group),
+        crate::http::base::segment(member)
     )
 }
 

@@ -213,10 +213,10 @@ impl MessageQuery {
             parts.push(format!("offset={o}"));
         }
         if let Some((_, text)) = &self.time {
-            parts.push(format!("time={}", crate::base::segment(text)));
+            parts.push(format!("time={}", crate::http::base::segment(text)));
         }
         if let Some(k) = &self.key {
-            parts.push(format!("key={}", crate::base::segment(k)));
+            parts.push(format!("key={}", crate::http::base::segment(k)));
         }
         if self.reading == Reading::Committed {
             parts.push("isolation=read_committed".to_owned());

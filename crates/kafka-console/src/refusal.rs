@@ -14,7 +14,7 @@ use kafka_broker::amounts::number;
 
 /// A refusal with Kafka's code, its name, and the broker's sentence (or the description of the code when there is none).
 #[must_use]
-pub fn refusal(code: i16, message: Option<&str>) -> Refusal {
+pub(crate) fn refusal(code: i16, message: Option<&str>) -> Refusal {
     let said = message.map(str::trim).filter(|m| !m.is_empty());
     Refusal {
         code,
@@ -53,7 +53,7 @@ fn not_allowed(r: Refusal, what: &str) -> Refusal {
 
 /// The reading of a refused CreateTopics. `most` is the broker's partition limit, if read.
 #[must_use]
-pub fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
+pub(crate) fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
     let r = refusal(code, message);
     match E::try_from_code(code) {
         Some(E::TopicAlreadyExists) => with(
@@ -113,7 +113,7 @@ pub fn create(code: i16, message: Option<&str>, most: Option<i32>) -> Refusal {
 /// The reading of a refused Produce. `compacts` is whether the topic's cleanup.policy compacts, `keyless` whether the
 /// record had no key, `limit` the topic's `max.message.bytes` if read.
 #[must_use]
-pub fn produce(
+pub(crate) fn produce(
     code: i16,
     message: Option<&str>,
     compacts: bool,
@@ -148,7 +148,12 @@ pub fn produce(
 
 /// The reading of a refused CreatePartitions. `have` is the count now, `most` the broker's limit.
 #[must_use]
-pub fn add_partitions(code: i16, message: Option<&str>, have: i32, most: Option<i32>) -> Refusal {
+pub(crate) fn add_partitions(
+    code: i16,
+    message: Option<&str>,
+    have: i32,
+    most: Option<i32>,
+) -> Refusal {
     let r = refusal(code, message);
     match E::try_from_code(code) {
         Some(E::InvalidPartitions) => with(
@@ -174,7 +179,7 @@ pub fn add_partitions(code: i16, message: Option<&str>, have: i32, most: Option<
 
 /// The reading of a refused DeleteRecords.
 #[must_use]
-pub fn delete_records(code: i16, high_watermark: Option<i64>) -> Refusal {
+pub(crate) fn delete_records(code: i16, high_watermark: Option<i64>) -> Refusal {
     let r = refusal(code, None);
     match E::try_from_code(code) {
         Some(E::PolicyViolation) => with(
@@ -205,7 +210,7 @@ pub fn delete_records(code: i16, high_watermark: Option<i64>) -> Refusal {
 
 /// The reading of a refused DeleteTopics.
 #[must_use]
-pub fn delete_topic(code: i16, message: Option<&str>) -> Refusal {
+pub(crate) fn delete_topic(code: i16, message: Option<&str>) -> Refusal {
     let r = refusal(code, message);
     match E::try_from_code(code) {
         Some(E::UnknownTopicOrPartition) => with(

@@ -2,7 +2,7 @@
 
 use kafka_broker::{DataRefusal, Emptied, EmptiedAll, Erased};
 
-use super::Source;
+use super::Live;
 use crate::gather;
 use crate::model::{DataView, DiskAlarm, EmptyTopicView};
 
@@ -14,86 +14,63 @@ pub struct ErasedAll {
     pub subjects: Option<Result<usize, String>>,
 }
 
-impl Source {
-    /// The subjects the registry lists, if there is one.
-    fn subjects(&self) -> Option<usize> {
-        self.schemas()
-            .registry()
-            .map(|r| r.subjects("", false, false).len())
-    }
-
+/// What the Data page asks.
+pub trait DataPages {
     /// The Data page; `None` if the console may not describe the cluster.
-    pub async fn data(&self) -> Option<DataView> {
-        match self {
-            Self::Live(l) => gather::data::view(&l.backend, &l.growth, self.subjects()).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => Some(crate::fixtures_data::view()),
-        }
-    }
+    fn data(&self) -> impl Future<Output = Option<DataView>> + Send;
 
-    /// The heads-up the latest look at the data directory called for, without looking again (the top bar asks on every page).
-    #[must_use]
-    pub fn disk_alarm(&self) -> Option<DiskAlarm> {
-        match self {
-            Self::Live(l) => l.growth.alarm(),
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_data::view().alarm,
-        }
-    }
+    /// The heads-up the latest look at the data directory called for, without looking again (the top bar asks on every
+    /// page).
+    fn disk_alarm(&self) -> Option<DiskAlarm>;
 
     /// What Empty topic will remove from `topic`; `None` if there is no such topic.
-    pub async fn empty_form(&self, topic: &str) -> Option<EmptyTopicView> {
-        match self {
-            Self::Live(l) => gather::data::empty_form(&l.backend, topic).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_data::empty_form(topic),
-        }
-    }
+    fn empty_form(&self, topic: &str) -> impl Future<Output = Option<EmptyTopicView>> + Send;
 
-    /// Empties `topic`.
-    ///
-    /// # Errors
-    /// The broker's refusal.
-    pub async fn empty_topic(&self, topic: &str) -> Result<Emptied, DataRefusal> {
-        match self {
-            Self::Live(l) => l.backend.empty_topic(topic).await,
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_data::empty_topic(topic),
-        }
-    }
+    /// Empties `topic`; `Err` is the broker's refusal.
+    fn empty_topic(&self, topic: &str)
+    -> impl Future<Output = Result<Emptied, DataRefusal>> + Send;
 
-    /// Empties every topic; the growth measured so far is let go.
-    ///
-    /// # Errors
-    /// The broker's refusal.
-    pub async fn empty_all(&self) -> Result<EmptiedAll, DataRefusal> {
-        match self {
-            Self::Live(l) => {
-                let done = l.backend.empty_topics().await;
-                l.growth.forget();
-                done
-            }
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => Ok(crate::fixtures_data::emptied_all()),
-        }
-    }
+    /// Empties every topic; the growth measured so far is let go. `Err` is the broker's refusal.
+    fn empty_all(&self) -> impl Future<Output = Result<EmptiedAll, DataRefusal>> + Send;
 
-    /// Erases the broker's topics, groups and transactional ids, then the registry's subjects.
-    ///
-    /// # Errors
-    /// The broker's refusal (the registry is not touched then).
-    pub async fn erase(&self) -> Result<ErasedAll, DataRefusal> {
-        let broker = match self {
-            Self::Live(l) => {
-                let done = l.backend.erase_everything().await;
-                l.growth.forget();
-                done?
-            }
-            #[cfg(any(test, feature = "examples"))]
-            Self::Fixture => crate::fixtures_data::erased()?,
-        };
+    /// Erases the broker's topics, groups and transactional ids, then the registry's subjects. `Err` is the broker's
+    /// refusal (the registry is not touched then).
+    fn erase(&self) -> impl Future<Output = Result<ErasedAll, DataRefusal>> + Send;
+}
+
+impl DataPages for Live {
+    async fn data(&self) -> Option<DataView> {
         let subjects = self
-            .schemas()
+            .schemas
+            .registry()
+            .map(|r| r.subjects("", false, false).len());
+        gather::data::view(&self.backend, &self.growth, subjects).await
+    }
+
+    fn disk_alarm(&self) -> Option<DiskAlarm> {
+        self.growth.alarm()
+    }
+
+    async fn empty_form(&self, topic: &str) -> Option<EmptyTopicView> {
+        gather::data::empty_form(&self.backend, topic).await
+    }
+
+    async fn empty_topic(&self, topic: &str) -> Result<Emptied, DataRefusal> {
+        self.backend.empty_topic(topic).await
+    }
+
+    async fn empty_all(&self) -> Result<EmptiedAll, DataRefusal> {
+        let done = self.backend.empty_topics().await;
+        self.growth.forget();
+        done
+    }
+
+    async fn erase(&self) -> Result<ErasedAll, DataRefusal> {
+        let done = self.backend.erase_everything().await;
+        self.growth.forget();
+        let broker = done?;
+        let subjects = self
+            .schemas
             .registry()
             .map(|r| r.erase().map(|e| e.subjects).map_err(|e| e.to_string()));
         Ok(ErasedAll { broker, subjects })
