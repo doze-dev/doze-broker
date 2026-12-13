@@ -290,6 +290,27 @@ async fn a_consumer_group_of_the_new_protocol_is_described_by_its_own_api() {
     w.stop().await;
 }
 
+/// The Delete-topic dialog names who uses the topic: a consumer group of the new protocol is counted with its members,
+/// not as a Dead group of none (DescribeGroups does not describe it).
+#[tokio::test]
+async fn the_delete_dialog_counts_a_new_protocol_groups_members() {
+    let w = with_orders("ag-848-del", |_| {}).await;
+    commit(&w, "payments-workers", "orders", &[(0, 1)]).await;
+    join_848(&w, "payments-workers", "m-one", &["orders"]).await;
+    let form = ok(&api(&w), "/api/v1/topics/orders/delete").await;
+    let words: String = form["in_use"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["text"].as_str().unwrap_or_default())
+        .collect();
+    assert!(
+        words.contains("payments-workers has offsets committed on it (1 member now)"),
+        "{words}"
+    );
+    w.stop().await;
+}
+
 /// A share group (KIP-932) is listed with its type and described by ShareGroupDescribe; in place of lag it has its
 /// share-partitions: the start (SPSO) and end, the records in flight by state, how often they were delivered, who holds them,
 /// and the group's limits.

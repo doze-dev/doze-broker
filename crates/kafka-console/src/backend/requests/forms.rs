@@ -10,8 +10,8 @@ use kafka_wire::messages::offset_fetch_request::{
     OffsetFetchRequestGroup, OffsetFetchRequestTopics,
 };
 use kafka_wire::messages::{
-    BrokerId, DescribeConfigsRequest, DescribeGroupsRequest, GroupId, ListGroupsRequest,
-    ListOffsetsRequest, MetadataRequest, OffsetFetchRequest, TopicName,
+    BrokerId, DescribeConfigsRequest, GroupId, ListGroupsRequest, ListOffsetsRequest,
+    MetadataRequest, OffsetFetchRequest, TopicName,
 };
 
 /// The resource type of a topic in DescribeConfigs.
@@ -75,17 +75,6 @@ pub fn offsets_at(topic: &str, partitions: &[i32], timestamp: i64, isolation: i8
 #[must_use]
 pub fn list_groups() -> Request {
     Request::ListGroups(ListGroupsRequest::default())
-}
-
-/// These groups, described (state and members).
-#[must_use]
-pub fn describe_groups(ids: &[String]) -> Request {
-    let mut r = DescribeGroupsRequest::default();
-    r.groups = ids
-        .iter()
-        .map(|g| GroupId(StrBytes::from_string(g.clone())))
-        .collect();
-    Request::DescribeGroups(r)
 }
 
 /// The offsets these groups have committed for these partitions of one topic.
