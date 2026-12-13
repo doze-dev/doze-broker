@@ -130,9 +130,28 @@ pub(crate) fn name(s: &str) -> StrBytes {
 
 /// A topic's own configs, as the broker reports them.
 pub(crate) fn topic_configs(addr: &str, topic: &str) -> BTreeMap<String, String> {
+    own_configs(addr, 2, topic, 1)
+}
+
+/// The broker-level configs set while the broker ran: on every broker (`""`, source 3) or on one by its node id
+/// (source 2).
+pub(crate) fn broker_configs(addr: &str, resource: &str) -> BTreeMap<String, String> {
+    own_configs(addr, 4, resource, if resource.is_empty() { 3 } else { 2 })
+}
+
+/// The broker's node id.
+pub(crate) fn node_id(addr: &str) -> i32 {
+    let mut q = MetadataRequest::default();
+    q.topics = Some(Vec::new());
+    let a: MetadataResponse = kafka_call(addr, ApiKey::Metadata, 1, &q);
+    a.brokers[0].node_id.0
+}
+
+/// The configs of a resource whose source is `source`.
+fn own_configs(addr: &str, kind: i8, resource: &str, source: i8) -> BTreeMap<String, String> {
     let mut r = DescribeConfigsResource::default();
-    r.resource_type = 2;
-    r.resource_name = name(topic);
+    r.resource_type = kind;
+    r.resource_name = name(resource);
     r.configuration_keys = None;
     let mut q = DescribeConfigsRequest::default();
     q.resources.push(r);
@@ -140,7 +159,7 @@ pub(crate) fn topic_configs(addr: &str, topic: &str) -> BTreeMap<String, String>
     a.results[0]
         .configs
         .iter()
-        .filter(|c| c.config_source == 1)
+        .filter(|c| c.config_source == source)
         .map(|c| {
             (
                 c.name.to_string(),
@@ -152,10 +171,19 @@ pub(crate) fn topic_configs(addr: &str, topic: &str) -> BTreeMap<String, String>
 
 /// Sets a topic's own configs to `configs`, as another tool would.
 pub(crate) fn set_topic_configs(addr: &str, topic: &str, configs: &BTreeMap<String, String>) {
+    set_configs(addr, 2, topic, configs);
+}
+
+/// Sets broker-level configs (`""`: every broker's; a node id: that broker's) to `configs`, as the console would.
+pub(crate) fn set_broker_configs(addr: &str, resource: &str, configs: &BTreeMap<String, String>) {
+    set_configs(addr, 4, resource, configs);
+}
+
+fn set_configs(addr: &str, kind: i8, resource: &str, configs: &BTreeMap<String, String>) {
     use kafka_protocol::messages::alter_configs_request::{AlterConfigsResource, AlterableConfig};
     let mut r = AlterConfigsResource::default();
-    r.resource_type = 2;
-    r.resource_name = name(topic);
+    r.resource_type = kind;
+    r.resource_name = name(resource);
     for (k, v) in configs {
         let mut c = AlterableConfig::default();
         c.name = name(k);

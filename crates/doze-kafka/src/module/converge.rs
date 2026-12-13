@@ -5,6 +5,11 @@
 //! are set (the topic's other configs are kept). Nothing is ever deleted: Kafka cannot remove partitions, so a topic
 //! with more than declared keeps them and the log says so; a topic left out of the block keeps its data, because the
 //! module offers no prune.
+//!
+//! doze.hcl owns the retention it declares (`retention`, `retention_bytes`): the broker is started with it, and a
+//! broker-level `log.retention.ms` or `log.retention.bytes` set while it ran (from the console, or a client), which
+//! would outrank the start's, is removed, and the log says so. Retention doze.hcl leaves out is the running broker's to
+//! change, and is kept.
 
 use std::collections::BTreeMap;
 
@@ -12,8 +17,8 @@ use doze_module::caps::{Converge, Health, Objects};
 use doze_module::proto::msg::instance::{Object, Toolchain};
 use doze_module::{Cx, Result, help};
 
-use super::client::Client;
-use super::{Kafka, KafkaSpec, Topic};
+use super::client::{Client, Resource};
+use super::{Kafka, KafkaSpec, Topic, declared_retention};
 
 /// Log levels of the module protocol.
 const WARN: u8 = 1;
@@ -64,8 +69,13 @@ impl Change {
     }
 }
 
-/// Brings one topic to what is declared; what was changed.
-pub(crate) async fn topic(c: &mut Client, t: &Topic, has: Option<usize>) -> Result<Vec<Change>> {
+/// Brings one topic to what is declared; what was changed. `incremental`: the broker offers IncrementalAlterConfigs.
+pub(crate) async fn topic(
+    c: &mut Client,
+    t: &Topic,
+    has: Option<usize>,
+    incremental: bool,
+) -> Result<Vec<Change>> {
     let want = t.configs();
     let has = match has {
         Some(n) => n,
@@ -96,31 +106,82 @@ pub(crate) async fn topic(c: &mut Client, t: &Topic, has: Option<usize>) -> Resu
         });
     }
     if !want.is_empty() {
-        let mut own = c.topic_configs(&t.name).await?;
+        let on = Resource::topic(&t.name);
+        let own = c.own_configs(on, None).await?;
         let set: Vec<(String, String)> = want
             .iter()
             .filter(|(k, v)| own.get(*k) != Some(*v))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         if !set.is_empty() {
-            own.extend(set.iter().cloned());
-            c.set_topic_configs(&t.name, &own).await?;
+            // Only the keys declared: the topic's other configs are not sent, so none set meanwhile is undone.
+            let changing = set
+                .iter()
+                .map(|(k, v)| (k.clone(), Some(v.clone())))
+                .collect();
+            c.change_configs(on, incremental, &changing).await?;
             changes.push(Change::Configs(set));
         }
     }
     Ok(changes)
 }
 
+/// Removes the broker-level overrides of the retention keys doze.hcl declares (`keys`), for every broker and for this
+/// one; a line for the log for each removed.
+pub(crate) async fn retention(
+    c: &mut Client,
+    keys: &[&str],
+    incremental: bool,
+) -> Result<Vec<String>> {
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let node = c.node_id().await?.to_string();
+    let mut said = Vec::new();
+    for on in [Resource::cluster(), Resource::node(&node)] {
+        let set = c.own_configs(on, Some(keys)).await?;
+        if set.is_empty() {
+            continue;
+        }
+        let removing = set.keys().map(|k| (k.clone(), None)).collect();
+        c.change_configs(on, incremental, &removing).await?;
+        for (k, v) in &set {
+            said.push(format!(
+                "{}: {k}={v}, set while the broker ran, removed: doze.hcl declares this retention, so its value holds",
+                on.what()
+            ));
+        }
+    }
+    Ok(said)
+}
+
+/// The broker-level retention keys doze.hcl declares.
+fn declared_keys(spec: &KafkaSpec) -> Result<Vec<&'static str>> {
+    let (ms, bytes) = declared_retention(spec)?;
+    Ok([
+        (ms > 0, "log.retention.ms"),
+        (bytes > 0, "log.retention.bytes"),
+    ]
+    .into_iter()
+    .filter_map(|(declared, key)| declared.then_some(key))
+    .collect())
+}
+
 impl Converge for Kafka {
     async fn converge(&self, cx: &Cx<KafkaSpec>, _tc: &Toolchain) -> Result<()> {
-        if cx.spec.topic.is_empty() {
+        let keys = declared_keys(&cx.spec)?;
+        if cx.spec.topic.is_empty() && keys.is_empty() {
             return Ok(());
         }
         let mut c = Client::connect(&cx.instance).await?;
+        let incremental = c.offers_incremental().await?;
+        for line in retention(&mut c, &keys, incremental).await? {
+            cx.log(INFO, line);
+        }
         let have = c.topics().await?;
         for t in &cx.spec.topic {
             let has = have.get(&t.name).map(|i| i.partitions.len());
-            for change in topic(&mut c, t, has).await? {
+            for change in topic(&mut c, t, has, incremental).await? {
                 cx.log(change.level(), change.say(&t.name));
             }
         }
