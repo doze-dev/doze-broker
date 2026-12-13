@@ -26,6 +26,19 @@ async fn started() -> (support::Rig, Txn) {
     (rig, t)
 }
 
+/// A group deleted while a transaction holds offsets staged for it loses them, as in Kafka (its deletion's tombstones
+/// remove the group's pending transactional offsets, and the commit marker then finds none to apply): the transaction's
+/// commit does not bring back offsets for a group that was deleted. A group with only staged offsets is there to delete.
+#[tokio::test]
+async fn offsets_staged_for_a_group_deleted_before_the_commit_are_not_applied() {
+    let (rig, t) = started().await;
+    assert_eq!(rig.txn_offset("tx", t, "g", ("t", 0), 9).await, 0);
+    assert_eq!(rig.delete_groups(&["g"]).await, [("g".to_owned(), 0)]);
+    assert_eq!(rig.end_txn("tx", t, true).await, 0);
+    let stored = rig.fetch_offsets(false, "g", Some(&[("t", &[0])])).await;
+    assert_eq!(stored[0].2, -1, "nothing stored for the deleted group");
+}
+
 #[tokio::test]
 async fn offsets_from_a_producer_that_is_not_the_owner_are_refused_and_staged_for_nobody() {
     let (rig, t) = started().await;

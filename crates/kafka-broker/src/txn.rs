@@ -18,4 +18,4 @@ pub(crate) use crate::alarm::Alarm;
 #[cfg(feature = "inspect")]
 pub(crate) use coordinator::CHECK_EVERY;
 pub(crate) use coordinator::why;
-pub(crate) use entries::{Held, Txns};
+pub(crate) use entries::{Entry, Held, Txns};
