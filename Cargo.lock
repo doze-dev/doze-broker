@@ -1033,14 +1033,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kafka-testkit"
-version = "0.0.0"
-dependencies = [
- "kafka-storage",
- "kafka-wire",
-]
-
-[[package]]
 name = "kafka-wire"
 version = "0.0.0"
 dependencies = [
