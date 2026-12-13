@@ -181,8 +181,6 @@ mod major;
 mod settings;
 pub(crate) use console::Console;
 #[cfg(feature = "console")]
-pub(crate) use console::DEFAULT_ADDR as DEFAULT_CONSOLE_ADDR;
-#[cfg(feature = "console")]
 pub(crate) use console::stored_acls;
 pub(crate) use settings::Settings;
 mod sasl;

@@ -6,6 +6,7 @@ use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
 use kafka_wire::StrBytes;
 use kafka_wire::api::Response;
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::ids::{GroupId, InstanceId, MemberId, TopicId, TopicName};
 use kafka_wire::messages::txn_offset_commit_request::TxnOffsetCommitRequestTopic;
 use kafka_wire::messages::txn_offset_commit_response::{
@@ -170,7 +171,7 @@ impl<F: Fs> Broker<F> {
         if version < ADDS_THE_GROUP {
             return Some(rules::not_added(version, 4));
         }
-        let now = crate::clock::now().get();
+        let now = TimestampMs::now().get();
         self.update_txn(e, |rec| {
             rules::add_group(rec, group.as_str(), TxnVersion::EpochBump, now);
         })

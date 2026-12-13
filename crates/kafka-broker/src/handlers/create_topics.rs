@@ -1,5 +1,6 @@
 //! CreateTopics.
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kafka_auth::authz::Operation;
@@ -14,7 +15,7 @@ use kafka_wire::messages::{CreateTopicsRequest, CreateTopicsResponse};
 
 use crate::quotas::Mutations;
 use crate::topic_config::{self, Entry};
-use crate::{Broker, BrokerError, Caller, clock};
+use crate::{Broker, BrokerError, Caller};
 
 mod assignment;
 
@@ -139,7 +140,7 @@ impl<F: Fs> Broker<F> {
             return Err((ResponseError::InvalidPartitions, why));
         }
         mutations
-            .record(partitions.get(), clock::now().get())
+            .record(partitions.get(), TimestampMs::now().get())
             .map_err(|_| (ResponseError::ThrottlingQuotaExceeded, String::new()))?;
         let topic = if validate_only {
             // Kafka answers a validation with an id it made up for the topic that was not created.

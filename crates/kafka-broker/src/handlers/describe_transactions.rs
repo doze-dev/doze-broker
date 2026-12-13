@@ -1,5 +1,6 @@
 //! DescribeTransactions and ListTransactions: what the coordinator knows of its transactional ids, for tooling.
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::BTreeMap;
 
 use kafka_auth::authz::Operation;
@@ -132,7 +133,7 @@ impl<F: Fs> Broker<F> {
                 -1
             };
             let long_enough = req.duration_filter < 0
-                || crate::clock::now().get().saturating_sub(began) > req.duration_filter;
+                || TimestampMs::now().get().saturating_sub(began) > req.duration_filter;
             if !guard.txn(Operation::Describe, &e.rec.id) {
                 continue;
             }

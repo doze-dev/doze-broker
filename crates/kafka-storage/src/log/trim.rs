@@ -5,7 +5,7 @@ use kafka_wire::ids::{Offset, TimestampMs};
 use super::PartitionLog;
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
-use crate::logstart;
+use crate::offset_file::LOG_START;
 use crate::retention;
 use crate::segment::{SealedSegment, remove_files};
 
@@ -55,7 +55,9 @@ impl<F: Fs> PartitionLog<F> {
         // old one is not flushed first: it is about to be deleted, and if that fails it lies below the recorded
         // start, where the next open removes it.
         let empties = target == self.end && self.active.size() > 0;
-        logstart::write(&self.fs, &self.dir, target).doing("recording the log start")?;
+        LOG_START
+            .write(&self.fs, &self.dir, target)
+            .doing("recording the log start")?;
         self.start = target;
         self.shared.set_start(target);
         if empties {
@@ -121,7 +123,9 @@ impl<F: Fs> PartitionLog<F> {
             .get(drop)
             .map_or(self.active.base(), SealedSegment::base);
         if survivor > self.start {
-            logstart::write(&self.fs, &self.dir, survivor).doing("recording the log start")?;
+            LOG_START
+                .write(&self.fs, &self.dir, survivor)
+                .doing("recording the log start")?;
         }
         for _ in 0..drop {
             self.drop_oldest()?;

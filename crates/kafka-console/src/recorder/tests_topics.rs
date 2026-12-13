@@ -26,7 +26,7 @@ fn an_abort_is_the_producers_when_its_end_txn_is_on_the_tape_and_the_brokers_whe
  {
     let rec = Recorder::new();
     open(&rec, 1);
-    let now = crate::source::now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let (q, a) = end_txn(4017, false);
     play(&rec, 1, "orders", &q, Answer::Response(&a), 3);
     let (q, a) = end_txn(4020, true);

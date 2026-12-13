@@ -3,15 +3,16 @@
 //! in the metadata store, for every run it ever made.
 
 use kafka_storage::fs::Fs;
+use kafka_wire::ids::TimestampMs;
 
 use super::rules;
-use crate::{Broker, blocking, clock};
+use crate::{Broker, blocking};
 
 impl<F: Fs> Broker<F> {
     /// Forgets the ids whose transaction is over and that have not changed for the expiry. An id with an open
     /// transaction is never forgotten: the timeout deals with it first.
     pub(super) async fn expire_txn_ids(&self) {
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let limit = self.txn_id_expiry_ms();
         for entry in self.txns.all() {
             if !rules::idle(&entry.read().await.rec, now, limit) {

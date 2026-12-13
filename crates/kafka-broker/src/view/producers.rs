@@ -6,10 +6,11 @@
 
 use kafka_auth::authz::Operation;
 use kafka_storage::fs::Fs;
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::ids::{PartitionId, TopicName};
 
 use super::ConsoleView;
-use crate::{Caller, clock};
+use crate::Caller;
 
 /// A batch a producer wrote that the partition still remembers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +71,7 @@ impl PartitionProducers {
         Self {
             topic: topic.to_owned(),
             partition,
-            now_ms: clock::now().get(),
+            now_ms: TimestampMs::now().get(),
             start: 0,
             end: 0,
             last_stable: 0,
@@ -141,7 +142,7 @@ impl<F: Fs> ConsoleView<'_, F> {
         Some(PartitionProducers {
             topic: topic.to_owned(),
             partition,
-            now_ms: clock::now().get(),
+            now_ms: TimestampMs::now().get(),
             start,
             end,
             last_stable: stable.last_stable.get(),

@@ -89,7 +89,7 @@ pub async fn delete(b: &Backend, topic: &str, typed: &str) -> DeleteResult {
     }
     let (left, topics, partitions_left) = remaining(b).await;
     DeleteResult::Done(Box::new(Deleted {
-        now_ms: crate::source::now_ms(),
+        now_ms: kafka_wire::ids::TimestampMs::now().get(),
         name: topic.to_owned(),
         records: view.records,
         partitions: view.partitions,

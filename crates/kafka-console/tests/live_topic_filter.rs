@@ -15,7 +15,6 @@ mod support_live;
 mod support_write;
 
 use kafka_console::model::{WireQuery, WireRow};
-use kafka_console::source::now_ms;
 use kafka_wire::messages::metadata_request::MetadataRequestTopic;
 use kafka_wire::messages::offset_commit_request::{
     OffsetCommitRequestPartition, OffsetCommitRequestTopic,
@@ -92,7 +91,10 @@ async fn a_topic_filter_keeps_that_topics_rows_exactly_and_each_row_says_the_top
         &metadata(&["inventory.levels", "orders.dlq", "orders"]),
     )
     .await;
-    let tape = |q: &str| rec.tape(&query(q), now_ms()).rows;
+    let tape = |q: &str| {
+        rec.tape(&query(q), kafka_wire::ids::TimestampMs::now().get())
+            .rows
+    };
     let says = |r: &WireRow, topic: &str| {
         let shown = format!("{} {}", r.target, r.target_sub.as_deref().unwrap_or(""));
         shown.split(|c: char| c.is_whitespace()).any(|word| {

@@ -20,6 +20,8 @@ tls = ["dep:tokio-rustls"]
 # prost-reflect (+25) or jsonschema (+76).
 [dependencies]
 kafka-meta = { path = "../kafka-meta" }
+# The wall clock a schema version is stamped with.
+kafka-wire = { path = "../kafka-wire" }
 # The allowed-hosts guard the console uses too.
 kafka-auth = { path = "../kafka-auth" }
 # The DNS-rebinding guard on the Host header, shared by every module console.

@@ -158,7 +158,7 @@ async fn no_planted_secret_reaches_the_recorder_the_stream_or_a_page() {
         CancellationToken::new(),
     );
     let app = kafka_console::app::console(state);
-    let now = kafka_console::source::now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let tape = recorder.tape(
         &WireQuery {
             hide_idle: false,

@@ -16,12 +16,13 @@ use kafka_wire::messages::{
     IncrementalAlterConfigsResponse,
 };
 
-use crate::configs::{Change, Op, Refusal};
+use crate::configs::{Change, Op};
+use crate::refusal::Refusal;
 use crate::{Broker, Caller, Outcome};
 use resource::Resource;
 
 fn message(refusal: &Refusal) -> Option<StrBytes> {
-    Some(StrBytes::from_string(refusal.message.clone()))
+    refusal.message.clone().map(StrBytes::from_string)
 }
 
 fn code(refusal: &Option<Refusal>) -> i16 {

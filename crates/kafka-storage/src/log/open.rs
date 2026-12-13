@@ -11,7 +11,7 @@ use super::{LogConfig, PartitionLog, Trust};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
 use crate::fs::FsFile;
-use crate::logstart;
+use crate::offset_file::LOG_START;
 use crate::scan::{scan, scan_tail};
 use crate::segment::{
     ActiveSegment, SealedSegment, base_of_index, base_of_log, log_path, remove_files,
@@ -120,7 +120,7 @@ impl<F: Fs> PartitionLog<F> {
         let mut found = tidy(&fs, &dir)?;
         let interval = config.index_interval_bytes;
         drop_stale_tail(&fs, &dir, &mut found, interval)?;
-        let recorded = logstart::read(&fs, &dir);
+        let recorded = LOG_START.read(&fs, &dir);
         let Some((last, earlier)) = found.bases.split_last() else {
             return Self::fresh(fs, dir, config, found.tidied, recorded);
         };
@@ -190,7 +190,9 @@ impl<F: Fs> PartitionLog<F> {
         if self.sealed.is_empty() || self.second_base() > self.start {
             return Ok(());
         }
-        logstart::write(&self.fs, &self.dir, self.start).doing("recording the log start")?;
+        LOG_START
+            .write(&self.fs, &self.dir, self.start)
+            .doing("recording the log start")?;
         while !self.sealed.is_empty() && self.second_base() <= self.start {
             self.drop_oldest()?;
         }

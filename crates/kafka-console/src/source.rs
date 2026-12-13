@@ -101,7 +101,7 @@ impl Live {
     /// checked" before the first. Home can be refreshed on an interval, and a dial of an unreachable address can hold a read
     /// for up to 1.5 s; only "Check again" (`POST /api/v1/probe`) dials.
     async fn home(&self) -> HomeView {
-        let now = now_ms();
+        let now = kafka_wire::ids::TimestampMs::now().get();
         let (topics, partitions) = gather::counts(&self.backend).await;
         let looked = gather::nearest(&self.backend, now).await;
         let access = self.access();
@@ -136,18 +136,10 @@ impl Live {
     }
 }
 
-/// The milliseconds since the epoch now.
-#[must_use]
-pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-}
-
 /// The instance card for a caller the broker will not describe the cluster to: only what the flags say.
 fn unknown_instance(facts: &Facts, _probe: &ProbeView) -> crate::model::InstanceView {
     crate::model::InstanceView {
-        started: date_time(now_ms()),
+        started: date_time(kafka_wire::ids::TimestampMs::now().get()),
         up_secs: 0,
         last_stop: crate::model::StopView::None,
         open_partitions: 0,

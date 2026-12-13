@@ -15,7 +15,6 @@ use crate::model::{
     GroupHead, GroupLagView, GroupMemberRow, GroupPhase, GroupProtocol, GroupRebalance,
     GroupShareView, LagRow, LagState, LagTopic, ShareRow,
 };
-use crate::source::now_ms;
 
 /// The most chips the switch-group row carries.
 const MOST_CHIPS: usize = 8;
@@ -240,7 +239,7 @@ fn head(id: &str, l: &Loaded, chips: Vec<String>, topics: &[LagTopic]) -> GroupH
         commits: l.commits.len(),
         last_commit_ms,
         empty_since_ms: detail.and_then(|d| d.empty_since_ms),
-        now_ms: detail.map_or_else(now_ms, |d| d.now_ms),
+        now_ms: detail.map_or_else(|| kafka_wire::ids::TimestampMs::now().get(), |d| d.now_ms),
         session_ms: None,
         story: crate::story::facts_of(l.events.as_ref(), protocol),
     }

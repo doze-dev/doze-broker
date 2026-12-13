@@ -1,6 +1,7 @@
 //! CreatePartitions: gives a topic more partitions (source: `ControllerApis.createPartitions`,
 //! `ReplicationControlManager.createPartitions`, `validateManualPartitionAssignment`).
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::HashMap;
 
 use kafka_auth::authz::Operation;
@@ -17,14 +18,8 @@ use kafka_wire::messages::{CreatePartitionsRequest, CreatePartitionsResponse};
 use tracing::warn;
 
 use crate::quotas::Mutations;
-use crate::{Broker, Caller, Outcome, blocking, clock};
-
-/// Why a topic was not given partitions: the code and Kafka's message (none, for an unknown topic).
-type Refusal = (E, Option<String>);
-
-fn refuse(code: E, message: impl Into<String>) -> Refusal {
-    (code, Some(message.into()))
-}
+use crate::refusal::Refusal;
+use crate::{Broker, Caller, Outcome, blocking};
 
 impl<F: Fs> Broker<F> {
     /// Each topic named is answered once: a name listed twice is refused (both entries), first in the answer; the rest
@@ -52,7 +47,7 @@ impl<F: Fs> Broker<F> {
         for t in &req.topics {
             let raw = t.name.0.as_str();
             if count.get(raw).copied().unwrap_or(0) > 1 && answered.insert(raw) {
-                let dup = refuse(E::InvalidRequest, "Duplicate topic name.");
+                let dup = Refusal::new(E::InvalidRequest, "Duplicate topic name.");
                 resp.results.push(answer(t, Err(dup)));
             }
         }
@@ -63,7 +58,7 @@ impl<F: Fs> Broker<F> {
         let (permitted, refused): (Vec<_>, Vec<_>) =
             single.partition(|t| self.topic_allows(caller, &t.name.0, Operation::Alter));
         for t in refused {
-            let denied = (E::TopicAuthorizationFailed, None);
+            let denied = Refusal::bare(E::TopicAuthorizationFailed);
             resp.results.push(answer(t, Err(denied)));
         }
         let mut grown = false;
@@ -92,16 +87,19 @@ impl<F: Fs> Broker<F> {
         let topic = TopicName::parse(&t.name.0)
             .ok()
             .and_then(|n| self.meta.topic(&n))
-            .ok_or((E::UnknownTopicOrPartition, unknown))?;
+            .ok_or(Refusal {
+                code: E::UnknownTopicOrPartition,
+                message: unknown,
+            })?;
         let have = topic.partitions.get();
         if t.count == have {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidPartitions,
                 format!("Topic already has {have} partition(s)."),
             ));
         }
         if t.count < have {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidPartitions,
                 format!(
                     "The topic {} currently has {have} partition(s); {} would not be an increase.",
@@ -113,7 +111,7 @@ impl<F: Fs> Broker<F> {
         if let Some(assignments) = &t.assignments
             && usize::try_from(additional).ok() != Some(assignments.len())
         {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidReplicaAssignment,
                 format!(
                     "Attempted to add {additional} additional partition(s), but only {} assignment(s) were specified.",
@@ -123,7 +121,7 @@ impl<F: Fs> Broker<F> {
         }
         let limit = self.config.max_partitions;
         if t.count > limit {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidPartitions,
                 format!(
                     "{} partitions is above this broker's limit of {limit} (--max-partitions)",
@@ -132,16 +130,16 @@ impl<F: Fs> Broker<F> {
             ));
         }
         mutations
-            .record(additional, clock::now().get())
+            .record(additional, TimestampMs::now().get())
             // No message: Kafka's is the error's own, which `ApiError.fromThrowable` leaves out.
-            .map_err(|_| (E::ThrottlingQuotaExceeded, None))?;
+            .map_err(|_| Refusal::bare(E::ThrottlingQuotaExceeded))?;
         for a in t.assignments.iter().flatten() {
             self.check_assignment(&a.broker_ids.iter().map(|b| b.0).collect::<Vec<_>>())?;
         }
         if validate_only {
             return Ok(false);
         }
-        let count = PartitionCount::new(t.count).ok_or((E::InvalidPartitions, None))?;
+        let count = PartitionCount::new(t.count).ok_or(Refusal::bare(E::InvalidPartitions))?;
         self.add_partitions(&topic, count)?;
         Ok(true)
     }
@@ -149,7 +147,7 @@ impl<F: Fs> Broker<F> {
     /// A manual assignment of one new partition: Kafka's checks, on a cluster of this one broker, whose partitions each
     /// have one replica.
     fn check_assignment(&self, brokers: &[i32]) -> Result<(), Refusal> {
-        let bad = |m: String| refuse(E::InvalidReplicaAssignment, m);
+        let bad = |m: String| Refusal::new(E::InvalidReplicaAssignment, m);
         if brokers.is_empty() {
             return Err(bad(
                 "The manual partition assignment includes an empty replica list.".to_owned(),
@@ -188,7 +186,7 @@ impl<F: Fs> Broker<F> {
         let from = usize::try_from(topic.partitions.get()).unwrap_or(0);
         let storage = |e: &dyn std::fmt::Display| {
             warn!(topic = %topic.name, error = %e, "could not add partitions");
-            refuse(E::KafkaStorageError, "The partitions could not be made.")
+            Refusal::new(E::KafkaStorageError, "The partitions could not be made.")
         };
         let undo = || {
             if let Err(e) =
@@ -210,7 +208,7 @@ impl<F: Fs> Broker<F> {
             Ok(Some(_)) => Ok(()),
             Ok(None) => {
                 undo();
-                Err((E::UnknownTopicOrPartition, None))
+                Err(Refusal::bare(E::UnknownTopicOrPartition))
             }
             Err(e) => {
                 undo();
@@ -223,9 +221,9 @@ impl<F: Fs> Broker<F> {
 fn answer(t: &CreatePartitionsTopic, result: Result<(), Refusal>) -> CreatePartitionsTopicResult {
     let mut r = CreatePartitionsTopicResult::default();
     r.name = t.name.clone();
-    if let Err((code, message)) = result {
-        r.error_code = code.code();
-        r.error_message = message.map(StrBytes::from_string);
+    if let Err(refusal) = result {
+        r.error_code = refusal.code.code();
+        r.error_message = refusal.message.map(StrBytes::from_string);
     }
     r
 }

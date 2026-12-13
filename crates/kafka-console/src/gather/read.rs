@@ -26,13 +26,6 @@ pub(super) struct Chunk {
     pub bytes: usize,
 }
 
-fn isolation(r: Reading) -> Isolation {
-    match r {
-        Reading::Uncommitted => Isolation::ReadUncommitted,
-        Reading::Committed => Isolation::ReadCommitted,
-    }
-}
-
 /// The partition's answer to a Fetch: its data, or why not.
 struct Answer {
     records: bytes::Bytes,
@@ -91,7 +84,7 @@ pub(super) async fn once(
     reading: Reading,
     (keep, limit): (Keep, usize),
 ) -> Chunk {
-    let first = ask(b, t, partition, from, TABLE_BYTES, isolation(reading)).await;
+    let first = ask(b, t, partition, from, TABLE_BYTES, reading.isolation()).await;
     if first.error.is_some() {
         return Chunk {
             error: first.error,

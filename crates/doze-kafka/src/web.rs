@@ -15,7 +15,8 @@ use kafka_server::{Config as ServerConfig, Running as Kafka};
 use kafka_storage::fs::RealFs;
 use tokio::net::TcpListener;
 
-use crate::cli::{Console, DEFAULT_CONSOLE_ADDR};
+use crate::addresses::CONSOLE_ADDR;
+use crate::cli::Console;
 
 /// A console that is bound and not yet serving.
 #[derive(Debug)]
@@ -44,7 +45,7 @@ async fn resolve(addr: &str) -> Result<SocketAddr> {
 /// Binds the console's listener, if there is to be one. `Err` is a start that must stop (exit 2): an address the operator
 /// chose that cannot be had.
 pub(crate) async fn bind(console: &Console) -> Result<Option<Bound>> {
-    bind_with_default(console, DEFAULT_CONSOLE_ADDR).await
+    bind_with_default(console, CONSOLE_ADDR).await
 }
 
 /// [`bind`] with the default address given, so a test can make it busy.

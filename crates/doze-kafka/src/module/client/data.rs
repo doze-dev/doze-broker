@@ -104,9 +104,7 @@ impl Client {
         partition: i32,
         value: &[u8],
     ) -> Result<i64> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let now = kafka_wire::ids::TimestampMs::now().get();
         let record = kafka_wire::batch::OneRecord {
             timestamp_ms: now,
             key: None,

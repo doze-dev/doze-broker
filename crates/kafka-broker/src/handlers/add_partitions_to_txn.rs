@@ -7,6 +7,7 @@ use kafka_meta::TxnVersion;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
 use kafka_wire::api::Response;
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::ids::TopicName;
 use kafka_wire::messages::add_partitions_to_txn_request::{
     AddPartitionsToTxnTopic, AddPartitionsToTxnTransaction,
@@ -177,7 +178,7 @@ impl<F: Fs> Broker<F> {
             Adding::Refused(code) => Err(code),
             Adding::There => Ok(()),
             Adding::Store => {
-                let now = crate::clock::now().get();
+                let now = TimestampMs::now().get();
                 self.update_txn(&mut e, |rec| rules::add(rec, add, version, now))
                     .await
             }

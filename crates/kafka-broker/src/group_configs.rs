@@ -17,7 +17,8 @@ use std::sync::{Arc, PoisonError, RwLock};
 use kafka_wire::ResponseError as E;
 use kafka_wire::ids::GroupId;
 
-use crate::configs::{Change, Op, Refusal};
+use crate::configs::{Change, Op};
+use crate::refusal::Refusal;
 
 pub(crate) use defs::{DEFS, Def, Kind};
 pub(crate) use reset::parse_reset;
@@ -131,15 +132,8 @@ impl ShareSettings {
     }
 }
 
-pub(super) fn refuse(code: E, message: impl Into<String>) -> Refusal {
-    Refusal {
-        code,
-        message: message.into(),
-    }
-}
-
-fn invalid(value: &str, name: &str, detail: &str) -> Refusal {
-    refuse(
+pub(super) fn invalid(value: &str, name: &str, detail: &str) -> Refusal {
+    Refusal::new(
         E::InvalidConfig,
         format!("Invalid value {value} for configuration {name}: {detail}"),
     )
@@ -193,7 +187,7 @@ fn check_value(def: &Def, value: &str) -> Result<(), Refusal> {
         Kind::Text if def.name == streams::ASSIGNOR => {}
         Kind::Text => {
             if parse_reset(value).is_none() {
-                return Err(refuse(
+                return Err(Refusal::new(
                     E::InvalidConfig,
                     format!(
                         "Invalid value `{value}` for configuration {RESET}. The value must be either 'earliest', 'latest' or of the format 'by_duration:<PnDTnHnMn.nS>'."
@@ -222,7 +216,7 @@ fn check_bounds(next: &BTreeMap<String, String>, set: &[&str]) -> Result<(), Ref
         if let Some(n) = next.get(name).and_then(|v| v.trim().parse::<i64>().ok())
             && !(lo..=hi).contains(&n)
         {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidConfig,
                 format!("{name} must be in the range {lo} to {hi} inclusive."),
             ));
@@ -231,7 +225,7 @@ fn check_bounds(next: &BTreeMap<String, String>, set: &[&str]) -> Result<(), Ref
     streams::check_bounds(next, set)?;
     let s = ShareSettings::of(next);
     if s.session_ms <= s.heartbeat_ms {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidConfig,
             format!("{SESSION} must be greater than {HEARTBEAT}"),
         ));
@@ -250,7 +244,7 @@ pub(crate) fn apply(
     replace: bool,
 ) -> Result<BTreeMap<String, String>, Refusal> {
     if group.is_empty() {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidRequest,
             "Default group resources are not allowed.",
         ));
@@ -261,7 +255,7 @@ pub(crate) fn apply(
         .map(|c| c.name.as_str())
         .collect();
     if !nulls.is_empty() {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidRequest,
             format!(
                 "Null value not supported for group configs: {}",
@@ -285,7 +279,7 @@ pub(crate) fn apply(
             } else {
                 format!("Unknown group config name: {}", c.name)
             };
-            return Err(refuse(E::InvalidConfig, message));
+            return Err(Refusal::new(E::InvalidConfig, message));
         };
         match (&c.op, &c.value) {
             (Op::Set, Some(v)) => {
@@ -297,7 +291,7 @@ pub(crate) fn apply(
                 next.remove(&c.name);
             }
             (Op::Append | Op::Subtract, _) => {
-                return Err(refuse(
+                return Err(Refusal::new(
                     E::InvalidConfig,
                     format!(
                         "Config value append is not allowed for config key: {}",

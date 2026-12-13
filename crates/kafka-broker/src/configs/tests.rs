@@ -67,7 +67,7 @@ fn an_append_or_subtract_on_what_is_not_a_list_is_invalid_config_in_kafkas_words
         let refused = run(&[], &[change("retention.ms", op, Some("1"))]).unwrap_err();
         assert_eq!(refused.code, E::InvalidConfig);
         assert_eq!(
-            refused.message,
+            refused.words(),
             format!("Can't {word} to key retention.ms because its type is not LIST.")
         );
     }
@@ -77,7 +77,7 @@ fn an_append_or_subtract_on_what_is_not_a_list_is_invalid_config_in_kafkas_words
 fn the_requests_own_faults_come_before_the_configs_and_name_what_is_wrong() {
     let twice = run(&[], &[set("retention.ms", "1"), set("retention.ms", "2")]).unwrap_err();
     assert_eq!(
-        (twice.code, twice.message.as_str()),
+        (twice.code, twice.words()),
         (E::InvalidRequest, "Error due to duplicate config keys")
     );
     let none = run(
@@ -89,7 +89,7 @@ fn the_requests_own_faults_come_before_the_configs_and_name_what_is_wrong() {
     )
     .unwrap_err();
     assert_eq!(
-        (none.code, none.message.as_str()),
+        (none.code, none.words()),
         (
             E::InvalidRequest,
             "Null value not supported for : retention.ms, segment.ms"
@@ -97,16 +97,16 @@ fn the_requests_own_faults_come_before_the_configs_and_name_what_is_wrong() {
     );
     let unknown = run(&[], &[set("nope", "1")]).unwrap_err();
     assert_eq!(
-        (unknown.code, unknown.message.as_str()),
+        (unknown.code, unknown.words()),
         (E::InvalidConfig, "Unknown topic config name: nope")
     );
     let bad = run(&[], &[set("retention.ms", "abc")]).unwrap_err();
     assert_eq!(bad.code, E::InvalidConfig);
     assert!(
-        bad.message
+        bad.words()
             .starts_with("Invalid value abc for configuration retention.ms"),
         "{}",
-        bad.message
+        bad.words()
     );
 }
 
@@ -124,7 +124,7 @@ fn a_value_of_the_longest_size_is_kept_and_one_byte_more_is_invalid_config() {
     let refused = text(32_768).unwrap_err();
     assert_eq!(refused.code, E::InvalidConfig);
     assert_eq!(
-        refused.message,
+        refused.words(),
         "The configuration value cannot be added because it exceeds the maximum value size of 32767 bytes."
     );
 }
@@ -160,7 +160,7 @@ fn a_broker_number_may_be_the_largest_its_type_holds_and_is_read_as_kafka_reads_
     }
     let past = broker_run(&[], &[set("message.max.bytes", "2147483648")]).unwrap_err();
     assert_eq!(
-        past.message,
+        past.words(),
         "Invalid value 2147483648 for configuration message.max.bytes: Not a number of type INT"
     );
 }

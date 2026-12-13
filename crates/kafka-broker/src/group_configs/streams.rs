@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use kafka_wire::ResponseError as E;
 
-use super::{Refusal, refuse};
+use super::Refusal;
 
 pub(crate) const STREAMS_SESSION: &str = "streams.session.timeout.ms";
 pub(crate) const STREAMS_HEARTBEAT: &str = "streams.heartbeat.interval.ms";
@@ -112,14 +112,14 @@ pub(super) fn check_value(name: &str, value: &str) -> Result<(), Refusal> {
             .enumerate()
             .any(|(i, t)| tags.iter().take(i).any(|u| u == t))
         {
-            return Err(refuse(
+            return Err(Refusal::new(
                 E::InvalidConfig,
                 format!("{TAGS} must not contain duplicate tag keys."),
             ));
         }
     }
     if name == ASSIGNOR && value != STICKY {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidConfig,
             format!(
                 "{ASSIGNOR} '{value}' is not a registered task assignor. Registered assignors are: [{STICKY}]."
@@ -168,11 +168,11 @@ pub(super) fn check_bounds(next: &BTreeMap<String, String>, set: &[&str]) -> Res
             Bound::Min(lo) if n < lo => format!("{name} must be greater than or equal to {lo}"),
             _ => continue,
         };
-        return Err(refuse(E::InvalidConfig, words));
+        return Err(Refusal::new(E::InvalidConfig, words));
     }
     let s = StreamsSettings::of(next);
     if s.session_ms <= s.heartbeat_ms {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidConfig,
             format!("{STREAMS_SESSION} must be greater than {STREAMS_HEARTBEAT}"),
         ));

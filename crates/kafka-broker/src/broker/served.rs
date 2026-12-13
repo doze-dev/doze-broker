@@ -2,6 +2,7 @@
 //! connection told how long to stop reading from the client (KIP-219: the answer goes at once, and the broker mutes the
 //! channel for the throttle time rather than holding the answer back).
 
+use kafka_wire::ids::TimestampMs;
 use std::future::Future;
 use std::pin::pin;
 use std::time::{Duration, Instant};
@@ -13,7 +14,7 @@ use kafka_wire::messages::{ApiKey, FetchResponse};
 
 use super::Broker;
 use crate::quotas::{Client, Mutations, QuotaKind};
-use crate::{Caller, Listener, Outcome, clock};
+use crate::{Caller, Listener, Outcome};
 
 /// What became of a client's request: the outcome to act on, and how long the connection then reads nothing more from the
 /// client (none, unless a quota was exceeded).
@@ -76,7 +77,7 @@ impl<F: Fs> Broker<F> {
         };
         let (mut outcome, busy) =
             busy_time(self.dispatch(listener, caller, head, request, &mut mutations)).await;
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let request_ms = if unacknowledged {
             0
         } else {

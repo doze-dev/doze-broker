@@ -4,7 +4,6 @@ use super::configs::{self, TopicConfigs};
 use super::{meta, readers, txns};
 use crate::backend::Backend;
 use crate::model::{TopicRow, TopicsView};
-use crate::source::now_ms;
 
 /// The most rows a page shows.
 const MOST_ROWS: usize = 200;
@@ -15,7 +14,7 @@ pub async fn list(b: &Backend, filter: &str, show_internal: bool) -> TopicsView 
         .chars()
         .take(kafka_wire::ids::MAX_TOPIC_NAME_LEN)
         .collect();
-    let now = now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let all = meta::all(b).await.unwrap_or_default();
     let user: Vec<&meta::TopicMeta> = all.iter().filter(|t| !t.internal).collect();
     let partitions: usize = user.iter().map(|t| t.partitions.len()).sum();

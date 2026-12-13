@@ -10,6 +10,7 @@
 //! DELEGATION_TOKEN_AUTH_DISABLED, and the tokens a run with a key made stay in the table, unused, until a run with a key
 //! loads them.
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, PoisonError, RwLock};
@@ -21,7 +22,7 @@ use kafka_meta::{MetaStore, TokenRecord};
 use kafka_storage::fs::Fs;
 use tracing::{info, warn};
 
-use crate::{Broker, BrokerError, blocking, clock};
+use crate::{Broker, BrokerError, blocking};
 
 /// Kafka's `delegation.token.*` settings.
 #[derive(Clone)]
@@ -216,7 +217,7 @@ impl<F: Fs> Broker<F> {
     /// Removes every token past its expiry or its maximum lifetime (`DelegationTokenControlManager.sweepExpiredDelegationTokens`).
     pub async fn sweep_expired_tokens(&self) {
         let _one_change_at_a_time = self.token_admin.lock().await;
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let all = self.tokens.all();
         let expired: Vec<&str> = (all.iter())
             .filter(|t| t.expired(now))

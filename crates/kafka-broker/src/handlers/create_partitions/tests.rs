@@ -51,7 +51,7 @@ fn a_topic_that_is_gone_by_the_time_its_count_is_recorded_leaves_no_directories_
     let before = dirs(&broker);
     let five = PartitionCount::new(5).unwrap();
     let got = broker.add_partitions(&stale, five);
-    assert_eq!(got.unwrap_err(), (E::UnknownTopicOrPartition, None));
+    assert_eq!(got.unwrap_err(), Refusal::bare(E::UnknownTopicOrPartition));
     assert_eq!(dirs(&broker), before, "the four it made were taken back");
 }
 

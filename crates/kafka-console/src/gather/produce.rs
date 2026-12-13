@@ -155,7 +155,7 @@ pub async fn send(b: &Backend, topic: &str, input: &ProduceInput) -> ProduceResu
         return ProduceResult::Invalid(Box::new(view));
     };
     let (acks, partition) = (*acks, *partition);
-    let now = crate::source::now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let pairs: Vec<(&str, &[u8])> = typed
         .headers
         .iter()

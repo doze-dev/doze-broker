@@ -7,11 +7,12 @@
 use kafka_auth::authz::{Operation, ResourceType};
 use kafka_storage::fs::Fs;
 use kafka_wire::ids::GroupId;
+use kafka_wire::ids::TimestampMs;
 
 use super::ConsoleView;
 use crate::group_configs::streams::STICKY as STREAMS_ASSIGNOR;
 use crate::groups::{Description, GroupState, View, first_expiry, members_of};
-use crate::{Caller, blocking, clock};
+use crate::{Caller, blocking};
 
 /// Which protocol the group speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +102,7 @@ impl<F: Fs> ConsoleView<'_, F> {
         }
         let id = GroupId::parse(group).ok()?;
         let described = b.groups.describe(&id).await;
-        let now_ms = clock::now().get();
+        let now_ms = TimestampMs::now().get();
         let (offsets, life) = blocking::run(|| {
             Ok::<_, kafka_meta::MetaError>((b.meta.group_offsets(&id)?, b.meta.group_life(&id)?))
         })

@@ -232,7 +232,7 @@ pub(super) async fn home(State(s): State<Shared>) -> Response {
             &LabResponse {
                 home: LabHome {
                     off: true,
-                    now_ms: crate::source::now_ms(),
+                    now_ms: kafka_wire::ids::TimestampMs::now().get(),
                     active: Vec::new(),
                     ended: Vec::new(),
                     once: Vec::new(),

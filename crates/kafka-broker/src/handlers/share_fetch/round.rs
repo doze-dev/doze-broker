@@ -1,6 +1,7 @@
 //! The acquiring side of a ShareFetch: the partitions it may read, one round of reading and acquiring over them, and
 //! the wait until a round acquires something.
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,7 +20,7 @@ use crate::partitions::Partition;
 use crate::share::partition::{AcquireAsk, Fetched};
 use crate::share::sessions::Part;
 use crate::share::{Held, limits_of};
-use crate::{Broker, Caller, clock};
+use crate::{Broker, Caller};
 
 /// The most one response holds whatever the client asks (Kafka's `fetch.max.bytes`).
 const MOST_PER_REQUEST: i64 = 50 << 20;
@@ -146,7 +147,7 @@ impl<F: Fs> Broker<F> {
         max_bytes: i32,
     ) -> BTreeMap<Part, Found> {
         let limits = limits_of(&self.share_settings(group));
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let mut budget = i64::from(max_bytes).clamp(1, MOST_PER_REQUEST);
         let mut records_left = ask.max_records;
         let mut out = BTreeMap::new();

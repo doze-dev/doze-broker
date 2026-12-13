@@ -10,7 +10,6 @@ use crate::backend::{Backend, requests};
 use kafka_wire::messages::ApiKey;
 
 use crate::model::{CallVersions, OpenTxn, PartitionRow, TabCounts, TopicHead};
-use crate::source::now_ms;
 
 /// The offsets of the partitions: `(start, end, last stable)` in partition order, by one ListOffsets for the log start and
 /// the log end and one for the last stable offset. A partition the broker could not answer reads 0, 0, 0.
@@ -178,7 +177,7 @@ pub(super) async fn head_of(b: &Backend, meta: &TopicMeta) -> TopicHead {
             fetch: b.version(ApiKey::Fetch),
             list_offsets: b.version(ApiKey::ListOffsets),
         },
-        now_ms: now_ms(),
+        now_ms: kafka_wire::ids::TimestampMs::now().get(),
     }
 }
 

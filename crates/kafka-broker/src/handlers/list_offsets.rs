@@ -178,7 +178,7 @@ impl<F: Fs> Broker<F> {
             r.error_code = ResponseError::UnknownTopicOrPartition.code();
             return r;
         };
-        let now = crate::clock::now().get();
+        let now = TimestampMs::now().get();
         let table = match self.partitions.get_unless_empty(topic, id).await {
             Ok(Some(partition)) => segment_times(partition.reader(), now),
             Ok(None) => vec![(0, now)],

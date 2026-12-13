@@ -156,7 +156,7 @@ fn stopped_kinds(u: &DataUsage, subjects: Option<usize>) -> Vec<Vec<String>> {
 /// Why each topic holds what it holds, and the way to give it back.
 fn why(u: &DataUsage, out: &mut dyn Write) -> Result<()> {
     writeln!(out, "\nWhy each holds what it holds:")?;
-    let now = now_ms();
+    let now = kafka_wire::ids::TimestampMs::now().get();
     let width = u
         .topics
         .iter()
@@ -172,12 +172,6 @@ fn why(u: &DataUsage, out: &mut dyn Write) -> Result<()> {
         "\nJudged with the broker's default flags: a broker started with --retention-ms or --retention-bytes bounds the topics that set no retention of their own.\nTo give space back (broker stopped): doze-kafka data empty --topic NAME, data empty --all-topics, data erase --everything."
     )?;
     Ok(())
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 /// With the broker running: the files alone, nothing opened for writing, the metadata store not opened at all.

@@ -5,6 +5,7 @@ use kafka_meta::{Committed, MetaError, OffsetCommit, StoredOffset};
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError;
 use kafka_wire::StrBytes;
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::ids::{GroupId, InstanceId, MemberId, PartitionId, TopicId, TopicName};
 use kafka_wire::messages::offset_commit_response::{
     OffsetCommitResponsePartition, OffsetCommitResponseTopic,
@@ -12,7 +13,7 @@ use kafka_wire::messages::offset_commit_response::{
 use kafka_wire::messages::{OffsetCommitRequest, OffsetCommitResponse};
 
 use crate::groups::{Answer, CommitRequest, Permit};
-use crate::{Broker, Caller, Outcome, blocking, clock};
+use crate::{Broker, Caller, Outcome, blocking};
 
 /// Kafka's `offset.metadata.max.bytes`: the longest text a commit may carry.
 const MAX_METADATA: usize = 4096;
@@ -74,7 +75,7 @@ impl<F: Fs> Broker<F> {
         // The partitions `KafkaApis` answers itself (an unknown id, a barred topic, a topic or partition that does not
         // exist), which come first in its answer.
         let mut early: Vec<(usize, usize)> = Vec::new();
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         for (t, topic) in req.topics.iter().enumerate() {
             let mut out = OffsetCommitResponseTopic::default();
             out.name = topic.name.clone();

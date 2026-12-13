@@ -10,7 +10,7 @@ fn set(name: &str, value: &str) -> Change {
 
 fn refused(changes: &[Change]) -> (E, String) {
     let r = apply("g", &BTreeMap::new(), changes, false).unwrap_err();
-    (r.code, r.message)
+    (r.code, r.words().to_owned())
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn a_value_is_checked_by_kind_then_against_the_brokers_bounds_in_kafkas_words() 
             .contains("not supported")
     );
     assert_eq!(
-        apply("", &BTreeMap::new(), &[], false).unwrap_err().message,
+        apply("", &BTreeMap::new(), &[], false).unwrap_err().words(),
         "Default group resources are not allowed."
     );
 }

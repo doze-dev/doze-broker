@@ -3,12 +3,13 @@
 //! acquired it waits on the alarm with no timer at all: an idle broker, or one whose share groups are all caught up, does
 //! not wake for it.
 
+use kafka_wire::ids::TimestampMs;
 use std::sync::Arc;
 
 use kafka_storage::fs::Fs;
 
 use super::load::limits_of;
-use crate::{Broker, clock};
+use crate::Broker;
 
 impl<F: Fs + Send + Sync + 'static> Broker<F> {
     /// Lets go of the records whose locks have run out, when the soonest is due, as long as the broker lives.
@@ -27,7 +28,7 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
                     }
                     continue;
                 }
-                let now = clock::now().get();
+                let now = TimestampMs::now().get();
                 if now < next {
                     let wait = u64::try_from(next.saturating_sub(now)).unwrap_or(u64::MAX);
                     let rung = stop.unless_stopping(async {

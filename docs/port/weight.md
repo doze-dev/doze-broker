@@ -931,3 +931,12 @@ doze-kafka 9,956,480 → 10,022,640 B (+66,160 B; `__text` 8,181,020 → 8,234,2
 code: the background-task handle, the registry's stop and catch-up, the permit, and the config client's two request
 shapes. Nothing new runs at idle: the background tasks are the seven that ran before, now stoppable. The weight lines do
 not move.
+
+## One owner per fact (2026-12-13)
+
+kafka-registry now depends on kafka-wire, for the one wall-clock reading (`TimestampMs::now()`), and kafka-wire gained
+the optional `serde`, `ts` and `client` features and the lag, isolation and murmur2 code that moved into it from the
+console and the module. Measured on darwin arm64 against `main` the same hour: doze-kafka 10,022,640 → 10,022,608 B
+(−32 B; `__text` 8,234,272 → 8,234,268), packages 142 → 142, idle 7,392 → 7,216 KB (medians of three; noise). The
+binary already linked kafka-wire, so the new edge adds no package; the moved code replaces copies rather than adding to
+them. The weight lines do not move.

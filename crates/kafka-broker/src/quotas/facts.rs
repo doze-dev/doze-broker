@@ -3,9 +3,10 @@
 use kafka_auth::authz::Operation;
 use kafka_meta::QuotaEntity;
 use kafka_storage::fs::Fs;
+use kafka_wire::ids::TimestampMs;
 
 use super::Usage;
-use crate::{Broker, Caller, clock};
+use crate::{Broker, Caller};
 
 /// The quotas set and what each client has used lately.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,7 +28,7 @@ impl<F: Fs> Broker<F> {
         if !self.cluster_allows(caller, Operation::DescribeConfigs) {
             return None;
         }
-        let now_ms = clock::now().get();
+        let now_ms = TimestampMs::now().get();
         Some(ClientQuotas {
             set: (self.quotas.set().into_iter())
                 .map(|(e, v)| (e, v.into_iter().collect()))

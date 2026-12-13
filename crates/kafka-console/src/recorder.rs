@@ -92,14 +92,13 @@ impl Recorder {
     }
 }
 
-/// Milliseconds since the epoch.
-fn now_ms() -> i64 {
-    crate::source::now_ms()
-}
-
 impl Observer for Recorder {
     fn opened(&self, conn: &Opened) {
-        self.lock().conns.open(conn.id.0, conn.peer, now_ms());
+        self.lock().conns.open(
+            conn.id.0,
+            conn.peer,
+            kafka_wire::ids::TimestampMs::now().get(),
+        );
     }
 
     fn begin(&self, call: &Call<'_>) -> Pending {
@@ -144,7 +143,7 @@ impl Observer for Recorder {
         let mut inner = self.lock();
         // Stamped when it is answered, under the lock that adds it: a row's time is the time it joins the tape, so a slow
         // Fetch that began earlier is never shown below rows it was added above.
-        let now = now_ms();
+        let now = kafka_wire::ids::TimestampMs::now().get();
         if let Answer::Response(r) = &seen.answer {
             learn(&mut inner.ids, r);
         }

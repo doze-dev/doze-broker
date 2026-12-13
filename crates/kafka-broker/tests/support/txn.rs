@@ -50,18 +50,8 @@ pub fn owned_at(id: &str, producer: i64, epoch: i16, timeout_ms: i32) -> kafka_m
     rec.epoch = epoch;
     rec.timeout_ms = timeout_ms;
     rec.state = kafka_meta::TxnState::CompleteCommit;
-    rec.updated_ms = now_ms();
+    rec.updated_ms = kafka_wire::ids::TimestampMs::now().get();
     rec
-}
-
-fn now_ms() -> i64 {
-    i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-    )
-    .unwrap()
 }
 
 impl Rig {

@@ -14,7 +14,7 @@ use kafka_wire::ids::{Offset, TimestampMs};
 
 use crate::fs::{Fs, FsFile};
 use crate::log::Retention;
-use crate::logstart;
+use crate::offset_file::LOG_START;
 use crate::scan;
 use crate::segment::{base_of_log, index_path, log_path};
 
@@ -95,8 +95,8 @@ pub fn enforce_closed<F: Fs>(
         // is never left with no segment.
         None => begin_after(fs, dir, bases.last().copied().unwrap_or(Offset::ZERO))?,
     };
-    if survivor > logstart::read(fs, dir) {
-        logstart::write(fs, dir, survivor)?;
+    if survivor > LOG_START.read(fs, dir) {
+        LOG_START.write(fs, dir, survivor)?;
     }
     for base in bases.iter().take(drop) {
         crate::segment::remove_files(fs, dir, *base)?;

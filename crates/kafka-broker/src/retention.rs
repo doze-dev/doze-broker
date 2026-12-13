@@ -1,5 +1,6 @@
 //! Offsets that have outlived their retention are forgotten, and with them the groups that have nothing left.
 
+use kafka_wire::ids::TimestampMs;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,7 +10,7 @@ use kafka_storage::fs::Fs;
 use kafka_wire::ids::GroupId;
 
 use crate::groups::{Deleted, Members, View, expired, members_of};
-use crate::{Broker, blocking, clock};
+use crate::{Broker, blocking};
 
 /// The shortest and longest time between looks when it is not set.
 const LEAST_EVERY: Duration = Duration::from_millis(50);
@@ -57,7 +58,7 @@ impl<F: Fs> Broker<F> {
     /// Looks at every group's committed offsets once, now: those that have outlived the retention are forgotten, and a
     /// group left with no members and no offsets is forgotten with them.
     pub async fn check_offsets(&self) {
-        let now_ms = clock::now().get();
+        let now_ms = TimestampMs::now().get();
         let retention_ms =
             i64::try_from(self.config.offsets_retention.as_millis()).unwrap_or(i64::MAX);
         // Which groups to look at is taken once; each is then looked at as it is when its turn comes, so that a member

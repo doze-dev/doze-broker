@@ -21,11 +21,9 @@ use crate::handlers::alter_configs::{
     BROKER, BROKER_LOGGER, CLIENT_METRICS, GROUP, TOPIC, unsupported,
 };
 use crate::handlers::create_topics::name_message;
+use crate::refusal::Refusal;
 use crate::topic_config::{self, Entry, Source};
 use crate::{Broker, Caller, Outcome};
-
-/// Why a resource has no configs to give.
-struct Refused(E, Option<String>);
 
 fn text(s: &str) -> StrBytes {
     StrBytes::from_string(s.to_owned())
@@ -78,7 +76,7 @@ impl<F: Fs> Broker<F> {
                     }
                     out.configs = configs;
                 }
-                Err(Refused(code, message)) => {
+                Err(Refusal { code, message }) => {
                     out.error_code = code.code();
                     out.error_message = message.as_deref().map(text);
                 }
@@ -126,7 +124,7 @@ impl<F: Fs> Broker<F> {
         &self,
         r: &DescribeConfigsResource,
         req: &DescribeConfigsRequest,
-    ) -> Result<Vec<Config>, Refused> {
+    ) -> Result<Vec<Config>, Refusal> {
         let name = r.resource_name.as_str();
         // Naming no keys, or none, is asking for all.
         let wanted = |n: &str| {
@@ -137,11 +135,11 @@ impl<F: Fs> Broker<F> {
         match r.resource_type {
             TOPIC => {
                 let topic = TopicName::parse(name)
-                    .map_err(|e| Refused(E::InvalidTopicException, Some(name_message(e, name))))?;
+                    .map_err(|e| Refusal::new(E::InvalidTopicException, name_message(e, name)))?;
                 let topic = self
                     .meta
                     .topic(&topic)
-                    .ok_or(Refused(E::UnknownTopicOrPartition, None))?;
+                    .ok_or(Refusal::bare(E::UnknownTopicOrPartition))?;
                 let defaults = self.defaults.get();
                 Ok(topic_config::effective(&defaults, &topic.config)
                     .into_iter()
@@ -154,18 +152,18 @@ impl<F: Fs> Broker<F> {
                     view::of_cluster(&self.defaults)
                 } else {
                     let id: i32 = name.parse().map_err(|_| {
-                        Refused(
+                        Refusal::new(
                             E::InvalidRequest,
-                            Some(format!("Broker id must be an integer, but it is: {name}")),
+                            format!("Broker id must be an integer, but it is: {name}"),
                         )
                     })?;
                     if id != self.config.node_id {
-                        return Err(Refused(
+                        return Err(Refusal::new(
                             E::InvalidRequest,
-                            Some(format!(
+                            format!(
                                 "Unexpected broker id, expected {} or empty string, but received {name}",
                                 self.config.node_id
-                            )),
+                            ),
                         ));
                     }
                     view::of_broker(&self.config, &self.defaults)
@@ -178,9 +176,9 @@ impl<F: Fs> Broker<F> {
             }
             GROUP => {
                 if name.is_empty() {
-                    return Err(Refused(
+                    return Err(Refusal::new(
                         E::InvalidRequest,
-                        Some("Group name must not be empty".to_owned()),
+                        "Group name must not be empty",
                     ));
                 }
                 let own = kafka_wire::ids::GroupId::parse(name)
@@ -192,10 +190,7 @@ impl<F: Fs> Broker<F> {
                     .map(|d| group_entry(d, own.get(d.name), req))
                     .collect())
             }
-            other => {
-                let u = unsupported(other);
-                Err(Refused(u.code, Some(u.message)))
-            }
+            other => Err(unsupported(other)),
         }
     }
 }

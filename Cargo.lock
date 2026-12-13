@@ -989,6 +989,7 @@ dependencies = [
  "kafka-auth",
  "kafka-meta",
  "kafka-storage",
+ "kafka-wire",
  "postcard",
  "serde",
  "serde_json",

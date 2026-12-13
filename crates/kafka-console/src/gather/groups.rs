@@ -10,7 +10,6 @@ use crate::backend::Backend;
 use crate::model::{
     GroupAttention, GroupPhase, GroupProtocol, GroupRow, GroupStates, GroupsView, LagTopic, RowLag,
 };
-use crate::source::now_ms;
 use kafka_wire::lag::Lag;
 
 /// The most rows a page shows (and so the most groups looked into for their lag).
@@ -255,7 +254,7 @@ pub async fn groups(b: &Backend, filter: &str, state: &GroupStates) -> GroupsVie
         truncated,
         &partitions,
         &ends,
-        now_ms(),
+        kafka_wire::ids::TimestampMs::now().get(),
     );
     v.attention = attention(&noteworthy);
     v

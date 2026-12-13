@@ -14,6 +14,7 @@ use kafka_meta::TokenRecord;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError;
 use kafka_wire::StrBytes;
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::messages::describe_delegation_token_response::{
     DescribedDelegationToken, DescribedDelegationTokenRenewer,
 };
@@ -25,7 +26,7 @@ use kafka_wire::messages::{
 use tracing::warn;
 
 use crate::tokens::Token;
-use crate::{Broker, Caller, clock};
+use crate::{Broker, Caller};
 
 /// `DelegationTokenManager.ERROR_TIMESTAMP`: the expiry a refused renewal or expiry carries.
 const ERROR_TIMESTAMP: i64 = -1;
@@ -129,7 +130,7 @@ impl<F: Fs> Broker<F> {
             return answer(Some(ResponseError::DelegationTokenAuthDisabled), 0);
         }
         let _one_change_at_a_time = self.token_admin.lock().await;
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let lifetime = if req.max_lifetime_ms > 0 {
             config.max_lifetime_ms.min(req.max_lifetime_ms)
         } else {
@@ -193,7 +194,7 @@ impl<F: Fs> Broker<F> {
             return r;
         }
         let _one_change_at_a_time = self.token_admin.lock().await;
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let Some(mut token) = self.tokens.by_hmac(&req.hmac) else {
             r.error_code = ResponseError::DelegationTokenNotFound.code();
             return r;
@@ -240,7 +241,7 @@ impl<F: Fs> Broker<F> {
             return r;
         }
         let _one_change_at_a_time = self.token_admin.lock().await;
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         let Some(mut token) = self.tokens.by_hmac(&req.hmac) else {
             r.error_code = ResponseError::DelegationTokenNotFound.code();
             return r;

@@ -5,10 +5,11 @@ use kafka_meta::{TxnRecord, TxnState, TxnVersion};
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
 use kafka_wire::ids::GroupId;
+use kafka_wire::ids::TimestampMs;
 
 use super::entries::{Entry, Held};
 use super::rules::{self, End};
-use crate::{Broker, blocking, clock};
+use crate::{Broker, blocking};
 
 impl<F: Fs> Broker<F> {
     /// Changes an entry: `change` is applied to a copy of its record, the copy is stored, and only then does the entry
@@ -21,7 +22,7 @@ impl<F: Fs> Broker<F> {
     ) -> Result<(), E> {
         let mut next = entry.rec.clone();
         change(&mut next);
-        next.updated_ms = clock::now().get();
+        next.updated_ms = TimestampMs::now().get();
         match blocking::run(|| self.meta.put_txn(&next)) {
             Ok(()) => {
                 entry.rec = next;
@@ -143,7 +144,7 @@ impl<F: Fs> Broker<F> {
     pub(crate) async fn abort_fencing(&self, e: &mut Entry) -> Result<(), E> {
         let level = self.config.transaction_version;
         let next = self.next_if_exhausted(&e.rec, level)?;
-        let now = clock::now().get();
+        let now = TimestampMs::now().get();
         self.update_txn(e, |rec| rules::fence(rec, level, next, now))
             .await?;
         self.finish_txn(e, false).await
@@ -184,7 +185,7 @@ impl<F: Fs> Broker<F> {
             End::Answer(None) => {}
             End::Decide { commit } => {
                 let next = self.next_if_exhausted(&e.rec, version)?;
-                let now = clock::now().get();
+                let now = TimestampMs::now().get();
                 self.update_txn(&mut e, |rec| match version {
                     TxnVersion::EpochBump => rules::decide_bumping(rec, commit, next, now),
                     TxnVersion::Classic => rules::decide_classic(rec, commit),
@@ -234,7 +235,7 @@ impl<F: Fs> Broker<F> {
                         e.rec.state,
                         TxnState::PrepareCommit | TxnState::PrepareAbort
                     ),
-                    rules::expired(&e.rec, clock::now().get()),
+                    rules::expired(&e.rec, TimestampMs::now().get()),
                 )
             };
             if !decided && !expired {
@@ -248,7 +249,7 @@ impl<F: Fs> Broker<F> {
                 TxnState::PrepareAbort => {
                     self.finish_txn(&mut e, false).await.ok();
                 }
-                TxnState::Ongoing if rules::expired(&e.rec, clock::now().get()) => {
+                TxnState::Ongoing if rules::expired(&e.rec, TimestampMs::now().get()) => {
                     tracing::info!(transactional_id = %e.rec.id, timeout_ms = e.rec.timeout_ms, "transactions: aborting a transaction that timed out");
                     if let Err(code) = self.abort_fencing(&mut e).await {
                         tracing::error!(transactional_id = %e.rec.id, ?code, "transactions: could not abort a timed-out transaction");
@@ -293,7 +294,7 @@ impl<F: Fs> Broker<F> {
             rules::Adding::Refused(code) => Some(code),
             rules::Adding::There => None,
             rules::Adding::Store => {
-                let now = clock::now().get();
+                let now = TimestampMs::now().get();
                 self.update_txn(&mut e, |rec| {
                     rules::add(rec, adding, TxnVersion::EpochBump, now);
                 })
@@ -355,7 +356,8 @@ impl<F: Fs> Broker<F> {
     /// Asks for a look again after [`CHECK_EVERY`]: a decision could not be carried out.
     pub(super) fn retry_txns_soon(&self) {
         let retry = i64::try_from(CHECK_EVERY.as_millis()).unwrap_or(i64::MAX);
-        self.txn_alarm.set(clock::now().get().saturating_add(retry));
+        self.txn_alarm
+            .set(TimestampMs::now().get().saturating_add(retry));
     }
 
     /// Sets the alarm to the soonest next step of every transaction there is. A decision still not carried out (its markers
@@ -390,7 +392,7 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
                     }
                     continue;
                 }
-                let now = clock::now().get();
+                let now = TimestampMs::now().get();
                 if now < next {
                     let wait = u64::try_from(next.saturating_sub(now)).unwrap_or(u64::MAX);
                     let rung = stop.unless_stopping(async {

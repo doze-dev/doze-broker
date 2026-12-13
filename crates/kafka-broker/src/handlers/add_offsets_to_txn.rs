@@ -5,6 +5,7 @@ use kafka_meta::TxnVersion;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
 use kafka_wire::api::Response;
+use kafka_wire::ids::TimestampMs;
 use kafka_wire::messages::{AddOffsetsToTxnRequest, AddOffsetsToTxnResponse};
 
 use crate::txn::rules;
@@ -55,7 +56,7 @@ impl<F: Fs> Broker<F> {
             rules::Adding::Store => {
                 // At the classic transaction version whatever the request's (KafkaApis: "This request will always come
                 // from the client not using TV 2").
-                let now = crate::clock::now().get();
+                let now = TimestampMs::now().get();
                 self.update_txn(&mut e, |rec| {
                     rules::add_group(rec, group, TxnVersion::Classic, now);
                 })

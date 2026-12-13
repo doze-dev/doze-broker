@@ -176,7 +176,7 @@ fn batch_of(s: &Shared, f: &Follow, mut looked: Looked) -> Option<TopicsTailBatc
         joined: looked.joined,
         left: looked.left,
         cursor: f.cursor(),
-        at_ms: crate::source::now_ms(),
+        at_ms: kafka_wire::ids::TimestampMs::now().get(),
     })
 }
 

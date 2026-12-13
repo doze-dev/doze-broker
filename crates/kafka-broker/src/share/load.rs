@@ -12,7 +12,7 @@ use kafka_wire::ids::{GroupId, PartitionId, TimestampMs, TopicName};
 use super::partition::{AckError, Acked, Limits, SharePartition};
 use super::{Held, Key};
 use crate::group_configs::{Reset, ShareSettings};
-use crate::{Broker, blocking, clock};
+use crate::{Broker, blocking};
 
 /// Why a share-partition cannot be had.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,7 +120,7 @@ impl<F: Fs> Broker<F> {
             Reset::Earliest => reader.start_offset().get(),
             Reset::Latest => reader.end_offset().get(),
             Reset::ByDuration(ms) => {
-                let since = TimestampMs::from_wire(clock::now().get().saturating_sub(ms));
+                let since = TimestampMs::from_wire(TimestampMs::now().get().saturating_sub(ms));
                 blocking::run(|| reader.offset_for_timestamp(since))
                     .map_err(|_| Unloaded::Storage)?
                     .map_or_else(|| reader.end_offset().get(), |(o, _)| o.get())

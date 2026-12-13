@@ -43,10 +43,6 @@ impl Default for Console {
     }
 }
 
-#[cfg_attr(not(feature = "console"), allow(dead_code))]
-/// The address the console listens on when `--console-addr` is not given: the Kafka port plus one, on loopback.
-pub(crate) const DEFAULT_ADDR: &str = "127.0.0.1:9093";
-
 /// What the rule looks at.
 pub(super) struct Input<'a> {
     /// `--console`: a boolean (see [`switch`]); absent is on.

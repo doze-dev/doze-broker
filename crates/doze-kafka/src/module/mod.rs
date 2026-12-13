@@ -66,11 +66,9 @@ const EXAMPLE: &str = r#"kafka "events" {
 }
 "#;
 
-/// The console's and the schema registry's listeners, and their ports on the instance's address (Go's).
+/// The console's and the schema registry's listeners (their ports on the instance's address are `addresses`'s).
 const CONSOLE: &str = "console";
 const REGISTRY: &str = "registry";
-const CONSOLE_PORT: u16 = 9093;
-const REGISTRY_PORT: u16 = 8081;
 
 /// Whether this process was started as the module (see the module docs).
 pub(crate) fn invoked() -> bool {
@@ -202,28 +200,18 @@ pub(crate) fn listeners(console: bool, registry: bool) -> Vec<Listener> {
         hands_back: true,
     }];
     if console {
-        out.push(http(CONSOLE, CONSOLE_PORT, "@"));
+        out.push(http(CONSOLE, crate::addresses::CONSOLE_PORT, "@"));
     }
     if registry {
-        out.push(http(REGISTRY, REGISTRY_PORT, REGISTRY));
+        out.push(http(REGISTRY, crate::addresses::REGISTRY_PORT, REGISTRY));
     }
     out
 }
 
-/// Whether the broker this binary runs has a command-line flag (the module plans only what the broker accepts).
-fn broker_has(flag: &str) -> bool {
-    use clap::CommandFactory;
-    crate::cli::Args::command()
-        .get_arguments()
-        .any(|a| a.get_long() == Some(flag))
-}
-
-/// The schema registry is planned only when the broker can serve one: its flag is
-/// `--schema-registry-addr`. Until then the instance has no registry
-/// listener, rather than a name that answers nothing.
+/// The schema registry is planned only when the broker can serve one: a build without the `registry` feature accepts
+/// the flags and serves none, so its instance has no registry listener rather than a name that answers nothing.
 fn has_registry() -> bool {
-    // A build without the `registry` feature accepts the flags and serves none.
-    cfg!(feature = "registry") && broker_has("schema-registry-addr")
+    cfg!(feature = "registry")
 }
 
 fn has_console() -> bool {

@@ -1,5 +1,6 @@
 //! The logs' own upkeep: segments that retention no longer keeps are deleted, now and then, in every topic.
 
+use kafka_wire::ids::TimestampMs;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,7 +8,7 @@ use kafka_storage::fs::Fs;
 use kafka_wire::ids::PartitionId;
 
 use crate::partitions::{Chore, Verdict, settings_print};
-use crate::{Broker, clock, topic_config};
+use crate::{Broker, topic_config};
 
 impl<F: Fs> Broker<F> {
     /// Applies every topic's retention to every partition once, now. A partition that is not open and has never been
@@ -16,7 +17,7 @@ impl<F: Fs> Broker<F> {
     /// nothing could go before a time still to come, and that has not changed since, is not opened at all (an age bound
     /// takes the oldest segment first, and a size bound moves only with writes; see `partitions::upkeep`).
     pub async fn check_logs(&self) {
-        let now = clock::now();
+        let now = TimestampMs::now();
         let mut note = crate::log_notes::PassNote {
             at_ms: now.get(),
             looked: 0,

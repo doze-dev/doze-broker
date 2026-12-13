@@ -104,17 +104,5 @@ pub(crate) fn member_ids() -> IdSource {
 }
 
 fn new_member_id(instance: Option<&InstanceId>) -> MemberId {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut bytes = [0_u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        // Without randomness two ids must still differ: the time and a count will do for a local broker.
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-        bytes[..8].copy_from_slice(&count.to_be_bytes());
-        bytes[8..].copy_from_slice(&now.to_be_bytes()[8..]);
-    }
-    MemberId::issued(bytes, instance)
+    MemberId::issued(crate::random_id::random_id(), instance)
 }

@@ -59,19 +59,7 @@ pub(crate) struct Change {
     pub(crate) value: Option<String>,
 }
 
-/// Why a change is refused, as the answer gives it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Refusal {
-    pub(crate) code: E,
-    pub(crate) message: String,
-}
-
-fn refuse(code: E, message: impl Into<String>) -> Refusal {
-    Refusal {
-        code,
-        message: message.into(),
-    }
-}
+use crate::refusal::Refusal;
 
 /// The longest value Kafka keeps.
 const LONGEST_VALUE: usize = 32_767;
@@ -92,14 +80,14 @@ pub(crate) fn apply(
         topic_config::default_of(defaults, name)
     })?;
     if sets_too_long_a_value(changes, &next) {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidConfig,
             format!(
                 "The configuration value cannot be added because it exceeds the maximum value size of {LONGEST_VALUE} bytes."
             ),
         ));
     }
-    topic_config::validate(&next).map_err(|why| refuse(E::InvalidConfig, why.to_string()))?;
+    topic_config::validate(&next).map_err(|why| Refusal::new(E::InvalidConfig, why.to_string()))?;
     Ok(next)
 }
 
@@ -146,7 +134,7 @@ fn prepare(
             }
             Op::Append | Op::Subtract => {
                 if !is_list(&c.name) {
-                    return Err(refuse(
+                    return Err(Refusal::new(
                         E::InvalidConfig,
                         format!(
                             "Can't {} to key {} because its type is not LIST.",
@@ -175,7 +163,7 @@ fn prepare(
 pub(crate) fn check_request(changes: &[Change]) -> Result<(), Refusal> {
     let mut seen = BTreeSet::new();
     if changes.iter().any(|c| !seen.insert(c.name.as_str())) {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidRequest,
             "Error due to duplicate config keys",
         ));
@@ -186,7 +174,7 @@ pub(crate) fn check_request(changes: &[Change]) -> Result<(), Refusal> {
         .map(|c| c.name.as_str())
         .collect();
     if !missing.is_empty() {
-        return Err(refuse(
+        return Err(Refusal::new(
             E::InvalidRequest,
             format!("Null value not supported for : {}", missing.join(", ")),
         ));
