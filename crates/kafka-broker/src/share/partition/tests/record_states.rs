@@ -7,10 +7,13 @@ use RecordState::{Acknowledged as Ack, Acquired as Acq, Archived as Arc_, Availa
 
 const STATES: [RecordState; 4] = [Av, Acq, Ack, Arc_];
 
+/// Where a move lands below the delivery limit and at it; `None` where it is refused.
+type Landing = (Option<RecordState>, Option<RecordState>);
+
 /// From each state, where a move to each state (columns as [`STATES`]) lands below the delivery limit and at it; `None`
 /// where the move is refused. It is the table in `partition.rs`.
 #[rustfmt::skip]
-const TABLE: [(RecordState, [(Option<RecordState>, Option<RecordState>); 4]); 4] = [
+const TABLE: [(RecordState, [Landing; 4]); 4] = [
     // from    to Available           to Acquired            to Acknowledged        to Archived
     //         (below, at the limit)
     (Av,   [(None, None),           (Some(Acq), Some(Acq)), (None, None),           (None, None)]),
