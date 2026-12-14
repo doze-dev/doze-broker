@@ -5,6 +5,19 @@
 //! by the batch they were acquired in (`cached`, keyed by first offset), with a state for the whole batch until a request
 //! needs one per offset; the shapes of what is acquired and what may be acknowledged follow from that, so they are Kafka's.
 //!
+//! Every move a record makes goes through [`Rec::moved`] (Kafka's `tryUpdateState`), but for archiving below a new start
+//! (`archive`). Its table (`tests/record_states.rs` checks every cell):
+//!
+//! | from | to Available (release, lock runs out, member goes) | to Acquired (fetch) | to Acknowledged (accept) | to Archived (reject, gap) |
+//! |---|---|---|---|---|
+//! | Available | refused | Acquired, one more delivery | refused | refused |
+//! | Acquired | Available; Archived once delivered `share.delivery.count.limit` times | refused | Acknowledged | Archived |
+//! | Acknowledged | refused | refused | refused | refused |
+//! | Archived | refused | refused | refused | refused |
+//!
+//! A refused acknowledgement is INVALID_RECORD_STATE and changes nothing (the caller puts the partition back), so one sent
+//! again is refused rather than counted twice. A renewal moves no record: it only moves an acquired record's lock.
+//!
 //! Pure: no clock (the time is handed in), no store (a [`Snapshot`] is what is written), no log (the batches read are
 //! handed in as [`Span`]s). The caller holds it under a lock, writes the snapshot after a change that Kafka persists, and
 //! puts the partition back as it was if that write fails.

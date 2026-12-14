@@ -2,6 +2,7 @@
 //! 4.4.0's `SharePartition`.
 
 mod acks;
+mod record_states;
 mod stored;
 
 use std::sync::Arc;

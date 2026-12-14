@@ -6,7 +6,22 @@
 //! held by its [`Token`], and answered by a later step.
 //!
 //! The states and their transitions are Kafka's: a group is `Empty`, `PreparingRebalance` (waiting for the members
-//! to rejoin), `CompletingRebalance` (waiting for the leader's assignment) or `Stable`.
+//! to rejoin), `CompletingRebalance` (waiting for the leader's assignment) or `Stable`. There is no `Dead`: a group
+//! deleted (only when empty) is dropped by its owner, not kept in a state.
+//!
+//! The state each event leaves a group in, with two members (`m2` a follower) and, rebalancing, one more that has
+//! joined and waits for the other two (`tests/state_table.rs` checks every cell, and that a request sent again changes
+//! nothing):
+//!
+//! | from | a new member joins | a member joins again, as before | the leader joins again | the leader's SyncGroup | another SyncGroup | Heartbeat, OffsetCommit, Describe, Delete | one member leaves, or its session runs out | the last members leave | the rebalance deadline | forced rebalance |
+//! |---|---|---|---|---|---|---|---|---|---|---|
+//! | Empty | Preparing | Empty (unknown member) | Empty (unknown member) | Empty | Empty | Empty | Empty | Empty | Empty (no timer) | Empty |
+//! | Preparing | Preparing | Preparing | Preparing | Preparing (REBALANCE_IN_PROGRESS) | Preparing | Preparing | Preparing | Empty | Completing (who has not joined is dropped; nobody: Empty) | Preparing |
+//! | Completing | Preparing | Completing (answered now) | Completing (answered now) | Stable | Completing (waits for the leader) | Completing | Preparing | Empty | Completing (no timer) | Preparing |
+//! | Stable | Preparing | Stable (answered now) | Preparing | Stable | Stable | Stable | Preparing | Empty | Stable (no timer) | Preparing |
+//!
+//! A member that joins with other protocols than before starts a rebalance as a new member does. An empty group's first
+//! rebalance waits out the initial delay; nobody left in a rebalance makes the group empty at once.
 
 mod admin;
 mod commit;

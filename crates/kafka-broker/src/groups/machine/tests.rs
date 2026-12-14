@@ -6,6 +6,7 @@ mod membership;
 mod notes;
 mod properties;
 mod rebalance;
+mod state_table;
 mod static_members;
 mod timers;
 
