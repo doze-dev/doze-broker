@@ -82,6 +82,8 @@ pub(crate) struct Partitions<F: Fs> {
     /// compared after the open: a change that came meanwhile, which the reconfiguration could not hand to a partition
     /// still opening, is handed to it then.
     config_round: std::sync::atomic::AtomicU64,
+    /// The partitions a failed flush has taken offline, kept by their writers ([`super::offline`]).
+    offline: super::offline::Set,
 }
 
 impl<F: Fs> Drop for Partitions<F> {
@@ -107,6 +109,7 @@ impl<F: Fs> Partitions<F> {
             closing_done: tokio::sync::Notify::new(),
             opened: Arc::default(),
             config_round: std::sync::atomic::AtomicU64::new(0),
+            offline: super::offline::set(),
             registry: Mutex::new(Registry {
                 open: HashMap::new(),
                 clock: 0,
@@ -128,6 +131,11 @@ impl<F: Fs> Partitions<F> {
     /// The bell rung when a partition is opened.
     pub(crate) fn opened_bell(&self) -> Arc<tokio::sync::Notify> {
         Arc::clone(&self.opened)
+    }
+
+    /// The partitions a failed flush has taken offline, told on each change.
+    pub(crate) fn offline(&self) -> tokio::sync::watch::Receiver<super::offline::Offline> {
+        self.offline.subscribe()
     }
 
     /// The partition's count of changes and the chores' verdicts on it, made if there are none yet.
@@ -334,14 +342,17 @@ impl<F: Fs> Partitions<F> {
         let txns = actor::shared(index);
         self.opened.notify_one();
         let (commands, queue) = mpsc::channel(QUEUE);
-        tokio::spawn(actor::run(
-            log,
-            queue,
-            self.config.fsync_interval,
-            Arc::clone(&txns),
-            self.upkeep(topic.id, partition),
-            round,
-        ));
+        let ties = actor::Ties {
+            txns: Arc::clone(&txns),
+            upkeep: self.upkeep(topic.id, partition),
+            config_round: round,
+            offline: super::offline::Mark::new(
+                &self.offline,
+                (topic.id, partition),
+                topic.name.as_str(),
+            ),
+        };
+        tokio::spawn(actor::run(log, queue, self.config.fsync_interval, ties));
         Ok(Arc::new(Partition {
             reader,
             commands,

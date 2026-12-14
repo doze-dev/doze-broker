@@ -38,7 +38,9 @@ On macOS a flush is `fsync(2)`, which keeps a write through a crash of the broke
 drive's own write cache (`F_FULLFSYNC`), which would stall every program on the machine once per flush. On Windows the
 data directory itself is flushed too, so a file made, renamed or removed stays so after a power cut.
 
-A flush that fails is not retried: that partition goes offline, and answers with an error until the broker restarts.
+A flush that fails is not retried: that partition goes offline, and answers with an error until the broker restarts (or
+closes the partition and opens it again, which reads its files afresh). Run by doze, the broker says so on the instance
+([Using it with doze](with-doze.md)); the web console's Home shows it too.
 
 ## Starting again
 

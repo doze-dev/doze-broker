@@ -138,7 +138,7 @@ pub(crate) async fn serve(
     tracing::info!(addr = %running.local_addr(), "listening");
     // The broker keeps its background tasks, and its shutdown ends them before it closes the partitions.
     broker.start_background();
-    let control = crate::control::serve(&broker);
+    let beside = beside(&broker);
     // The registry before the console: the console reads it in this process.
     let (schemas, registry_status) = start_registry(registry_listener, &server, &broker)?;
     #[cfg(not(feature = "console"))]
@@ -165,13 +165,26 @@ pub(crate) async fn serve(
         web.shutdown().await;
     }
     running.shutdown().await;
-    // The test control socket asks the broker for things too: it goes before the broker stops.
-    if let Some(control) = control {
-        control.abort();
+    // The tasks beside it hold the broker too: they go before it stops.
+    for task in beside {
+        task.abort();
     }
     broker.shutdown().await.context("stopping the broker")?;
     tracing::info!("stopped");
     Ok(())
+}
+
+/// The tasks that hold the broker beside the server: the test control socket, if one is asked for, and the health report
+/// to doze, if doze gave this process a channel for it (`notify` in the module's plan).
+fn beside(broker: &Arc<Broker<RealFs>>) -> Vec<tokio::task::JoinHandle<()>> {
+    #[cfg(feature = "module")]
+    let health = crate::health::report(broker);
+    #[cfg(not(feature = "module"))]
+    let health = None;
+    crate::control::serve(broker)
+        .into_iter()
+        .chain(health)
+        .collect()
 }
 
 /// Registers for SIGINT and SIGTERM (Ctrl-C and CTRL_BREAK on Windows) now; the future resolves when the process is asked to stop.

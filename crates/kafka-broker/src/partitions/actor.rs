@@ -11,6 +11,7 @@ use kafka_wire::ids::{Offset, TimestampMs};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
 
+use super::offline::Mark;
 use super::upkeep::Upkeep;
 use crate::blocking;
 use crate::producers::{FirstSequence, Producers, Stored, Verdict, last_of};
@@ -133,6 +134,16 @@ struct Memory {
     upkeep: Arc<Upkeep>,
     /// The round of reconfiguration the log's config was read in (`Command::Configure`).
     config_round: u64,
+    /// Its place in the broker's set of offline partitions.
+    offline: Mark,
+}
+
+/// What a writer shares with the registry, handed over when it starts.
+pub(super) struct Ties {
+    pub(super) txns: Arc<RwLock<TxnIndex>>,
+    pub(super) upkeep: Arc<Upkeep>,
+    pub(super) config_round: u64,
+    pub(super) offline: Mark,
 }
 
 /// The writer's state, moved to the blocking pool and back for work that may block.
@@ -163,18 +174,17 @@ pub(super) async fn run<F: Fs>(
     log: PartitionLog<F>,
     mut queue: mpsc::Receiver<Command<F>>,
     fsync_interval: Duration,
-    txns: Arc<RwLock<TxnIndex>>,
-    upkeep: Arc<Upkeep>,
-    config_round: u64,
+    ties: Ties,
 ) {
     let mut unflushed_since: Option<Instant> = None;
     let memory = Memory {
         producers: Producers::default(),
         loaded: false,
-        txns,
+        txns: ties.txns,
         cleaned_to: 0,
-        upkeep,
-        config_round,
+        upkeep: ties.upkeep,
+        config_round: ties.config_round,
+        offline: ties.offline,
     };
     let mut w = Writer {
         log,
@@ -188,6 +198,7 @@ pub(super) async fn run<F: Fs>(
                 () = sleep_until(since + fsync_interval) => {
                     (w, ()) = blocking::with_moved(w, |w| flush(&mut w.log))
                     .await;
+                    w.memory.offline.look(&w.log);
                     unflushed_since = None;
                     continue;
                 }
@@ -210,6 +221,7 @@ pub(super) async fn run<F: Fs>(
             w = back;
             out
         };
+        w.memory.offline.look(&w.log);
         match outcome {
             Flushed::Everything => unflushed_since = None,
             Flushed::NotYet => {
@@ -219,6 +231,8 @@ pub(super) async fn run<F: Fs>(
         }
         if let Some(done) = closing {
             let clean = blocking::in_background(move || w.log.close()).await.is_ok();
+            // Out of the offline set before the close is answered: the next open reads the files afresh.
+            drop(w.memory);
             done.send(clean).ok();
             return;
         }

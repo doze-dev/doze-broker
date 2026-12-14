@@ -58,6 +58,12 @@ the stack's containers reads the address, and does not rewrite it.
   the broker's retention is yours to change while it runs, and stays changed.
 - **Addresses:** the broker on its main listener (TCP), the console beside it, and the schema registry.
 - **Data** lives in the instance's data directory, so it survives stops and restarts.
+- **Health:** when a partition goes offline (a flush or a write to its directory failed, so it takes no more writes),
+  the broker tells doze at once, and doze shows "1 partition is offline" (or how many) on the instance, naming the
+  partitions and the cause, with Restart as the fix. It clears when the partition's topic is deleted or the partition is
+  closed and opened again, and when the broker restarts. It never restarts the broker by itself, and it is the only
+  condition the broker reports: a disk running out of room is shown on the web console's Home, not here. A doze older
+  than this module hands it no channel, and nothing is said.
 
 ## In the doze app
 

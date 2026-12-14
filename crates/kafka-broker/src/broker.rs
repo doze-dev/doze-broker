@@ -361,6 +361,14 @@ impl<F: Fs> Broker<F> {
     pub fn acl_changes(&self) -> tokio::sync::watch::Receiver<usize> {
         self.authz.watch()
     }
+
+    /// The partitions whose writes a failed flush has stopped, told on each change: one goes in when its flush fails, and
+    /// out when it is closed (a deleted topic, a close to make room, a quiet close), since it reads its files again when
+    /// it next opens. A restart empties it.
+    #[must_use]
+    pub fn offline(&self) -> tokio::sync::watch::Receiver<crate::Offline> {
+        self.partitions.offline()
+    }
 }
 
 /// The broker configs set before the last stop: for all brokers, and for this one.

@@ -55,6 +55,7 @@ pub use kafka_meta::{QuotaEntity, QuotaName};
 pub use lab::{CleanOutcome, ConsoleLab, LabOutcome};
 pub use listener::Listener;
 pub use outcome::Outcome;
+pub use partitions::{Offline, OfflinePartition};
 pub use quotas::{ClientQuotas, QuotaKind, Usage as QuotaUsage};
 pub use tokens::TokenConfig;
 pub use topic_config::{ConfigRefused, ValueRefused, check_topic_configs, topic_config_names};

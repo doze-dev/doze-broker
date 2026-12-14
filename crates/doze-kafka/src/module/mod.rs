@@ -425,6 +425,8 @@ impl Module for Kafka {
                 hooks: vec![],
                 stop: Some(StopHow::Terminate),
                 stop_grace_ms: None,
+                // The broker says when a partition goes offline (`crate::health`).
+                notify: true,
             }],
         })
     }
