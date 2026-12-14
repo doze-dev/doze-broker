@@ -8,7 +8,7 @@
 //! `if`/`then`/`else`. Not checked: `pattern` and `patternProperties` (no regular-expression engine is linked) and
 //! `format` (an annotation, as most validators treat it).
 
-use super::node::{ANY, Arena, Crit, Id, Kind, NOTHING, canonical_value};
+use super::node::{ANY, Arena, Arr, Crit, Id, Kind, NOTHING, Num, Obj, Str, canonical_value};
 use super::number::Dec;
 use crate::codec::MAX_DEPTH;
 use crate::json::Json;
@@ -59,10 +59,7 @@ fn bounds(n: &Dec, min: Option<&Dec>, max: Option<&Dec>, path: &str) -> Res {
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm a kind of node, read side by side"
-)]
+/// Checks `v` against node `id`: one function per kind of node.
 fn at(a: &Arena, id: Id, v: &Json, path: &str, depth: usize) -> Res {
     if depth > MAX_DEPTH {
         return Err(format!(
@@ -81,122 +78,12 @@ fn at(a: &Arena, id: Id, v: &Json, path: &str, depth: usize) -> Res {
             Json::Raw(r) if r == "true" || r == "false" => Ok(()),
             _ => Err(format!("{path}: expected a boolean, not {}", type_of(v))),
         },
-        Kind::Str(s) => {
-            let Json::Str(t) = v else {
-                return Err(format!("{path}: expected a string, not {}", type_of(v)));
-            };
-            let n = count(t.chars().count());
-            if s.min_len.as_ref().is_some_and(|m| n < *m) {
-                return Err(format!(
-                    "{path}: {} is shorter than its minLength",
-                    shown(v)
-                ));
-            }
-            if s.max_len.as_ref().is_some_and(|m| n > *m) {
-                return Err(format!("{path}: {} is longer than its maxLength", shown(v)));
-            }
-            Ok(())
-        }
-        Kind::Num(n) => {
-            let d = match v {
-                Json::Raw(r) => Dec::parse(r),
-                _ => None,
-            };
-            let Some(d) = d else {
-                return Err(format!("{path}: expected a number, not {}", type_of(v)));
-            };
-            if n.integer && !d.is_integer() {
-                return Err(format!("{path}: expected an integer, not {}", shown(v)));
-            }
-            let t = shown(v);
-            if n.min.as_ref().is_some_and(|m| d < *m) || n.ex_min.as_ref().is_some_and(|m| d <= *m)
-            {
-                return Err(format!("{path}: {t} is under its minimum"));
-            }
-            if n.max.as_ref().is_some_and(|m| d > *m) || n.ex_max.as_ref().is_some_and(|m| d >= *m)
-            {
-                return Err(format!("{path}: {t} is over its maximum"));
-            }
-            if n.multiple_of.as_ref().is_some_and(|m| !d.is_multiple_of(m)) {
-                return Err(format!("{path}: {t} is not a multiple of its multipleOf"));
-            }
-            Ok(())
-        }
-        Kind::Arr(arr) => {
-            let Json::Array(items) = v else {
-                return Err(format!("{path}: expected an array, not {}", type_of(v)));
-            };
-            let n = count(items.len());
-            if arr.min_items.as_ref().is_some_and(|m| n < *m) {
-                return Err(format!(
-                    "{path}: {} items is fewer than its minItems",
-                    items.len()
-                ));
-            }
-            if arr.max_items.as_ref().is_some_and(|m| n > *m) {
-                return Err(format!(
-                    "{path}: {} items is more than its maxItems",
-                    items.len()
-                ));
-            }
-            for (i, x) in items.iter().enumerate() {
-                let item = match &arr.tuple {
-                    Some(t) => t.get(i).copied().or(arr.additional),
-                    None => arr.items,
-                };
-                if let Some(item) = item {
-                    at(a, item, x, &format!("{path}/{i}"), next)?;
-                }
-            }
-            if arr.unique {
-                let mut seen: Vec<String> = items.iter().map(canonical_value).collect();
-                seen.sort();
-                if seen.windows(2).any(|w| w.first() == w.get(1)) {
-                    return Err(format!("{path}: its items are not unique"));
-                }
-            }
-            Ok(())
-        }
-        Kind::Obj(o) => {
-            let Json::Object(m) = v else {
-                return Err(format!("{path}: expected an object, not {}", type_of(v)));
-            };
-            for r in &o.required {
-                if v.get(r).is_none() {
-                    return Err(format!("{path}: required property {r:?} is missing"));
-                }
-            }
-            for (k, x) in m {
-                let here = format!("{path}/{k}");
-                match (o.prop(k), o.additional) {
-                    (Some(p), _) => at(a, p, x, &here, next)?,
-                    (None, Some(NOTHING)) => {
-                        return Err(format!(
-                            "{path}: property {k:?} is not allowed (additionalProperties is false)"
-                        ));
-                    }
-                    (None, Some(extra)) => at(a, extra, x, &here, next)?,
-                    (None, None) => {}
-                }
-            }
-            bounds(
-                &count(m.len()),
-                o.min_props.as_ref(),
-                o.max_props.as_ref(),
-                path,
-            )?;
-            for (k, needs) in &o.dependencies {
-                if v.get(k).is_some()
-                    && let Some(n) = needs.iter().find(|n| v.get(n).is_none())
-                {
-                    return Err(format!("{path}: {k:?} is present, so {n:?} must be too"));
-                }
-            }
-            Ok(())
-        }
+        Kind::Str(s) => string(s, v, path),
+        Kind::Num(n) => number(n, v, path),
+        Kind::Arr(arr) => array(a, arr, v, path, next),
+        Kind::Obj(o) => object(a, o, v, path, next),
         Kind::Enum(values) => {
-            let c = canonical_value(v);
-            if values.contains(&c) {
+            if values.contains(&canonical_value(v)) {
                 Ok(())
             } else {
                 Err(format!(
@@ -232,6 +119,127 @@ fn at(a: &Arena, id: Id, v: &Json, path: &str, depth: usize) -> Res {
             branch.map_or(Ok(()), |b| at(a, b, v, path, next))
         }
     }
+}
+
+/// A string: its type, `minLength` and `maxLength` (in characters).
+fn string(s: &Str, v: &Json, path: &str) -> Res {
+    let Json::Str(t) = v else {
+        return Err(format!("{path}: expected a string, not {}", type_of(v)));
+    };
+    let n = count(t.chars().count());
+    if s.min_len.as_ref().is_some_and(|m| n < *m) {
+        return Err(format!(
+            "{path}: {} is shorter than its minLength",
+            shown(v)
+        ));
+    }
+    if s.max_len.as_ref().is_some_and(|m| n > *m) {
+        return Err(format!("{path}: {} is longer than its maxLength", shown(v)));
+    }
+    Ok(())
+}
+
+/// A number: its type (an integer, where asked), its bounds and `multipleOf`, as exact decimals.
+fn number(n: &Num, v: &Json, path: &str) -> Res {
+    let d = match v {
+        Json::Raw(r) => Dec::parse(r),
+        _ => None,
+    };
+    let Some(d) = d else {
+        return Err(format!("{path}: expected a number, not {}", type_of(v)));
+    };
+    if n.integer && !d.is_integer() {
+        return Err(format!("{path}: expected an integer, not {}", shown(v)));
+    }
+    let t = shown(v);
+    if n.min.as_ref().is_some_and(|m| d < *m) || n.ex_min.as_ref().is_some_and(|m| d <= *m) {
+        return Err(format!("{path}: {t} is under its minimum"));
+    }
+    if n.max.as_ref().is_some_and(|m| d > *m) || n.ex_max.as_ref().is_some_and(|m| d >= *m) {
+        return Err(format!("{path}: {t} is over its maximum"));
+    }
+    if n.multiple_of.as_ref().is_some_and(|m| !d.is_multiple_of(m)) {
+        return Err(format!("{path}: {t} is not a multiple of its multipleOf"));
+    }
+    Ok(())
+}
+
+/// An array: its type, `minItems` and `maxItems`, each item against `items` (or its place's schema, then
+/// `additionalItems`), and `uniqueItems`.
+fn array(a: &Arena, arr: &Arr, v: &Json, path: &str, next: usize) -> Res {
+    let Json::Array(items) = v else {
+        return Err(format!("{path}: expected an array, not {}", type_of(v)));
+    };
+    let n = count(items.len());
+    if arr.min_items.as_ref().is_some_and(|m| n < *m) {
+        return Err(format!(
+            "{path}: {} items is fewer than its minItems",
+            items.len()
+        ));
+    }
+    if arr.max_items.as_ref().is_some_and(|m| n > *m) {
+        return Err(format!(
+            "{path}: {} items is more than its maxItems",
+            items.len()
+        ));
+    }
+    for (i, x) in items.iter().enumerate() {
+        let item = match &arr.tuple {
+            Some(t) => t.get(i).copied().or(arr.additional),
+            None => arr.items,
+        };
+        if let Some(item) = item {
+            at(a, item, x, &format!("{path}/{i}"), next)?;
+        }
+    }
+    if arr.unique {
+        let mut seen: Vec<String> = items.iter().map(canonical_value).collect();
+        seen.sort();
+        if seen.windows(2).any(|w| w.first() == w.get(1)) {
+            return Err(format!("{path}: its items are not unique"));
+        }
+    }
+    Ok(())
+}
+
+/// An object: its type, `required`, each property against its schema (or `additionalProperties`), the property-count
+/// bounds and array `dependencies`.
+fn object(a: &Arena, o: &Obj, v: &Json, path: &str, next: usize) -> Res {
+    let Json::Object(m) = v else {
+        return Err(format!("{path}: expected an object, not {}", type_of(v)));
+    };
+    for r in &o.required {
+        if v.get(r).is_none() {
+            return Err(format!("{path}: required property {r:?} is missing"));
+        }
+    }
+    for (k, x) in m {
+        let here = format!("{path}/{k}");
+        match (o.prop(k), o.additional) {
+            (Some(p), _) => at(a, p, x, &here, next)?,
+            (None, Some(NOTHING)) => {
+                return Err(format!(
+                    "{path}: property {k:?} is not allowed (additionalProperties is false)"
+                ));
+            }
+            (None, Some(extra)) => at(a, extra, x, &here, next)?,
+            (None, None) => {}
+        }
+    }
+    bounds(
+        &count(m.len()),
+        o.min_props.as_ref(),
+        o.max_props.as_ref(),
+        path,
+    )?;
+    for (k, needs) in &o.dependencies {
+        if v.get(k).is_some()
+            && let Some(n) = needs.iter().find(|n| v.get(n).is_none())
+        {
+            return Err(format!("{path}: {k:?} is present, so {n:?} must be too"));
+        }
+    }
+    Ok(())
 }
 
 fn combined(a: &Arena, crit: Crit, ids: &[Id], v: &Json, path: &str, next: usize) -> Res {
