@@ -8,6 +8,7 @@
 //! files directly.
 
 mod actor;
+mod offline;
 mod registry;
 mod upkeep;
 
@@ -28,6 +29,7 @@ use actor::{Append, Command};
 /// measured under load), so this keeps an append from waiting more than a fifth of a second for a round.
 const INSTALL_AT_A_TIME: usize = 16;
 pub(crate) use actor::{Emptying, Retained, Trim, TxnView, Written};
+pub use offline::{Offline, OfflinePartition};
 pub(crate) use registry::Partitions;
 pub(crate) use upkeep::{Chore, Upkeep, Verdict, settings_print};
 

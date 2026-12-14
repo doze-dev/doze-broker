@@ -177,6 +177,14 @@ mod tests {
             cleaned_to: 0,
             upkeep: std::sync::Arc::default(),
             config_round: 0,
+            offline: crate::partitions::offline::Mark::new(
+                &crate::partitions::offline::set(),
+                (
+                    kafka_wire::ids::TopicId::from_bytes([1; 16]),
+                    kafka_wire::ids::PartitionId::new(0).unwrap(),
+                ),
+                "t",
+            ),
         }
     }
 

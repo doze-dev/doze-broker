@@ -8,6 +8,8 @@ mod descriptors;
 mod duration;
 #[cfg(feature = "console")]
 mod facts;
+#[cfg(feature = "module")]
+mod health;
 mod logging;
 #[cfg(feature = "module")]
 mod module;
