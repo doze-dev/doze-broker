@@ -126,6 +126,10 @@ impl<F: Fs> PartitionLog<F> {
             LOG_START
                 .write(&self.fs, &self.dir, survivor)
                 .doing("recording the log start")?;
+            // Memory follows the disk at once, as for DeleteRecords: a removal that fails below must not leave
+            // readers served from offsets the disk already counts as gone.
+            self.start = survivor;
+            self.shared.set_start(survivor);
         }
         for _ in 0..drop {
             self.drop_oldest()?;
