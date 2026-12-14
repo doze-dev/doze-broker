@@ -13,7 +13,6 @@ use kafka_auth::crypto::base64;
 use kafka_meta::TokenRecord;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError;
-use kafka_wire::StrBytes;
 use kafka_wire::ids::TimestampMs;
 use kafka_wire::messages::describe_delegation_token_response::{
     DescribedDelegationToken, DescribedDelegationTokenRenewer,
@@ -23,6 +22,7 @@ use kafka_wire::messages::{
     DescribeDelegationTokenResponse, ExpireDelegationTokenRequest, ExpireDelegationTokenResponse,
     RenewDelegationTokenRequest, RenewDelegationTokenResponse,
 };
+use kafka_wire::text;
 use tracing::warn;
 
 use crate::tokens::Token;
@@ -37,10 +37,6 @@ const USER: &str = "User";
 /// A principal as `(type, name)`.
 fn split(written: &str) -> (&str, &str) {
     written.split_once(':').unwrap_or((USER, written))
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 /// `now + duration`, held at `i64::MAX` (`DelegationTokenControlManager.sum`).
@@ -75,10 +71,6 @@ impl<F: Fs> Broker<F> {
     /// Makes a token for the caller, or for the owner it names (which needs CREATE_TOKENS on that user). Refused, the answer
     /// names the owner (and from v3 the requester) with no id, no HMAC and timestamps of -1 (`prepareResponse`); without a
     /// key, the controller's answer: AUTH_DISABLED with timestamps of 0.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Kafka's checks in Kafka's order (broker, then controller), each with the answer it gives"
-    )]
     pub(crate) async fn create_delegation_token(
         &self,
         caller: &Caller,
@@ -92,43 +84,12 @@ impl<F: Fs> Broker<F> {
             }
             _ => requester.clone(),
         };
-        let answer = |error: Option<ResponseError>, at: i64| {
-            let mut r = CreateDelegationTokenResponse::default();
-            r.error_code = error.map_or(0, |e| e.code());
-            let (kind, name) = split(&owner);
-            r.principal_type = text(kind);
-            r.principal_name = text(name);
-            if version >= 3 {
-                let (kind, name) = split(&requester);
-                r.token_requester_principal_type = text(kind);
-                r.token_requester_principal_name = text(name);
-            }
-            r.issue_timestamp_ms = at;
-            r.expiry_timestamp_ms = at;
-            r.max_timestamp_ms = at;
-            r
-        };
-        if !caller.may_use_tokens() {
-            return answer(Some(ResponseError::DelegationTokenRequestNotAllowed), -1);
-        }
-        let others = owner != requester
-            && !self
-                .authz
-                .allows(caller, ResourceType::User, &owner, Operation::CreateTokens);
-        if others {
-            return answer(Some(ResponseError::DelegationTokenAuthorizationFailed), -1);
-        }
-        if req
-            .renewers
-            .iter()
-            .any(|r| r.principal_type.as_str() != USER)
-        {
-            return answer(Some(ResponseError::InvalidPrincipalType), -1);
+        let answer =
+            |error: Option<ResponseError>, at: i64| created(&owner, &requester, version, error, at);
+        if let Some((error, at)) = self.token_refusal(caller, req, &owner, &requester) {
+            return answer(Some(error), at);
         }
         let config = &self.config.delegation_tokens;
-        if config.secret.is_none() {
-            return answer(Some(ResponseError::DelegationTokenAuthDisabled), 0);
-        }
         let _one_change_at_a_time = self.token_admin.lock().await;
         let now = TimestampMs::now().get();
         let lifetime = if req.max_lifetime_ms > 0 {
@@ -147,15 +108,7 @@ impl<F: Fs> Broker<F> {
         let record = TokenRecord {
             owner: owner.clone(),
             requester: requester.clone(),
-            renewers: (req.renewers.iter())
-                .map(|r| {
-                    format!(
-                        "{}:{}",
-                        r.principal_type.as_str(),
-                        r.principal_name.as_str()
-                    )
-                })
-                .collect(),
+            renewers: renewers(req),
             issue_ms: now,
             max_ms: max,
             expiry_ms: expiry,
@@ -174,6 +127,38 @@ impl<F: Fs> Broker<F> {
         r.token_id = text(&id);
         r.hmac = Bytes::copy_from_slice(&mac);
         r
+    }
+
+    /// Kafka's checks of a CreateDelegationToken in Kafka's order, the broker's then the controller's, and the error and
+    /// timestamps each refusal answers with. `None` when the token may be made.
+    fn token_refusal(
+        &self,
+        caller: &Caller,
+        req: &CreateDelegationTokenRequest,
+        owner: &str,
+        requester: &str,
+    ) -> Option<(ResponseError, i64)> {
+        if !caller.may_use_tokens() {
+            return Some((ResponseError::DelegationTokenRequestNotAllowed, -1));
+        }
+        let others = owner != requester
+            && !self
+                .authz
+                .allows(caller, ResourceType::User, owner, Operation::CreateTokens);
+        if others {
+            return Some((ResponseError::DelegationTokenAuthorizationFailed, -1));
+        }
+        if req
+            .renewers
+            .iter()
+            .any(|r| r.principal_type.as_str() != USER)
+        {
+            return Some((ResponseError::InvalidPrincipalType, -1));
+        }
+        if self.config.delegation_tokens.secret.is_none() {
+            return Some((ResponseError::DelegationTokenAuthDisabled, 0));
+        }
+        None
     }
 
     /// Moves a token's expiry to now plus the period asked for (the configured one if none, and never past its maximum).
@@ -329,6 +314,43 @@ impl<F: Fs> Broker<F> {
             .collect();
         r
     }
+}
+
+/// A CreateDelegationToken answer naming the owner (and from v3 the requester), with `error` and every timestamp `at`.
+fn created(
+    owner: &str,
+    requester: &str,
+    version: i16,
+    error: Option<ResponseError>,
+    at: i64,
+) -> CreateDelegationTokenResponse {
+    let mut r = CreateDelegationTokenResponse::default();
+    r.error_code = error.map_or(0, |e| e.code());
+    let (kind, name) = split(owner);
+    r.principal_type = text(kind);
+    r.principal_name = text(name);
+    if version >= 3 {
+        let (kind, name) = split(requester);
+        r.token_requester_principal_type = text(kind);
+        r.token_requester_principal_name = text(name);
+    }
+    r.issue_timestamp_ms = at;
+    r.expiry_timestamp_ms = at;
+    r.max_timestamp_ms = at;
+    r
+}
+
+/// The renewers a CreateDelegationToken names, as `type:name`.
+fn renewers(req: &CreateDelegationTokenRequest) -> Vec<String> {
+    (req.renewers.iter())
+        .map(|r| {
+            format!(
+                "{}:{}",
+                r.principal_type.as_str(),
+                r.principal_name.as_str()
+            )
+        })
+        .collect()
 }
 
 fn described(t: &Token, version: i16) -> DescribedDelegationToken {

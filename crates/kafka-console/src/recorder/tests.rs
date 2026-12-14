@@ -357,53 +357,6 @@ fn clients_are_the_connections_that_are_open_grouped_by_client_id() {
 }
 
 #[test]
-fn a_fetch_names_its_topic_by_id_and_the_recorder_learns_the_name_from_metadata() {
-    let rec = Recorder::new();
-    open(&rec, 1);
-    let id = kafka_wire::Uuid::from_u128(0x1234_5678_9abc_def0_1234_5678_9abc_def0);
-    let mut t = metadata_response::MetadataResponseTopic::default();
-    t.name = Some(TopicName(StrBytes::from_static_str("payments.settled")));
-    t.topic_id = id;
-    let mut m = MetadataResponse::default();
-    m.topics = vec![t];
-    play(
-        &rec,
-        1,
-        "app",
-        &Request::Metadata(MetadataRequest::default()),
-        Answer::Response(&Response::Metadata(m)),
-        12,
-    );
-    let mut ft = fetch_request::FetchTopic::default();
-    ft.topic_id = id;
-    let mut p = fetch_request::FetchPartition::default();
-    p.partition = 1;
-    p.fetch_offset = 7402;
-    ft.partitions = vec![p];
-    let mut q = FetchRequest::default();
-    q.topics = vec![ft];
-    play(
-        &rec,
-        1,
-        "app",
-        &Request::Fetch(q),
-        Answer::Response(&Response::Fetch(FetchResponse::default())),
-        13,
-    );
-    let tape = rec.tape(
-        &WireQuery {
-            hide_idle: false,
-            ..WireQuery::default()
-        },
-        kafka_wire::ids::TimestampMs::now().get(),
-    );
-    let fetch = tape.rows.iter().find(|r| r.api == "Fetch").unwrap();
-    assert_eq!(fetch.target, "payments.settled-1");
-    assert_eq!(fetch.target_sub.as_deref(), Some("from 7,402"));
-    assert_eq!(fetch.detail, "caught up, no records");
-}
-
-#[test]
 fn the_state_is_quiet_until_a_request_arrives() {
     let rec = Recorder::new();
     assert_eq!(
@@ -483,4 +436,5 @@ fn a_tail_sees_only_the_rows_its_filters_pass() {
 
 mod facets;
 mod fold;
+mod topic_ids;
 mod topics;

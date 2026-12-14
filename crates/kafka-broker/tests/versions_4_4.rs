@@ -10,7 +10,6 @@
 
 mod support;
 
-use kafka_wire::StrBytes;
 use kafka_wire::Uuid;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::list_offsets_request::{ListOffsetsPartition, ListOffsetsTopic};
@@ -26,6 +25,7 @@ use kafka_wire::messages::{
     ListTransactionsRequest, ListTransactionsResponse, OffsetCommitRequest, OffsetCommitResponse,
     OffsetFetchRequest, OffsetFetchResponse,
 };
+use kafka_wire::text;
 use support::acls::{closed_world, user};
 use support::{Rig, records, rig, rig_with, topic, wire_name};
 
@@ -36,10 +36,6 @@ const INVALID_REQUEST: i16 = 42;
 const GROUP_ID_NOT_FOUND: i16 = 69;
 const UNKNOWN_TOPIC_ID: i16 = 100;
 const INVALID_REGULAR_EXPRESSION: i16 = 128;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 /// `(error, offset, leader epoch)` of a ListOffsets of one partition at `version`.
 async fn list(

@@ -13,7 +13,6 @@
 use crate::support::acls::{ALLOW, DENY, LITERAL, PREFIXED, TOPIC, creation};
 use crate::support::{Rig, produce_request, records, topic, wire_name};
 use kafka_broker::Caller;
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::create_acls_request::AclCreation;
 use kafka_wire::messages::create_topics_request::CreatableTopic;
@@ -30,6 +29,7 @@ use kafka_wire::messages::{
     DescribeConfigsRequest, DescribeProducersRequest, DescribeProducersResponse, FetchResponse,
     ListOffsetsRequest, ListOffsetsResponse, ProduceRequest, ProduceResponse,
 };
+use kafka_wire::text;
 
 pub const DELETE: i8 = 6;
 pub const CLUSTER_ACTION: i8 = 9;
@@ -57,10 +57,6 @@ pub fn deny(name: &str, principal: &str, op: i8) -> AclCreation {
 /// ALLOW of `op` on every topic that starts with `prefix`.
 pub fn allow_prefixed(prefix: &str, principal: &str, op: i8) -> AclCreation {
     topic_acl(prefix, PREFIXED, principal, op, ALLOW)
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 impl Rig {

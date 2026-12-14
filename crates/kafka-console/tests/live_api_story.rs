@@ -14,11 +14,11 @@ mod support_api;
 mod support_groups;
 mod support_write;
 
+use kafka_wire::text;
 use std::time::Duration;
 
 use axum::Router;
 use axum::http::StatusCode;
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::leave_group_request::MemberIdentity;
 use kafka_wire::messages::{GroupId, LeaveGroupRequest};
@@ -26,10 +26,6 @@ use serde_json::Value;
 use support_api::{api, get};
 use support_groups::*;
 use support_write::{World, enc};
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 /// A broker whose groups form at once (no initial wait) with `orders` made.
 async fn instant(name: &str, acl: bool) -> World {

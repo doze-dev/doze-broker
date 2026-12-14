@@ -12,10 +12,7 @@ use bytes::Bytes;
 use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::GroupId;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
+use kafka_wire::text;
 
 impl Rig {
     pub async fn describe_groups(

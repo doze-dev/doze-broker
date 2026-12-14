@@ -180,21 +180,13 @@ impl<F: Fs> Broker<F> {
     ///
     /// # Errors
     /// The data directory or the metadata database cannot be made or read.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "every part of the broker's state, opened in the order each needs the others"
-    )]
     pub fn open(fs: F, mut config: Config) -> Result<Self, BrokerError> {
         // The console's own principal is a super user of every broker; nobody else can be it.
         config
             .super_users
             .insert(kafka_auth::Principal::console().as_str().to_owned());
         kafka_storage::fs::create_dirs_durably(&fs, &config.data_dir)?;
-        // A data directory with no metadata database is a new one: its "last stop" is no stop at all.
-        let first_start = !fs
-            .list_dir(&config.data_dir)?
-            .iter()
-            .any(|e| e.name.starts_with("meta.redb"));
+        let first_start = is_new(&fs, &config.data_dir)?;
         let meta = Arc::new(MetaStore::open(&fs, &config.data_dir)?);
         say_file_mode(meta.file_mode());
         // Read, and removed before anything is written: a marker that came back after a power cut would vouch for a
@@ -217,20 +209,9 @@ impl<F: Fs> Broker<F> {
         crate::users::load(&meta, &users)?;
         let tokens = crate::tokens::load(&meta, &config.delegation_tokens, &users)?;
         let quotas = crate::quotas::Quotas::load(meta.quotas()?);
-        let millis = |d: std::time::Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
         let meta_txns = meta.txns()?;
         let group_configs = crate::group_configs::GroupConfigs::load(meta.group_configs()?);
-        let groups = Groups::new(
-            Settings {
-                initial_delay_ms: millis(config.group_initial_rebalance_delay),
-                consumer: ConsumerConfig {
-                    session_ms: millis(config.consumer_session_timeout),
-                    assign_interval_ms: millis(config.consumer_assignment_interval),
-                },
-                ids: member_ids,
-            },
-            Arc::clone(&meta),
-        );
+        let groups = Groups::new(group_settings(&config), Arc::clone(&meta));
         Ok(Self {
             fs,
             config,
@@ -383,6 +364,27 @@ impl<F: Fs> Broker<F> {
 }
 
 /// The broker configs set before the last stop: for all brokers, and for this one.
+/// Whether `data_dir` is a new data directory: one with no metadata database, whose "last stop" is no stop at all.
+fn is_new<F: Fs>(fs: &F, data_dir: &std::path::Path) -> Result<bool, BrokerError> {
+    Ok(!fs
+        .list_dir(data_dir)?
+        .iter()
+        .any(|e| e.name.starts_with("meta.redb")))
+}
+
+/// The group coordinator's timings, from the broker's configuration.
+fn group_settings(config: &Config) -> Settings {
+    let millis = |d: std::time::Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
+    Settings {
+        initial_delay_ms: millis(config.group_initial_rebalance_delay),
+        consumer: ConsumerConfig {
+            session_ms: millis(config.consumer_session_timeout),
+            assign_interval_ms: millis(config.consumer_assignment_interval),
+        },
+        ids: member_ids,
+    }
+}
+
 fn stored_configs(meta: &MetaStore, node_id: i32) -> Result<crate::configs::Dynamic, BrokerError> {
     let mut out = crate::configs::Dynamic::default();
     for ((scope, name), value) in meta.broker_configs()? {

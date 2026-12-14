@@ -22,6 +22,7 @@ use kafka_wire::messages::{
     AlterShareGroupOffsetsRequest, AlterShareGroupOffsetsResponse, DeleteShareGroupOffsetsRequest,
     DeleteShareGroupOffsetsResponse,
 };
+use kafka_wire::text;
 
 use crate::{Broker, Caller, Outcome, blocking};
 
@@ -37,10 +38,6 @@ pub(crate) enum ShareGroupIs {
     OtherKind,
     /// A share group: its members and epoch.
     Share { members: usize, epoch: i32 },
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 impl<F: Fs> Broker<F> {

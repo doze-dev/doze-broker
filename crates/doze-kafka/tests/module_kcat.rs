@@ -12,7 +12,6 @@
 )]
 
 mod module_support;
-mod skip;
 
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
@@ -30,7 +29,7 @@ fn kcat() -> Option<&'static str> {
             .is_ok_and(|o| o.status.success())
     });
     if found.is_none() {
-        skip::skip("neither kcat nor kafkacat is on the PATH");
+        kafka_wire::testing::skip("neither kcat nor kafkacat is on the PATH");
     }
     found
 }

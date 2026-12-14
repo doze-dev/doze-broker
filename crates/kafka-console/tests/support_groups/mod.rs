@@ -11,7 +11,6 @@
 
 use bytes::Bytes;
 use kafka_console::backend::requests::admin_commit;
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::join_group_request::JoinGroupRequestProtocol;
 use kafka_wire::messages::sync_group_request::SyncGroupRequestAssignment;
@@ -19,12 +18,9 @@ use kafka_wire::messages::{
     ConsumerGroupHeartbeatRequest, GroupId, JoinGroupRequest, JoinGroupResponse,
     ShareGroupHeartbeatRequest, SyncGroupRequest, TopicName,
 };
+use kafka_wire::text;
 
 use crate::support_write::World;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 /// A classic subscription (version 0) to `topics`.
 pub fn subscription(topics: &[&str]) -> Vec<u8> {

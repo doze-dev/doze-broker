@@ -2,13 +2,15 @@
 //!
 //! - `fuzz-check`: every parser marked `// fuzz:parser <target>` has that fuzz target.
 //! - `lint-size`: no `.rs` file may grow past the hard line limit (files past
-//!   the soft limit are listed), and no file is named for its size (`size_names`).
+//!   the soft limit are listed), no file is named for its size (`size_names`), and a helper with one owner is
+//!   defined nowhere else (`one_owner`).
 //! - `weight`: release size, package count and idle memory against `xtask/weight-limits.txt`.
 //! - `gates`: the pre-push checks, in order; a full pass stamps the tree for `.githooks/pre-push`.
 
 mod fuzz_check;
 mod gates;
 mod lint_size;
+mod one_owner;
 mod size_names;
 mod stamp;
 mod weight;

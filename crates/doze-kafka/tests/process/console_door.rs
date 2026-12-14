@@ -78,7 +78,7 @@ fn delete_every_acl(c: &mut TcpStream) {
 #[test]
 fn an_acl_made_over_kafka_closes_a_console_on_the_network_to_other_machines_until_none_is_left() {
     let Some(ip) = network_address() else {
-        super::skip::skip("this machine has no network address other than loopback");
+        kafka_wire::testing::skip("this machine has no network address other than loopback");
         return;
     };
     let data = scratch("console-door");
@@ -97,7 +97,7 @@ fn an_acl_made_over_kafka_closes_a_console_on_the_network_to_other_machines_unti
         .is_err()
     {
         assert!(broker.terminate().success());
-        super::skip::skip(&format!(
+        kafka_wire::testing::skip(&format!(
             "the console cannot be reached at {other} (a firewall?)"
         ));
         return;

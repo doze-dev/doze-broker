@@ -25,3 +25,9 @@ pub use error::WireError;
 pub use kafka_protocol::protocol::{Decodable, Encodable, StrBytes};
 pub use kafka_protocol::{ResponseError, messages};
 pub use uuid::Uuid;
+
+/// `s` as a string the protocol carries (a copy).
+#[must_use]
+pub fn text(s: &str) -> StrBytes {
+    StrBytes::from_string(s.to_owned())
+}

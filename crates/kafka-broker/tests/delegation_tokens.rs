@@ -10,6 +10,7 @@
 
 mod support;
 
+use kafka_wire::text;
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -17,7 +18,6 @@ use kafka_auth::{Principal, Secret};
 use kafka_broker::{Caller, Config};
 use kafka_storage::fs::Fs;
 use kafka_storage::sim::SimFs;
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::create_delegation_token_request::CreatableRenewers;
 use kafka_wire::messages::describe_delegation_token_request::DescribeDelegationTokenOwner;
@@ -47,10 +47,6 @@ fn sasl(name: &str) -> Caller {
         Some("10.0.0.1".parse().unwrap()),
         false,
     )
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 async fn create(

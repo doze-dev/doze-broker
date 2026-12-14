@@ -3,15 +3,20 @@
 //! Ignored by default (it is a measurement, not a check): run it with
 //! `cargo test -p kafka-console --test recorder_allocations -- --ignored --nocapture`. It plays 100,000 synthetic requests
 //! through the recorder as the server does: produces and fetches on eight connections, each naming two topics of twelve
-//! partitions (so 24 results, past the 16 a row keeps), the fetches naming their topics by id as v13 does, and a Metadata
-//! answer every hundred requests that the recorder learns the ids' names from. docs/port/weight.md has the numbers.
+//! partitions (so 24 results, past the 16 a row keeps), the fetches naming their topics by id as v13 does (the recorder asks
+//! the metadata store for the names), and a Metadata answer every hundred requests. docs/port/weight.md has the numbers.
+#![allow(clippy::unwrap_used)]
 
 use std::alloc::System;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use kafka_auth::Principal;
 use kafka_console::Recorder;
+use kafka_meta::MetaStore;
 use kafka_server::{Answer, Asked, Call, ConnId, Observed, Observer, Opened};
+use kafka_storage::fs::Fs;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::header::RequestHead;
 use kafka_wire::messages::*;
@@ -24,8 +29,27 @@ static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 const REQUESTS: u64 = 100_000;
 const TOPICS: [&str; 2] = ["orders.placed", "payments.settled"];
 
-fn id_of(i: usize) -> Uuid {
-    Uuid::from_u128(0x1234_5678_9abc_def0_0000_0000_0000_0000 + i as u128)
+/// A metadata store holding the two topics, and their ids.
+fn store() -> (Arc<MetaStore>, Vec<Uuid>) {
+    let fs = kafka_storage::sim::SimFs::new();
+    let dir = std::path::Path::new("/data/meta");
+    fs.create_dir_all(dir).unwrap();
+    let meta = MetaStore::open(&fs, dir).unwrap();
+    let ids = TOPICS
+        .iter()
+        .map(|name| {
+            meta.create_topic(
+                &kafka_wire::ids::TopicName::parse(name).unwrap(),
+                kafka_wire::ids::PartitionCount::new(12).unwrap(),
+                BTreeMap::new(),
+                &HashSet::new(),
+            )
+            .unwrap()
+            .id
+            .to_uuid()
+        })
+        .collect();
+    (Arc::new(meta), ids)
 }
 
 fn produce() -> (Request, Response) {
@@ -56,18 +80,18 @@ fn produce() -> (Request, Response) {
     (Request::Produce(q), Response::Produce(a))
 }
 
-fn fetch() -> (Request, Response) {
+fn fetch(ids: &[Uuid]) -> (Request, Response) {
     let batch = kafka_wire::batch::build::BatchBuilder::new()
         .records(10)
         .build();
     let mut q = FetchRequest::default();
     q.max_wait_ms = 500;
     let mut a = FetchResponse::default();
-    for i in 0..TOPICS.len() {
+    for &id in ids {
         let mut t = fetch_request::FetchTopic::default();
-        t.topic_id = id_of(i);
+        t.topic_id = id;
         let mut tr = fetch_response::FetchableTopicResponse::default();
-        tr.topic_id = id_of(i);
+        tr.topic_id = id;
         for partition in 0..12 {
             let mut p = fetch_request::FetchPartition::default();
             p.partition = partition;
@@ -85,12 +109,12 @@ fn fetch() -> (Request, Response) {
     (Request::Fetch(q), Response::Fetch(a))
 }
 
-fn metadata() -> (Request, Response) {
+fn metadata(ids: &[Uuid]) -> (Request, Response) {
     let mut a = MetadataResponse::default();
-    for (i, name) in TOPICS.iter().enumerate() {
+    for (name, &id) in TOPICS.iter().zip(ids) {
         let mut t = metadata_response::MetadataResponseTopic::default();
         t.name = Some(TopicName(StrBytes::from_static_str(name)));
-        t.topic_id = id_of(i);
+        t.topic_id = id;
         a.topics.push(t);
     }
     (
@@ -103,8 +127,10 @@ fn metadata() -> (Request, Response) {
 #[ignore = "a measurement: run with --ignored --nocapture"]
 fn allocations_per_recorded_request() {
     let rec = Recorder::new();
+    let (meta, ids) = store();
+    rec.read_names_from(meta);
     let who = Principal::anonymous();
-    let calls = [produce(), fetch(), metadata()];
+    let calls = [produce(), fetch(&ids), metadata(&ids)];
     let heads: Vec<RequestHead> = [
         (ApiKey::Produce, 11),
         (ApiKey::Fetch, 13),

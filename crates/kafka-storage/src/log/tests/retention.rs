@@ -354,3 +354,29 @@ fn retention_due_is_when_the_oldest_segment_outlives_the_age_bound_and_never_wit
     let (_fs, _dir, empty) = fresh(2 * one());
     assert_eq!(empty.retention_due(policy).unwrap(), None);
 }
+
+#[test]
+fn a_retention_run_whose_first_removal_fails_still_serves_from_the_start_it_recorded() {
+    let (fs, dir, mut log) = three_segments(0);
+    let policy = Retention {
+        max_bytes: Some(2 * one()),
+        max_age_ms: None,
+    };
+    fs.fail(crate::sim::Op::Remove, 1, crate::sim::Failure::Io);
+    assert!(log.enforce_retention(policy, NOW).is_err());
+    assert_eq!(
+        fs.contents(&dir.join("log-start")).as_deref(),
+        Some(&b"4\n"[..]),
+        "the start was recorded before the removal failed"
+    );
+    assert_eq!(
+        log.start_offset(),
+        offset(4),
+        "memory is never behind the start on disk"
+    );
+    assert_eq!(
+        log.reader().start_offset(),
+        offset(4),
+        "nor is what readers see"
+    );
+}

@@ -4,7 +4,6 @@
 use kafka_auth::authz::{Operation, ResourceType};
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError as E;
-use kafka_wire::StrBytes;
 use kafka_wire::api::Response;
 use kafka_wire::ids::TopicName;
 use kafka_wire::messages::describe_configs_request::DescribeConfigsResource;
@@ -13,6 +12,7 @@ use kafka_wire::messages::describe_configs_response::{
     DescribeConfigsSynonym as Synonym,
 };
 use kafka_wire::messages::{DescribeConfigsRequest, DescribeConfigsResponse};
+use kafka_wire::text;
 
 use crate::configs::view::{self, View};
 use crate::configs::{Live, synonyms};
@@ -24,10 +24,6 @@ use crate::handlers::create_topics::name_message;
 use crate::refusal::Refusal;
 use crate::topic_config::{self, Entry, Source};
 use crate::{Broker, Caller, Outcome};
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 fn synonym(name: &str, value: &str, source: i8) -> Synonym {
     let mut s = Synonym::default();

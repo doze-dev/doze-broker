@@ -3,16 +3,12 @@
 use kafka_auth::authz::{Acl, AclFilter, CLUSTER_NAME, Operation, ResourceType};
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError;
-use kafka_wire::StrBytes;
 use kafka_wire::api::Response;
 use kafka_wire::messages::DescribeAclsRequest;
 use kafka_wire::messages::describe_acls_response::{AclDescription, DescribeAclsResource};
+use kafka_wire::text;
 
 use crate::{Broker, Caller, Outcome};
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 pub(super) fn filter_of(r: &DescribeAclsRequest) -> AclFilter {
     AclFilter {

@@ -10,9 +10,9 @@
 
 mod support;
 
+use kafka_wire::text;
 use std::time::Duration;
 
-use kafka_wire::StrBytes;
 use kafka_wire::api::Request;
 use kafka_wire::messages::offset_fetch_request::{
     OffsetFetchRequestGroup, OffsetFetchRequestTopic, OffsetFetchRequestTopics,
@@ -22,10 +22,6 @@ use kafka_wire::messages::{
     OffsetFetchRequest, TopicName,
 };
 use support::{join_request, rig_with, subscription, topic};
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 async fn rig() -> support::Rig {
     let rig = rig_with(|c| c.group_initial_rebalance_delay = Duration::ZERO);

@@ -22,12 +22,9 @@ use kafka_wire::messages::{
     ListTransactionsRequest, ProducerId, TransactionalId, TxnOffsetCommitRequest,
 };
 use kafka_wire::profile::{KafkaMajor, Profile};
+use kafka_wire::text;
 use support::Txn;
 use support::{rig, topic, wire_name};
-
-fn text(s: &str) -> kafka_wire::StrBytes {
-    kafka_wire::StrBytes::from_string(s.to_owned())
-}
 
 /// One producer's transaction through each API at version `v`: a producer for each version, so that a transaction left
 /// open by one does not decide the next.

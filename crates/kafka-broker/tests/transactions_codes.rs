@@ -9,9 +9,9 @@
 
 mod support;
 
+use kafka_wire::text;
 use std::time::Duration;
 
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::add_partitions_to_txn_request::AddPartitionsToTxnTopic;
 use kafka_wire::messages::{
@@ -25,10 +25,6 @@ const PRODUCER_FENCED: i16 = 90;
 const UNKNOWN_TOPIC_OR_PARTITION: i16 = 3;
 const OPERATION_NOT_ATTEMPTED: i16 = 55;
 const INVALID_PRODUCER_ID_MAPPING: i16 = 49;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 async fn started() -> (Rig, Txn) {
     let rig = rig();

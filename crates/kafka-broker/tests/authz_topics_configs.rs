@@ -12,12 +12,12 @@
 
 mod support;
 
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::IncrementalAlterConfigsRequest;
 use kafka_wire::messages::incremental_alter_configs_request::{
     AlterConfigsResource as Resource, AlterableConfig as Config,
 };
+use kafka_wire::text;
 use topics::*;
 
 use support::acls::{
@@ -171,10 +171,6 @@ async fn describe_configs_leaves_an_unknown_resource_type_to_the_request_and_not
 }
 
 const GROUP_AUTHORIZATION_FAILED: i16 = 30;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 // AlterConfigs and IncrementalAlterConfigs
 async fn both(rig: &Rig, who: &str, resources: &[(i8, &str)]) -> [Vec<(i16, Option<String>)>; 2] {

@@ -98,6 +98,19 @@ async fn others(b: &Backend, topic: &str, i: &ConfigInput) -> Vec<(String, Strin
     out
 }
 
+/// Whether the two lags the dialog sent are a pair the broker refuses as the wrong way round: the broker's own rule, asked
+/// by the kind of refusal it gives, never by its words.
+fn lags_swapped(input: &ConfigInput) -> bool {
+    let pair = std::collections::BTreeMap::from([
+        (MIN_LAG.to_owned(), input.value.clone()),
+        (MAX_LAG.to_owned(), input.other.clone()),
+    ]);
+    matches!(
+        kafka_broker::check_topic_configs(&pair),
+        Err(kafka_broker::ConfigRefused::LagConflict { .. })
+    )
+}
+
 /// The refused state for a save the broker refused.
 pub(super) async fn refused(
     b: &Backend,
@@ -107,7 +120,8 @@ pub(super) async fn refused(
     said: Said<'_>,
 ) -> ConfigRefused {
     let message = said.message.unwrap_or("");
-    let conflict = form == ConfigForm::Lags && message.starts_with("conflict topic config");
+    let conflict =
+        form == ConfigForm::Lags && said.code == E::InvalidConfig.code() && lags_swapped(input);
     let current = before
         .iter()
         .find(|r| r.name == input.key)
@@ -139,5 +153,30 @@ pub(super) async fn refused(
         ),
         pass,
         others,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lags(min: &str, max: &str) -> ConfigInput {
+        ConfigInput {
+            key: MIN_LAG.to_owned(),
+            op: ConfigOp::Set,
+            value: min.to_owned(),
+            other: max.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_lags_are_judged_swapped_by_the_brokers_rule_not_its_words() {
+        assert!(lags_swapped(&lags("101", "100")));
+        assert!(!lags_swapped(&lags("100", "101")), "in order");
+        assert!(
+            !lags_swapped(&lags("-5", "100")),
+            "refused for another reason"
+        );
+        assert!(!lags_swapped(&lags("abc", "100")), "not a number");
     }
 }

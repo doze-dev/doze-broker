@@ -59,7 +59,7 @@ impl<'a> Seat<'a> {
     ) -> Seat<'a> {
         let mut req = join_848(group, member, &[]);
         req.subscribed_topic_names = None;
-        req.subscribed_topic_regex = Some(gx::text(regex));
+        req.subscribed_topic_regex = Some(kafka_wire::text(regex));
         Self::start(rig, who, group, member, None, req).await
     }
 
@@ -85,7 +85,7 @@ impl<'a> Seat<'a> {
         instance: Option<&'static str>,
         mut req: kafka_wire::messages::ConsumerGroupHeartbeatRequest,
     ) -> Seat<'a> {
-        req.instance_id = instance.map(gx::text);
+        req.instance_id = instance.map(kafka_wire::text);
         let mut seat = Seat {
             rig,
             who,
@@ -106,7 +106,7 @@ impl<'a> Seat<'a> {
     /// A static member goes away to come back (epoch -2).
     pub async fn leave_for_now(&mut self) {
         let mut req = beat_848(self.group, self.member, -2, None);
-        req.instance_id = self.instance.map(gx::text);
+        req.instance_id = self.instance.map(kafka_wire::text);
         assert_eq!(self.send(req).await, 0);
     }
 
@@ -132,7 +132,7 @@ impl<'a> Seat<'a> {
         for _ in 0..n {
             let owned = self.owned.clone();
             let mut req = beat_848(self.group, self.member, self.epoch, Some(&owned));
-            req.instance_id = self.instance.map(gx::text);
+            req.instance_id = self.instance.map(kafka_wire::text);
             assert_eq!(self.send(req).await, 0);
         }
     }

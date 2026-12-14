@@ -11,7 +11,6 @@
     clippy::panic
 )]
 
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::incremental_alter_configs_request::{
     AlterConfigsResource, AlterableConfig,
@@ -23,12 +22,9 @@ use kafka_wire::messages::{
     GroupId, IncrementalAlterConfigsRequest, StreamsGroupHeartbeatRequest,
     StreamsGroupHeartbeatResponse, TopicName,
 };
+use kafka_wire::text;
 
 use crate::support_write::World;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 fn info(topic: &str, configs: &[(&str, &str)]) -> TopicInfo {
     let mut t = TopicInfo::default();

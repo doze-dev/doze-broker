@@ -14,6 +14,7 @@
     clippy::indexing_slicing
 )]
 
+use kafka_wire::text;
 use std::time::Duration;
 
 pub use crate::support::acls::{ALLOW, DENY, LITERAL, PREFIXED, admin, creation, grant, user};
@@ -30,10 +31,6 @@ pub const DELETE: i8 = 6;
 pub const TOPIC_AUTH: i16 = 29;
 pub const GROUP_AUTH: i16 = 30;
 pub const TXN_AUTH: i16 = 53;
-
-pub fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 pub fn group_id(s: &str) -> GroupId {
     GroupId(text(s))

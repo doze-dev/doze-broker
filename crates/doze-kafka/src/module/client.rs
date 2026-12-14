@@ -6,6 +6,7 @@
 //! The versions are fixed, each one inside what every Kafka major the broker can stand for (1 to 4) offers
 //! (`kafka-wire`'s `api.rs` table), so the module needs no ApiVersions round before it can talk.
 
+use kafka_wire::text;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -68,10 +69,6 @@ pub(crate) struct Fetched {
 
 fn unavailable(what: &str, e: impl std::fmt::Display) -> Error {
     Error::new(ErrorKind::Unavailable, format!("{what}: {e}"))
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 fn topic_name(s: &str) -> TopicName {
