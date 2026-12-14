@@ -8,16 +8,12 @@
 
 mod support;
 
+use kafka_wire::text;
 use std::time::Duration;
 
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::{ConsumerGroupDescribeRequest, DescribeGroupsRequest, GroupId};
 use support::{join_848, join_request, rig_with, topic};
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 #[tokio::test]
 async fn a_member_is_shown_with_the_address_it_connected_from() {

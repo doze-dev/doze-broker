@@ -2,6 +2,7 @@
 //! (`KafkaApis.handleStreamsGroupDescribe`, `StreamsGroup.asDescribedGroup`); and StreamsGroupTopologyDescriptionUpdate
 //! (KIP-1331), which a broker without a topology description plugin (Kafka's default) refuses.
 
+use kafka_wire::text;
 use std::collections::BTreeSet;
 
 use kafka_auth::authz::Operation;
@@ -31,10 +32,6 @@ const HIDDEN_TOPIC: &str =
 
 /// `TopologyDescriptionStatus` NOT_STORED: asked for, and there is no plugin to have stored one.
 const NOT_STORED: i8 = 1;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 fn info(t: &topology::TopicInfo) -> TopicInfo {
     let mut out = TopicInfo::default();

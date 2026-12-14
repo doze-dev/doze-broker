@@ -1,14 +1,14 @@
 //! The file-size gate: every `.rs` file stays under a hard line limit; files over a
 //! soft limit are listed so they are split by responsibility before they hit it. A split
 //! is named for what it holds: a size name (`cases_more.rs`, `table_a.rs`, `console_r4.rs`) fails the
-//! gate (`size_names`).
+//! gate (`size_names`). A helper with one owner defined anywhere else fails it too (`one_owner`).
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::size_names;
+use crate::{one_owner, size_names};
 
 const SOFT: usize = 700;
 const HARD: usize = 1000;
@@ -44,8 +44,14 @@ pub(crate) fn run(args: Vec<String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    let mut copies = Vec::new();
+    if let Err(e) = one_owner::collect(&root.join("crates"), &mut copies) {
+        eprintln!("xtask lint-size: reading crates: {e}");
+        return ExitCode::FAILURE;
+    }
     let sizes = report(&files, soft, hard);
-    if report_names(&named) && sizes == ExitCode::SUCCESS {
+    let owned = one_owner::report(&copies);
+    if report_names(&named) && owned && sizes == ExitCode::SUCCESS {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

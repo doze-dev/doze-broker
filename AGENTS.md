@@ -74,6 +74,9 @@ The console's browser tests (`web/e2e`, Playwright) run locally, not in CI: see 
   `console_r4.rs`) fails the same gate, under `crates/`, `xtask/`, `web/src` and `web/e2e`; the rule is the other doze
   repositories' word for word (`xtask/src/size_names.rs` has it). A file whose header says "the rest of …" or
   "more of …" is a size split the gate cannot see: merge it back.
+- A helper that was copied from file to file has one owner, and `cargo xtask lint-size` fails a definition of it
+  anywhere else under `crates/` (`xtask/src/one_owner.rs` lists them): `kafka_wire::text` (a `&str` as `StrBytes`) and
+  `kafka_wire::testing::skip` (a test that cannot run here, failing under `DOZE_REQUIRE_TOOLS=1`).
 - Production code does not panic: `unwrap`, `expect`, indexing, `panic!`, `todo!` and `dbg!` are denied by clippy
   outside tests, `unsafe` is forbidden, and functions stay under 70 lines (`Cargo.toml` lints, `clippy.toml`).
 - Weight is a feature. The line in `xtask/weight-limits.txt` (and the lean build's lines in `ci.yml`'s `weight-kafka`)

@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use crate::gx::{group_id, text, topic_name};
+use crate::gx::{group_id, topic_name};
 use crate::support::{Rig, Txn};
 use kafka_broker::Caller;
 use kafka_wire::api::{Request, Response};
@@ -21,6 +21,7 @@ use kafka_wire::messages::{
     DescribeTransactionsRequest, EndTxnRequest, InitProducerIdRequest, ListTransactionsRequest,
     ProducerId, TransactionalId, TxnOffsetCommitRequest, TxnOffsetCommitResponse,
 };
+use kafka_wire::text;
 
 /// A producer that nobody gave the id to (any answer but a refusal will do).
 pub const STRANGER: Txn = Txn {

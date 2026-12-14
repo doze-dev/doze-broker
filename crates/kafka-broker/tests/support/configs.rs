@@ -23,13 +23,10 @@ use kafka_wire::messages::incremental_alter_configs_request::{
 use kafka_wire::messages::{
     AlterConfigsRequest, DescribeConfigsRequest, IncrementalAlterConfigsRequest,
 };
+use kafka_wire::text;
 
 pub const TOPIC: i8 = 2;
 pub const BROKER: i8 = 4;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 /// One change of IncrementalAlterConfigs: name, operation (0 set, 1 delete, 2 append, 3 subtract), value.
 pub type Op<'a> = (&'a str, i8, Option<&'a str>);

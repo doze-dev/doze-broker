@@ -11,12 +11,13 @@
 
 use bytes::Bytes;
 
-use crate::gx::{group_id, text};
+use crate::gx::group_id;
 use crate::support::{Rig, join_request, subscription};
 use kafka_broker::Caller;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::sync_group_request::SyncGroupRequestAssignment;
 use kafka_wire::messages::{HeartbeatRequest, SyncGroupRequest};
+use kafka_wire::text;
 
 /// The bytes a consumer is given as its assignment: topics with partitions, version 0, no user data.
 pub fn assignment_bytes(topics: &[(&str, &[i32])]) -> Bytes {

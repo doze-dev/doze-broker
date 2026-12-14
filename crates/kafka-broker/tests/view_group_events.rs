@@ -9,11 +9,11 @@
 
 mod support;
 
+use kafka_wire::text;
 use std::time::Duration;
 
 use kafka_auth::Principal;
 use kafka_broker::{Caller, Cause, EventKind, GroupEvent};
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::leave_group_request::MemberIdentity;
 use kafka_wire::messages::{GroupId, LeaveGroupRequest};
@@ -22,10 +22,6 @@ use support::{Rig, join_request, rig_with};
 
 fn console() -> Caller {
     Caller::new(Principal::console(), Some("127.0.0.1".parse().unwrap()))
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 fn instant() -> Rig {

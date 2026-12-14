@@ -20,10 +20,7 @@ use kafka_wire::messages::{
     JoinGroupRequest, JoinGroupResponse, LeaveGroupRequest, LeaveGroupResponse, SyncGroupRequest,
     SyncGroupResponse,
 };
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
+use kafka_wire::text;
 
 /// A JoinGroup for a consumer: `protocols` are (name, metadata) most preferred first.
 pub fn join_request(

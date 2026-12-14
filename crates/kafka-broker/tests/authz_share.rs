@@ -268,11 +268,11 @@ async fn a_groups_configs_are_changed_with_alter_configs_on_the_group() {
         |rig, who| {
             let mut res = kafka_wire::messages::incremental_alter_configs_request::AlterConfigsResource::default();
             res.resource_type = 32;
-            res.resource_name = gx::text("grp");
+            res.resource_name = kafka_wire::text("grp");
             let mut c =
                 kafka_wire::messages::incremental_alter_configs_request::AlterableConfig::default();
-            c.name = gx::text("share.auto.offset.reset");
-            c.value = Some(gx::text("earliest"));
+            c.name = kafka_wire::text("share.auto.offset.reset");
+            c.value = Some(kafka_wire::text("earliest"));
             res.configs.push(c);
             let mut req = kafka_wire::messages::IncrementalAlterConfigsRequest::default();
             req.resources.push(res);

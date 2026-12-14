@@ -12,12 +12,12 @@
 #[path = "support/sasl_client.rs"]
 mod client;
 
+use kafka_wire::text;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 use client::{Client, metadata_for};
 use kafka_broker::{Broker, Config as BrokerConfig};
-use kafka_protocol::protocol::StrBytes;
 use kafka_server::{Config, Running, Server};
 use kafka_storage::sim::SimFs;
 use kafka_wire::messages::create_acls_request::AclCreation;
@@ -33,19 +33,6 @@ async fn start(listen: SocketAddr) -> Option<Running> {
     broker.acl_default_allow = true;
     let broker = Broker::open(SimFs::new(), broker).unwrap();
     Server::bind(config, Arc::new(broker)).await.ok()
-}
-
-/// Says why the test does not run here; with `DOZE_REQUIRE_TOOLS=1` (CI), fails instead of passing quietly.
-fn skip(why: &str) {
-    assert!(
-        std::env::var_os("DOZE_REQUIRE_TOOLS").is_none_or(|v| v != "1"),
-        "{why}, and DOZE_REQUIRE_TOOLS=1 makes that a failure"
-    );
-    eprintln!("skipped: {why}");
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 fn deny_describe(topic: &str, host: &str) -> AclCreation {
@@ -121,7 +108,7 @@ async fn an_ipv4_peer_is_matched_as_dotted_decimal() {
 #[tokio::test]
 async fn an_ipv6_peer_is_matched_as_eight_groups_without_shortening() {
     let Some(server) = start(SocketAddr::from((Ipv6Addr::LOCALHOST, 0))).await else {
-        skip("this machine has no IPv6 loopback to listen on");
+        kafka_wire::testing::skip("this machine has no IPv6 loopback to listen on");
         return;
     };
     let mut c = Client::connect(&server).await;

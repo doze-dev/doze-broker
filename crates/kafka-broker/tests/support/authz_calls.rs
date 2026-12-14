@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use crate::gx::{group_id, text, topic_name};
+use crate::gx::{group_id, topic_name};
 use crate::support::{Rig, join_request};
 use kafka_broker::Caller;
 use kafka_wire::api::{Request, Response};
@@ -30,6 +30,7 @@ use kafka_wire::messages::{
     OffsetCommitResponse, OffsetDeleteRequest, OffsetDeleteResponse, OffsetFetchRequest,
     OffsetFetchResponse, SyncGroupRequest, SyncGroupResponse,
 };
+use kafka_wire::text;
 
 pub async fn find_coordinator(
     rig: &Rig,

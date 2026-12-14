@@ -19,6 +19,7 @@ use kafka_wire::messages::delete_acls_response::DeleteAclsFilterResult;
 use kafka_wire::messages::{
     CreateAclsRequest, DeleteAclsRequest, DescribeAclsRequest, DescribeAclsResponse,
 };
+use kafka_wire::text;
 
 /// An ACL as DescribeAcls lists it: type, name, pattern, principal, host, operation, permission.
 pub type Entry = (i8, String, i8, String, String, i8, i8);
@@ -38,10 +39,6 @@ pub const IDEMPOTENT_WRITE: i8 = 12;
 pub const ALL: i8 = 2;
 pub const DENY: i8 = 2;
 pub const ALLOW: i8 = 3;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 /// A broker whose default refuses (`allow.everyone.if.no.acl.found` false) and whose super user is `admin`.
 pub fn closed_world(c: &mut kafka_broker::Config) {

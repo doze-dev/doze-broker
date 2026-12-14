@@ -13,7 +13,6 @@ mod support;
 mod topics;
 
 use kafka_broker::Caller;
-use kafka_wire::StrBytes;
 use kafka_wire::Uuid;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::txn_offset_commit_request::{
@@ -23,6 +22,7 @@ use kafka_wire::messages::{
     GroupId, ProduceRequest, ProduceResponse, ProducerId, TransactionalId, TxnOffsetCommitRequest,
     TxnOffsetCommitResponse,
 };
+use kafka_wire::text;
 use support::acls::{GROUP, LITERAL, READ, TXN_ID, WRITE, admin, creation, user};
 use support::{Rig, Txn, produce_request, records, rig, topic, wire_name};
 use topics::{allow, grant, rig_with_topics};
@@ -31,10 +31,6 @@ const UNKNOWN_TOPIC_OR_PARTITION: i16 = 3;
 const TOPIC_AUTHORIZATION_FAILED: i16 = 29;
 const TRANSACTIONAL_ID_AUTHORIZATION_FAILED: i16 = 53;
 const UNKNOWN_TOPIC_ID: i16 = 100;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 /// A Produce of one batch to each `(id, name, partition)`: the id is what v13 says, the name what v12 and below say.
 fn produce_of(targets: &[(Uuid, &str, i32)]) -> ProduceRequest {

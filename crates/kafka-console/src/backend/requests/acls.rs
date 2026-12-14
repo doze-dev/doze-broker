@@ -3,19 +3,15 @@
 //! is read for names and mechanism numbers only).
 
 use kafka_auth::authz::{pattern, permission};
-use kafka_wire::StrBytes;
 use kafka_wire::api::Request;
 use kafka_wire::messages::create_acls_request::AclCreation;
 use kafka_wire::messages::delete_acls_request::DeleteAclsFilter;
 use kafka_wire::messages::{
     CreateAclsRequest, DeleteAclsRequest, DescribeAclsRequest, DescribeUserScramCredentialsRequest,
 };
+use kafka_wire::text;
 
 use crate::model::{AclEntry, AclPattern, AclPermission};
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 fn pattern_of(p: AclPattern) -> i8 {
     match p {

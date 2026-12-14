@@ -16,10 +16,7 @@ use kafka_wire::messages::{
     ConsumerGroupDescribeRequest, ConsumerGroupHeartbeatRequest, ConsumerGroupHeartbeatResponse,
     GroupId, TopicName,
 };
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
+use kafka_wire::text;
 
 /// A heartbeat that joins `group` as `member`, subscribing to `topics`.
 pub fn join_848(group: &str, member: &str, topics: &[&str]) -> ConsumerGroupHeartbeatRequest {

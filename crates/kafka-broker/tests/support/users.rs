@@ -7,6 +7,7 @@
     clippy::indexing_slicing
 )]
 
+use kafka_wire::text;
 use std::sync::Arc;
 
 use super::Rig;
@@ -28,10 +29,6 @@ use kafka_wire::messages::{
 
 pub const SHA256: i8 = 1;
 pub const SHA512: i8 = 2;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 pub fn kind_of(mechanism: i8) -> Kind {
     if mechanism == SHA256 {

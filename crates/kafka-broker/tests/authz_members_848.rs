@@ -47,7 +47,7 @@ async fn two_users() -> support::Rig {
 fn takeover_by_regex(member: &str) -> kafka_wire::messages::ConsumerGroupHeartbeatRequest {
     let mut req = join_848("g", member, &[]);
     req.subscribed_topic_names = None;
-    req.subscribed_topic_regex = Some(gx::text("never-matches-x"));
+    req.subscribed_topic_regex = Some(kafka_wire::text("never-matches-x"));
     req
 }
 

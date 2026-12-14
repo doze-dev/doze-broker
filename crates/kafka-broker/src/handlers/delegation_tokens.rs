@@ -13,7 +13,6 @@ use kafka_auth::crypto::base64;
 use kafka_meta::TokenRecord;
 use kafka_storage::fs::Fs;
 use kafka_wire::ResponseError;
-use kafka_wire::StrBytes;
 use kafka_wire::ids::TimestampMs;
 use kafka_wire::messages::describe_delegation_token_response::{
     DescribedDelegationToken, DescribedDelegationTokenRenewer,
@@ -23,6 +22,7 @@ use kafka_wire::messages::{
     DescribeDelegationTokenResponse, ExpireDelegationTokenRequest, ExpireDelegationTokenResponse,
     RenewDelegationTokenRequest, RenewDelegationTokenResponse,
 };
+use kafka_wire::text;
 use tracing::warn;
 
 use crate::tokens::Token;
@@ -37,10 +37,6 @@ const USER: &str = "User";
 /// A principal as `(type, name)`.
 fn split(written: &str) -> (&str, &str) {
     written.split_once(':').unwrap_or((USER, written))
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 /// `now + duration`, held at `i64::MAX` (`DelegationTokenControlManager.sum`).

@@ -8,20 +8,16 @@
 
 mod support;
 
-use kafka_wire::StrBytes;
 use kafka_wire::api::{Request, Response};
 use kafka_wire::messages::describe_producers_request::TopicRequest;
 use kafka_wire::messages::{
     DescribeProducersRequest, DescribeTransactionsRequest, ListTransactionsRequest, ProducerId,
     TransactionalId,
 };
+use kafka_wire::text;
 use support::{Rig, Txn, rig, topic, wire_name};
 
 const TRANSACTIONAL_ID_NOT_FOUND: i16 = 105;
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
 
 async fn describe(
     rig: &Rig,

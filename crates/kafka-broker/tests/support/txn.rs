@@ -17,10 +17,7 @@ use kafka_wire::messages::{
     AddOffsetsToTxnRequest, AddPartitionsToTxnRequest, EndTxnRequest, GroupId,
     InitProducerIdRequest, ProducerId, TransactionalId,
 };
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
-}
+use kafka_wire::text;
 
 /// A producer that owns a transactional id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

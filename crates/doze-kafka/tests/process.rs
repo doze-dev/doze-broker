@@ -356,7 +356,6 @@ mod logging;
 #[path = "process/sasl.rs"]
 mod sasl;
 #[cfg(feature = "console")]
-mod skip;
 #[cfg(feature = "tls")]
 #[path = "process/tls.rs"]
 mod tls;

@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::gx::{self, ALLOW, DENY, DESCRIBE, LITERAL, PREFIXED, TOPIC, creation};
+use crate::gx::{ALLOW, DENY, DESCRIBE, LITERAL, PREFIXED, TOPIC, creation};
 use crate::seat::Seat;
 use crate::support::acls::{admin, filter, user};
 use crate::support::{Rig, join_848};
@@ -122,7 +122,7 @@ impl<'a> World<'a> {
         let mut req = join_848("g", member, &as_refs(&names));
         if r.below(2) == 0 {
             req.subscribed_topic_names = None;
-            req.subscribed_topic_regex = Some(gx::text("never-matches-x"));
+            req.subscribed_topic_regex = Some(kafka_wire::text("never-matches-x"));
         }
         if let Some(i) = self.static_slot {
             self.seats[i].1.leave_for_now().await;

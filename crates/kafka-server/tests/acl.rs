@@ -10,13 +10,13 @@
 #[path = "support/sasl_client.rs"]
 mod client;
 
+use kafka_wire::text;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use client::{Client, metadata_for};
 use kafka_auth::{Authenticator, Credentials, Mechanism};
 use kafka_broker::{Broker, Config as BrokerConfig};
-use kafka_protocol::protocol::StrBytes;
 use kafka_server::{Config, Running, Server};
 use kafka_storage::sim::SimFs;
 use kafka_wire::messages::create_acls_request::AclCreation;
@@ -49,10 +49,6 @@ async fn login(server: &Running, user: &str) -> Client {
     let mut c = Client::connect(server).await;
     c.log_in(format!("\0{user}\0{user}-pw").as_bytes()).await;
     c
-}
-
-fn text(s: &str) -> StrBytes {
-    StrBytes::from_string(s.to_owned())
 }
 
 fn allow(resource: (i8, &str), principal: &str, operation: i8) -> AclCreation {
