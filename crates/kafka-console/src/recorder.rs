@@ -9,12 +9,13 @@
 //!
 //! The honest window is computed from the oldest row, never promised. Idle, nothing is held.
 
-use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+
+use kafka_meta::MetaStore;
 
 use kafka_server::{Answer, Asked, Call, ConnId, Observed, Observer, Opened, Pending};
-use kafka_wire::api::Response;
+use kafka_wire::ids::TopicId;
 use kafka_wire::messages::ApiKey;
 
 pub(crate) mod clients;
@@ -37,22 +38,19 @@ use facts::Facts;
 use ring::{Fold, Repeat, Ring};
 use row::{Begun, Row};
 
-/// The most topic ids the recorder remembers names for.
-const MOST_IDS: usize = 2048;
-
 #[derive(Debug, Default)]
 struct Inner {
     ring: Ring,
     conns: Conns,
-    /// Topic id (as text) to topic name, learned from the Metadata and CreateTopics answers that pass: Fetch names its topics by
-    /// id from version 13.
-    ids: HashMap<Box<str>, Arc<str>>,
 }
 
 /// The recorder.
 #[derive(Default)]
 pub struct Recorder {
     inner: Mutex<Inner>,
+    /// The metadata store, which owns the name behind each topic id: Fetch names its topics by id from version 13. Set once the
+    /// broker is open, before the server takes a request; unset (a recorder on its own, in a test), an id stays an id.
+    names: OnceLock<Arc<MetaStore>>,
 }
 
 impl std::fmt::Debug for Recorder {
@@ -76,6 +74,11 @@ impl Recorder {
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Names the topic ids requests carry from `meta`, the store that owns them. Only the first call counts.
+    pub fn read_names_from(&self, meta: Arc<MetaStore>) {
+        self.names.set(meta).ok();
     }
 
     /// The most bytes the ring has held (a test and the report read it).
@@ -137,17 +140,16 @@ impl Observer for Recorder {
         let Some(begun) = pending.into_payload::<Begun>() else {
             return;
         };
-        // The answer is read before the lock is taken: only what needs the shared tables (the topic names, the connection,
-        // the ring) is done under it.
+        // The answer is read, and its topic ids named, before the lock is taken: only what needs the shared tables (the
+        // connection, the ring) is done under it.
         let mut a = answered(begun, seen);
+        if let Some(meta) = self.names.get() {
+            resolve(meta, &mut a.facts);
+        }
         let mut inner = self.lock();
         // Stamped when it is answered, under the lock that adds it: a row's time is the time it joins the tape, so a slow
         // Fetch that began earlier is never shown below rows it was added above.
         let now = kafka_wire::ids::TimestampMs::now().get();
-        if let Answer::Response(r) = &seen.answer {
-            learn(&mut inner.ids, r);
-        }
-        resolve(&inner.ids, &mut a.facts);
         let b = &a.begun;
         let key = fold_key(b.conn, b.api, b.version, &a.facts);
         let fold = if a.closed.is_some() || a.lab.is_some() || a.class != errors::Class::Ok {
@@ -271,41 +273,23 @@ impl Answered {
     }
 }
 
-/// What an answer teaches: the names behind topic ids. A Metadata answer names every topic each time a client refreshes, so
-/// an id already known with the same name costs nothing: the id is written out on the stack and looked up before anything
-/// is copied.
-fn learn(ids: &mut HashMap<Box<str>, Arc<str>>, r: &Response) {
-    let mut put = |topic_id: kafka_wire::Uuid, name: &str| {
-        let mut text = [0u8; 36];
-        let id: &str = topic_id.hyphenated().encode_lower(&mut text);
-        if let Some(known) = ids.get_mut(id) {
-            if !clip::is(known, name) {
-                *known = clip::name(name).into();
-            }
-        } else if ids.len() < MOST_IDS {
-            ids.insert(id.into(), clip::name(name).into());
+/// Puts the name of a topic in place of the id Fetch used, where the store knows it: a topic deleted since is left as its id.
+/// The name is shared with the store, not copied, unless it is past what a row keeps.
+fn resolve(meta: &MetaStore, f: &mut Facts) {
+    let name_of = |n: &str| -> Option<Arc<str>> {
+        if n.len() != 36 {
+            return None;
         }
+        let id = kafka_wire::Uuid::parse_str(n)
+            .ok()
+            .and_then(TopicId::from_uuid)?;
+        let name = meta.topic_by_id(id)?.name.shared();
+        Some(if name.len() <= clip::NAME {
+            name
+        } else {
+            clip::name(&name).into()
+        })
     };
-    match r {
-        Response::Metadata(m) => {
-            for t in &m.topics {
-                if let Some(n) = &t.name {
-                    put(t.topic_id, &n.0);
-                }
-            }
-        }
-        Response::CreateTopics(c) => {
-            for t in &c.topics {
-                put(t.topic_id, &t.name.0);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Puts the name of a topic in place of the id Fetch used, where it is known (shared with the table: no copy).
-fn resolve(ids: &HashMap<Box<str>, Arc<str>>, f: &mut Facts) {
-    let name_of = |n: &str| (n.len() == 36).then(|| ids.get(n)).flatten().cloned();
     for t in &mut f.topics {
         if let Some(n) = name_of(&t.name) {
             t.name = n;

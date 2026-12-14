@@ -20,6 +20,8 @@ market = []
 kafka-wire = { path = "../kafka-wire", features = ["serde"] }
 kafka-broker = { path = "../kafka-broker", features = ["inspect"] }
 kafka-storage = { path = "../kafka-storage" }
+# The metadata store: the recorder asks it the name behind a topic id (already in the tree through the broker).
+kafka-meta = { path = "../kafka-meta" }
 # Only to turn on `space`: the Data page says the volume's size and room (statvfs through rustix, already in the default build by doze-os).
 doze-fs = { workspace = true, features = ["space"] }
 kafka-auth = { path = "../kafka-auth" }

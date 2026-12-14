@@ -49,6 +49,7 @@ pub async fn lab_world(name: &str) -> Lw {
         bc.acl_default_allow = true;
     })
     .await;
+    rec.read_names_from(Arc::clone(w.broker.meta()));
     w.create_topic("orders", 1, &[]).await;
     Lw {
         w,

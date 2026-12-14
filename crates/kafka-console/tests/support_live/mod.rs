@@ -149,6 +149,7 @@ pub async fn recorded(name: &str, deny: bool) -> (World, Arc<Recorder>) {
         bc.acl_default_allow = !deny;
     })
     .await;
+    recorder.read_names_from(Arc::clone(w.broker.meta()));
     (w, recorder)
 }
 

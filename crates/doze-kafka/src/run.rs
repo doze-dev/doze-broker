@@ -77,6 +77,15 @@ fn observed(
     server
 }
 
+/// The recorder names topic ids from the metadata store, which owns them. Called once the broker is open and before the server
+/// takes a request.
+#[cfg(feature = "console")]
+fn name_ids(recorder: Option<&kafka_console::Recorder>, broker: &Broker<RealFs>) {
+    if let Some(r) = recorder {
+        r.read_names_from(Arc::clone(broker.meta()));
+    }
+}
+
 /// Opens the broker, serves until told to stop, then stops cleanly: the server first, so nothing new arrives, then
 /// the broker, which flushes every partition and records that it did.
 pub(crate) async fn serve(
@@ -109,6 +118,8 @@ pub(crate) async fn serve(
     let _ = (&console, console_listener);
     let acl_default_allow = broker.acl_default_allow;
     let broker = Arc::new(Broker::open(RealFs, broker).context("opening the broker's data")?);
+    #[cfg(feature = "console")]
+    name_ids(recorder.as_deref(), &broker);
     stored_acls(
         &console,
         &console_listener,

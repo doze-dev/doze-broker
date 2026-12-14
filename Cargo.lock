@@ -936,6 +936,7 @@ dependencies = [
  "kafka-auth",
  "kafka-broker",
  "kafka-console",
+ "kafka-meta",
  "kafka-protocol",
  "kafka-registry",
  "kafka-server",
