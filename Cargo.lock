@@ -388,12 +388,12 @@ dependencies = [
 [[package]]
 name = "doze-bolt"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 
 [[package]]
 name = "doze-engine"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "doze-journal",
  "doze-logstore",
@@ -413,7 +413,7 @@ dependencies = [
 [[package]]
 name = "doze-fs"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "doze-fs-space",
  "rustix",
@@ -422,7 +422,7 @@ dependencies = [
 [[package]]
 name = "doze-fs-space"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -430,12 +430,12 @@ dependencies = [
 [[package]]
 name = "doze-hostguard"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 
 [[package]]
 name = "doze-journal"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "serde",
  "serde_json",
@@ -478,7 +478,7 @@ dependencies = [
 [[package]]
 name = "doze-logstore"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "tokio",
 ]
@@ -486,7 +486,7 @@ dependencies = [
 [[package]]
 name = "doze-module"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "doze-module-derive",
  "doze-module-proto",
@@ -500,7 +500,7 @@ dependencies = [
 [[package]]
 name = "doze-module-derive"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -510,7 +510,7 @@ dependencies = [
 [[package]]
 name = "doze-module-host"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "doze-module-proto",
  "doze-os",
@@ -521,7 +521,7 @@ dependencies = [
 [[package]]
 name = "doze-module-proto"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "doze-os",
  "minicbor",
@@ -533,7 +533,7 @@ dependencies = [
 [[package]]
 name = "doze-module-test"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "doze-engine",
  "doze-module-host",
@@ -547,7 +547,7 @@ dependencies = [
 [[package]]
 name = "doze-os"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "libc",
  "rustix",
@@ -558,7 +558,7 @@ dependencies = [
 [[package]]
 name = "doze-runtime"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "thiserror",
  "tokio",
@@ -568,7 +568,7 @@ dependencies = [
 [[package]]
 name = "doze-store"
 version = "0.0.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "doze-fs",
  "doze-runtime",
@@ -604,7 +604,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -722,7 +722,7 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 [[package]]
 name = "hcl-edit"
 version = "0.10.0"
-source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.17.0#52bb9c8cbc84e808f6a993592561f5e06adbdca5"
+source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 dependencies = [
  "fnv",
  "hcl-primitives",
@@ -1378,7 +1378,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1623,7 +1623,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2026,7 +2026,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
