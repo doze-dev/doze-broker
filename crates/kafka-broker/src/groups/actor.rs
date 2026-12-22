@@ -129,6 +129,17 @@ struct Keeper<R: Records> {
     epochs: Option<(i32, i32)>,
     /// The record was written as having members for the event now being taken, the group having none.
     said_live_for_nobody: bool,
+    /// The protocol type the record had when the group was brought back, for a record written before any member has
+    /// said one again.
+    recorded_type: String,
+}
+
+/// What a group's record says of the members of the last run, for a group brought back into memory.
+pub(super) struct Presumed {
+    /// How long they are still presumed to be coming back.
+    pub(super) left: Duration,
+    /// The protocol type the record holds.
+    pub(super) protocol_type: String,
 }
 
 impl<R: Records> Keeper<R> {
@@ -204,7 +215,7 @@ impl<R: Records> Keeper<R> {
 
     fn write_empty(&mut self, machine: &Group) {
         let written = self.records.empty(
-            machine.protocol_type().unwrap_or(""),
+            machine.protocol_type().unwrap_or(&self.recorded_type),
             &machine.kept(),
             wall_ms(),
         );
@@ -222,7 +233,7 @@ pub(super) async fn run(
     records: impl Records,
     topics: Arc<dyn TopicSource>,
     mut events: Events,
-    presumed: Option<Duration>,
+    presumed: Option<Presumed>,
 ) {
     let start = Instant::now();
     let now = || Millis(u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX));
@@ -235,10 +246,11 @@ pub(super) async fn run(
         // A group brought back with a record that says it has members has none here: they are presumed to be coming
         // back for as long as their session, and if none has by then, the record is made to say what is so. Without
         // this the record would say "has members" until someone joined, and the group's offsets would never expire.
-        unwritten_empty: presumed.map(|session| Instant::now() + session),
+        unwritten_empty: presumed.as_ref().map(|p| Instant::now() + p.left),
         kind: 0,
         epochs: None,
         said_live_for_nobody: false,
+        recorded_type: presumed.map(|p| p.protocol_type).unwrap_or_default(),
     };
     loop {
         let wake = timers.next().map(|at| start + Duration::from_millis(at.0));

@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use kafka_meta::MetaStore;
 use kafka_wire::ResponseError;
@@ -70,6 +69,8 @@ pub(crate) struct Groups {
     issued: Mutex<Issued>,
     /// Which groups hold a ring of what they have said of themselves (feature `inspect` reads them).
     events: Arc<Ledger>,
+    /// When the broker started: the members of the last run are presumed to be coming back for their session from then.
+    started: tokio::time::Instant,
 }
 
 /// Where a request is to go.
@@ -97,6 +98,7 @@ impl Groups {
                 purged: Instant::now(),
             }),
             events: Arc::new(Ledger::default()),
+            started: tokio::time::Instant::now(),
         }
     }
 
@@ -431,7 +433,7 @@ impl Groups {
         &self,
         group: &GroupId,
         machine: Group,
-        presumed: Option<Duration>,
+        presumed: Option<actor::Presumed>,
     ) -> mpsc::Sender<Command> {
         let (sender, commands) = mpsc::channel(QUEUE);
         let records = StoreRecords {

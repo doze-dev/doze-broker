@@ -107,6 +107,7 @@ fn a_record_is_written_for_a_groups_first_member_and_not_for_each_classic_member
         kind: 0,
         epochs: None,
         said_live_for_nobody: false,
+        recorded_type: String::new(),
     };
     let step = |keeper: &mut Keeper<Counting>, group: &mut Group, event: Event| {
         let had = group.member_count() > 0;
@@ -163,6 +164,7 @@ fn a_classic_group_upgraded_by_a_member_whose_session_is_no_longer_is_recorded_a
         kind: 0,
         epochs: None,
         said_live_for_nobody: false,
+        recorded_type: String::new(),
     };
     let mut step = |event: Event| {
         let had = group.member_count() > 0;
@@ -173,4 +175,46 @@ fn a_classic_group_upgraded_by_a_member_whose_session_is_no_longer_is_recorded_a
     step(join("a"));
     step(Event::ConsumerHeartbeat(Token(0), new_member("n")));
     assert_eq!(*keeper.records.0.lock().unwrap(), Some(1));
+}
+
+/// Keeps the protocol type an empty record was written with.
+#[derive(Default)]
+struct LastType(Mutex<Option<String>>);
+
+impl Records for LastType {
+    fn live(&self, _: u32, _: &str, _: &Kept) -> bool {
+        true
+    }
+    fn empty(&self, protocol_type: &str, _: &Kept, _: i64) -> bool {
+        *self.0.lock().unwrap() = Some(protocol_type.to_owned());
+        true
+    }
+}
+
+/// A group brought back from its record with nobody seated has no protocol type of its own yet: the record written
+/// when the wait for the last run's members is over keeps the one it had.
+#[test]
+fn a_record_written_as_empty_before_anyone_is_back_keeps_its_protocol_type() {
+    let group = Group::classic(Settings {
+        initial_delay_ms: 0,
+        consumer: consumer::Config {
+            session_ms: 10_000,
+            assign_interval_ms: 0,
+        },
+        ids,
+    });
+    let mut keeper = Keeper {
+        records: LastType::default(),
+        session: 0,
+        unwritten_empty: None,
+        kind: 0,
+        epochs: None,
+        said_live_for_nobody: false,
+        recorded_type: "consumer".to_owned(),
+    };
+    keeper.write_empty(&group);
+    assert_eq!(
+        keeper.records.0.lock().unwrap().as_deref(),
+        Some("consumer")
+    );
 }

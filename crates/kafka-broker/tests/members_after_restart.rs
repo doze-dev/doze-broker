@@ -157,3 +157,26 @@ async fn a_group_is_not_deleted_while_the_members_of_the_last_run_may_come_back_
         "recorded as empty by the run before"
     );
 }
+
+/// The members of the last run are presumed to be coming back for their session from when the broker started, not from
+/// when a late heartbeat happens to bring the group back into memory: a group that has become deletable is not made
+/// undeletable again by a member that does not join.
+#[tokio::test(start_paused = true)]
+async fn a_late_heartbeat_does_not_start_the_wait_for_the_last_runs_members_again() {
+    let rig = rig();
+    rig.create(vec![topic("t", 2)], false).await;
+    let epoch = rig
+        .heartbeat_848(1, join_848("g", "m", &["t"]))
+        .await
+        .member_epoch;
+    let again = open_on(rig.fs.process_restart());
+    // The consumer session (45 s) runs out with nobody back and the group not in memory.
+    tokio::time::sleep(std::time::Duration::from_secs(46)).await;
+    let stale = again
+        .heartbeat_848(1, beat_848("g", "m", epoch, None))
+        .await;
+    assert_eq!(stale.error_code, UNKNOWN_MEMBER_ID);
+    // The group's task writes its record as empty at once; it is given a moment to.
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    assert_eq!(again.delete_group("g").await, 0);
+}

@@ -77,14 +77,19 @@ impl Groups {
 }
 
 impl Groups {
-    /// The session of the members a group not in memory is recorded as having: they were there when the broker last
-    /// stopped, and are presumed to be for that long. `None`: the record says nobody was, or there is none.
-    pub(super) fn presumed_session(&self, group: &GroupId) -> Option<std::time::Duration> {
-        crate::blocking::run(|| self.meta.group_life(group))
+    /// What is left of the session of the members a group not in memory is recorded as having: they were there when
+    /// the broker last stopped, and are presumed to be coming back for that long after it started, however late the
+    /// group is brought back into memory. `None`: the record says nobody was, or there is none.
+    pub(super) fn presumed_session(&self, group: &GroupId) -> Option<super::actor::Presumed> {
+        let life = crate::blocking::run(|| self.meta.group_life(group))
             .ok()
             .flatten()
-            .filter(|l| l.live)
-            .map(|l| std::time::Duration::from_millis(u64::from(l.session_ms)))
+            .filter(|l| l.live)?;
+        let session = std::time::Duration::from_millis(u64::from(life.session_ms));
+        Some(super::actor::Presumed {
+            left: session.saturating_sub(self.started.elapsed()),
+            protocol_type: life.protocol_type,
+        })
     }
 
     /// Whether a heartbeat that is not a join may bring back a group the broker had before it was started again: one
