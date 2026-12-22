@@ -135,3 +135,19 @@ fn a_topic_that_changes_what_a_member_is_to_have_moves_the_epoch_and_one_that_ch
     assert_eq!(r.view().epoch, before + 1);
     assert_eq!(r.view().assignment_epoch, before + 1);
 }
+
+#[test]
+fn a_heartbeat_that_names_no_rack_leaves_the_members_rack_as_it_was() {
+    let mut r = rig(2);
+    let joined = r.beat(Heartbeat {
+        rack: Some("rack-a".into()),
+        ..join("a")
+    });
+    r.beat(poll("a", joined.epoch));
+    assert_eq!(r.member("a").rack.as_deref(), Some("rack-a"));
+    r.beat(Heartbeat {
+        rack: Some("rack-b".into()),
+        ..poll("a", joined.epoch)
+    });
+    assert_eq!(r.member("a").rack.as_deref(), Some("rack-b"));
+}
