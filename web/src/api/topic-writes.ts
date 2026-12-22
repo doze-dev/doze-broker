@@ -24,6 +24,13 @@ export const writeKeys = {
   form: (what: string, topic: string, q: string) => [FORM, what, topic, q] as const,
 };
 
+/** Whether a query key is one topic's: its pages, its forms, its config and its requests on Live. */
+export function isOfTopic(key: readonly unknown[], topic: string): boolean {
+  if (key[0] === "topics") return key[1] === "one" && key[2] === topic;
+  if (key[0] === FORM) return key[2] === topic;
+  return (key[0] === "topic-config" || key[0] === "live-topic-wire") && key[1] === topic;
+}
+
 const enc = segment;
 
 /** `?a=1&b=2` from the fields that have a value (`""` for none). */

@@ -6,6 +6,7 @@ import { getRouteApi, Link, Outlet, useLocation, useNavigate } from "@tanstack/r
 import { RadioIcon, RotateCcwIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { groupKeys, useGroup } from "@/api/groups";
+import { liveKeys } from "@/api/live";
 import type { GroupHead } from "@/api/types/GroupHead";
 import type { GroupShareView } from "@/api/types/GroupShareView";
 import { Combobox } from "@/components/app/combobox";
@@ -167,7 +168,7 @@ export function GroupLayout() {
   const input = (res.data?.topics ?? []).filter((t) => t.exists).map((t) => t.name).slice(0, 32);
   const refresh = <RefreshControl updatedAt={res.dataUpdatedAt} fetching={fetching} onRefresh={() => {
         void qc.invalidateQueries({ queryKey: groupKeys.group(id) });
-        void qc.invalidateQueries({ queryKey: ["live-group-wire", id] });
+        void qc.invalidateQueries({ queryKey: liveKeys.groupWireOf(id) });
       }} />;
   return (
     <>
