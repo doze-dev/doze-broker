@@ -14,12 +14,26 @@
 //! cheapest way of all is not to hand off: work that only touches memory or the page cache (a small append, a read of recent
 //! records, a Metadata answer) runs where it is (weight.md, "Hand-offs on the hot path").
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use tokio::runtime::{Handle, RuntimeFlavor};
+
+/// How many times [`run`] was asked, on any runtime.
+static HAND_OFFS: AtomicU64 = AtomicU64::new(0);
+
+/// How many times a request has handed its work off so far in this process. For tests that hold a quiet path to
+/// handing nothing off: the count is the same before and after.
+#[doc(hidden)]
+#[must_use]
+pub fn hand_offs() -> u64 {
+    HAND_OFFS.load(Ordering::Relaxed)
+}
 
 /// Runs `f`. On a multi-threaded runtime the worker hands its other tasks to another thread first, so a flush does
 /// not hold up every connection that worker would have served. A current-thread runtime (tests) has no other
 /// thread to hand them to, and `f` just runs.
 pub(crate) fn run<T>(f: impl FnOnce() -> T) -> T {
+    HAND_OFFS.fetch_add(1, Ordering::Relaxed);
     match Handle::try_current().map(|h| h.runtime_flavor()) {
         Ok(RuntimeFlavor::MultiThread) => tokio::task::block_in_place(f),
         _ => f(),

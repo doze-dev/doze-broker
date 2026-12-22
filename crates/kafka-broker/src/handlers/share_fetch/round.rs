@@ -60,7 +60,7 @@ impl<F: Fs> Broker<F> {
                 .enumerate()
                 .map(|(i, p)| (i, WatchStream::from_changes(p.log.reader().watch_end())))
                 .collect();
-            let got = crate::blocking::run(|| self.share_round(group, ask, &places, req.max_bytes));
+            let got = self.share_look(group, ask, &places, req.max_bytes);
             let acquired = got.values().any(|f| !f.acquired.is_empty());
             let failed = found.values().any(|f| f.error.is_some())
                 || got.values().any(|f| f.error.is_some());
@@ -79,12 +79,51 @@ impl<F: Fs> Broker<F> {
             if timeout_at(deadline, woke).await.is_err() {
                 // One last look, as Kafka makes at the end of the wait.
                 let (mut found, places) = self.share_places(caller, group, &order).await;
-                let got =
-                    crate::blocking::run(|| self.share_round(group, ask, &places, req.max_bytes));
-                found.extend(got);
+                found.extend(self.share_look(group, ask, &places, req.max_bytes));
                 return found;
             }
         }
+    }
+
+    /// One round, handed off only when it will read a log. A consumer that has caught up asks again and again with
+    /// nothing to read, and the answer to that is worked out from memory where the request is: the hand-off costs a
+    /// thread each time, which an idle group would pay on every poll.
+    fn share_look(
+        &self,
+        group: &GroupId,
+        ask: &AcquireAsk,
+        places: &[Place<F>],
+        max_bytes: i32,
+    ) -> BTreeMap<Part, Found> {
+        match self.nothing_to_read(group, places) {
+            Some(nothing) => nothing,
+            None => crate::blocking::run(|| self.share_round(group, ask, places, max_bytes)),
+        }
+    }
+
+    /// What [`Self::share_round`] would answer, if no partition has a record to read from where its next read starts;
+    /// `None` if one has, or may have.
+    fn nothing_to_read(
+        &self,
+        group: &GroupId,
+        places: &[Place<F>],
+    ) -> Option<BTreeMap<Part, Found>> {
+        let limits = limits_of(&self.share_settings(group));
+        let mut out = BTreeMap::new();
+        for place in places {
+            let Some(mut part) = place.held.lock() else {
+                out.insert(place.part, Found::nothing());
+                continue;
+            };
+            if !part.can_acquire(&limits) {
+                continue;
+            }
+            if part.next_fetch_offset() < place.log.reader().end_offset().get() {
+                return None;
+            }
+            out.insert(place.part, Found::nothing());
+        }
+        Some(out)
     }
 
     /// The partitions the fetch may read, and the answers of those it may not.
