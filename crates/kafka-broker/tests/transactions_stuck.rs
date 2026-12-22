@@ -64,3 +64,26 @@ async fn a_decision_one_partition_cannot_take_is_written_once_to_the_partitions_
         "partition 0 has its marker: it is not given another at each attempt"
     );
 }
+
+#[tokio::test]
+async fn an_abort_taken_over_at_a_higher_epoch_marks_every_partition_at_that_epoch_once() {
+    let rig = rig();
+    rig.create(vec![topic("t", 2)], false).await;
+    let tx = rig.init_txn("tx", 60_000).await.unwrap();
+    assert_eq!(rig.add_partitions("tx", tx, "t", &[0, 1]).await, [0, 0]);
+    rig.produce_txn("tx", tx, ("t", 0), 0, 1).await;
+    rig.produce_txn("tx", tx, ("t", 1), 0, 1).await;
+    rig.fs.fail(Op::Fsync, 1, Failure::Io);
+    assert_ne!(rig.produce(-1, "t", 1, records(1)).await.error_code, 0);
+    assert_ne!(rig.end_txn("tx", tx, false).await, 0, "it cannot finish");
+    let at_old_epoch = end_of(&rig, 0).await;
+    // A new owner takes the id over: the abort is carried out at a raised epoch, which partition 0's marker of the
+    // old epoch does not stand for.
+    assert!(rig.init_txn("tx", 60_000).await.is_err());
+    assert_eq!(end_of(&rig, 0).await, at_old_epoch + 1);
+    // And that one is not written again at each attempt of the coordinator's own.
+    for _ in 0..3 {
+        rig.broker.sweep_transactions().await;
+    }
+    assert_eq!(end_of(&rig, 0).await, at_old_epoch + 1);
+}

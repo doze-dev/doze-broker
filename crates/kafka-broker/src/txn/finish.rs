@@ -21,9 +21,9 @@ fn failure(what: &str, why: impl std::fmt::Display) -> Failure {
 impl<F: Fs> Broker<F> {
     /// Carries out the stored decision: writes the markers, applies a commit's offsets and records the Complete state.
     /// Safe to repeat, and an attempt after one that failed part way writes only the markers still missing (a broker
-    /// started again writes them all once more, which changes nothing a reader sees). Success, and the transaction recorded complete, only when every marker is on disk (each partition
-    /// is flushed, whoever appended the marker) and, for a commit, the offsets are stored: a power cut the moment after
-    /// cannot take a committed transaction back. When it cannot finish, the decision stands and the answer is
+    /// started again writes them all once more, which changes nothing a reader sees). Success, and the transaction
+    /// recorded complete, only when every marker is on disk (each partition is flushed, whoever appended the marker)
+    /// and, for a commit, the offsets are stored: a power cut the moment after cannot take a committed transaction back. When it cannot finish, the decision stands and the answer is
     /// CONCURRENT_TRANSACTIONS, which is what Kafka answers while a decided transaction's markers are being written;
     /// the coordinator keeps trying on its own.
     pub(crate) async fn finish_txn(&self, e: &mut Entry, commit: bool) -> Result<(), E> {

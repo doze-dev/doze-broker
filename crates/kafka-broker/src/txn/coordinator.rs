@@ -164,6 +164,9 @@ impl<F: Fs> Broker<F> {
         let now = TimestampMs::now().get();
         self.update_txn(e, |rec| rules::fence(rec, level, next, now))
             .await?;
+        // The abort is now at a higher epoch: a marker an earlier attempt left at the old one does not stand for it.
+        // Every partition is given the marker of this epoch, which is what fences the old owner there.
+        e.marked.clear();
         self.finish_txn(e, false).await
     }
 
