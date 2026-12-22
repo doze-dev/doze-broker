@@ -16,8 +16,16 @@ fn path(dir: &Path) -> PathBuf {
 }
 
 /// Whether the note is there.
-pub(crate) fn exists<F: Fs>(fs: &F, dir: &Path) -> bool {
-    fs.open_existing(&path(dir)).is_ok()
+///
+/// # Errors
+/// The note could not be looked for. That is not "no note": a log taken to hold no transactions is never read for
+/// them, and a `read_committed` reader would be handed what an aborted transaction wrote.
+pub(crate) fn exists<F: Fs>(fs: &F, dir: &Path) -> io::Result<bool> {
+    match fs.open_existing(&path(dir)) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 /// Makes the note, durably: a power cut after this returns does not take it away.

@@ -133,7 +133,8 @@ impl<F: Fs> PartitionLog<F> {
         let end = recover_active(&mut active, *last, interval, trust)?;
         let first = sealed.first().map_or(*last, SealedSegment::base);
         let mut log = Self::assemble(fs, dir, config, sealed, active, (first, end));
-        log.transactional = crate::transactional::exists(&log.fs, &log.dir);
+        log.transactional = crate::transactional::exists(&log.fs, &log.dir)
+            .doing("looking for the note that the log holds transactions")?;
         log.dir_dirty = found.tidied;
         log.carry_on_from(recorded)?;
         log.finish_interrupted_deletes()?;
@@ -158,7 +159,8 @@ impl<F: Fs> PartitionLog<F> {
         let (active, _) = ActiveSegment::open(&fs, &dir, recorded, config.index_interval_bytes)
             .doing("creating the first segment")?;
         let mut log = Self::assemble(fs, dir, config, Vec::new(), active, (recorded, recorded));
-        log.transactional = crate::transactional::exists(&log.fs, &log.dir);
+        log.transactional = crate::transactional::exists(&log.fs, &log.dir)
+            .doing("looking for the note that the log holds transactions")?;
         // Its name is not flushed here: the flush that an acknowledgement waits for flushes it too.
         log.dir_dirty = true;
         log.dir_dirty |= tidied;
