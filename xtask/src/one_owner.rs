@@ -7,7 +7,28 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// What may be defined only once, and where.
-pub(crate) const RULES: [(&str, &str); 3] = [
+pub(crate) const RULES: [(&str, &str); 10] = [
+    // The protocol's numbers and the broker's bounds: a copy that is changed alone goes unnoticed.
+    (
+        "const TOPIC: i8 = 2",
+        "crates/kafka-wire/src/config_resource.rs",
+    ),
+    (
+        "const TOPIC_RESOURCE: i8",
+        "crates/kafka-wire/src/config_resource.rs",
+    ),
+    (
+        "const MAX_INFLATED",
+        "crates/kafka-broker/src/handlers/produce/check.rs",
+    ),
+    (
+        "const MOST_PER_REQUEST",
+        "crates/kafka-broker/src/handlers/fetch/round.rs",
+    ),
+    // What Kafka says of a denied resource.
+    ("const TOPIC_DENIED", "crates/kafka-broker/src/guard.rs"),
+    ("const CLUSTER_DENIED", "crates/kafka-broker/src/guard.rs"),
+    ("const GROUP_DENIED", "crates/kafka-broker/src/guard.rs"),
     (
         "fn text(s: &str) -> StrBytes",
         "crates/kafka-wire/src/lib.rs",

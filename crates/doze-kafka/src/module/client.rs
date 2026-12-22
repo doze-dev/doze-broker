@@ -37,8 +37,7 @@ pub(crate) const FETCH_WAIT: Duration = Duration::from_millis(500);
 /// The largest answer read (a fetch asks for at most `FETCH_BYTES`).
 const MOST: usize = 16 << 20;
 const FETCH_BYTES: i32 = 1 << 20;
-/// The resource type of a topic in DescribeConfigs and AlterConfigs.
-const TOPIC_RESOURCE: i8 = 2;
+use kafka_wire::config_resource::TOPIC as TOPIC_RESOURCE;
 /// The config source of a config set on the topic itself (DescribeConfigs v1).
 const DYNAMIC_TOPIC_CONFIG: i8 = 1;
 

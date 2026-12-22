@@ -22,8 +22,7 @@ use crate::share::sessions::Part;
 use crate::share::{Held, limits_of};
 use crate::{Broker, Caller};
 
-/// The most one response holds whatever the client asks (Kafka's `fetch.max.bytes`).
-const MOST_PER_REQUEST: i64 = 50 << 20;
+use crate::handlers::fetch::MOST_PER_REQUEST;
 
 /// A partition the fetch may read.
 struct Place<F: Fs> {

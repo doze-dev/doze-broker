@@ -15,11 +15,7 @@ use crate::handlers::create_topics::name_message;
 use crate::refusal::Refusal;
 use crate::{Broker, Caller, blocking};
 
-pub(crate) const TOPIC: i8 = 2;
-pub(crate) const BROKER: i8 = 4;
-pub(crate) const BROKER_LOGGER: i8 = 8;
-pub(crate) const CLIENT_METRICS: i8 = 16;
-pub(crate) const GROUP: i8 = 32;
+pub(crate) use kafka_wire::config_resource::{BROKER, BROKER_LOGGER, CLIENT_METRICS, GROUP, TOPIC};
 
 /// What a request asks of one resource.
 #[derive(Debug, Clone)]

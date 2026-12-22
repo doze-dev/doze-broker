@@ -14,8 +14,7 @@ use kafka_wire::messages::{
     MetadataRequest, OffsetFetchRequest, TopicName,
 };
 
-/// The resource type of a topic in DescribeConfigs.
-const TOPIC_RESOURCE: i8 = 2;
+use kafka_wire::config_resource::TOPIC as TOPIC_RESOURCE;
 
 fn topic_name(s: &str) -> TopicName {
     TopicName(StrBytes::from_string(s.to_owned()))

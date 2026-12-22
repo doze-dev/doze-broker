@@ -3,6 +3,8 @@
 mod round;
 mod wait;
 
+pub(crate) use round::MOST_PER_REQUEST;
+
 use std::sync::Arc;
 use std::time::Duration;
 

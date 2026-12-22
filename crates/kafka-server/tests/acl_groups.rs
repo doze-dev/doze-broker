@@ -35,8 +35,7 @@ use kafka_wire::messages::{
     OffsetCommitRequest, OffsetCommitResponse, ProducerId, TopicName, TransactionalId,
 };
 
-const TOPIC: i8 = 2;
-const GROUP: i8 = 3;
+use kafka_auth::authz::resource::{GROUP, TOPIC};
 const TXN_ID: i8 = 5;
 const READ: i8 = 3;
 const WRITE: i8 = 4;

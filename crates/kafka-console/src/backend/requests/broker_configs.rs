@@ -10,10 +10,8 @@ use kafka_wire::messages::incremental_alter_configs_request::{
 };
 use kafka_wire::messages::{DescribeConfigsRequest, IncrementalAlterConfigsRequest};
 
-/// The resource type of a topic in the protocol.
-const TOPIC: i8 = 2;
-/// The resource type of a broker.
-pub const BROKER: i8 = 4;
+pub use kafka_wire::config_resource::BROKER;
+use kafka_wire::config_resource::TOPIC;
 
 /// The most topics one look at "who sees it" asks about.
 pub const MOST_TOPICS: usize = 200;

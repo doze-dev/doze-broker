@@ -17,12 +17,7 @@ use kafka_wire::messages::{ListConfigResourcesRequest, ListConfigResourcesRespon
 
 use crate::{Broker, Caller};
 
-/// The config resource types (`ConfigResource.Type`).
-const TOPIC: i8 = 2;
-const BROKER: i8 = 4;
-const BROKER_LOGGER: i8 = 8;
-const CLIENT_METRICS: i8 = 16;
-const GROUP: i8 = 32;
+use kafka_wire::config_resource::{BROKER, BROKER_LOGGER, CLIENT_METRICS, GROUP, TOPIC};
 
 impl<F: Fs> Broker<F> {
     /// The resources of the types asked for. The caller needs DESCRIBE_CONFIGS on the cluster; without it the answer is

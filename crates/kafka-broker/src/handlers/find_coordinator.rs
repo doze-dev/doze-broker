@@ -17,11 +17,9 @@ const GROUP: i8 = 0;
 const TRANSACTION: i8 = 1;
 const SHARE: i8 = 2;
 
-/// What Kafka says for a whole request refused CLUSTER_ACTION (`Errors.CLUSTER_AUTHORIZATION_FAILED.message()`).
-const CLUSTER_DENIED: &str = "Cluster authorization failed.";
+use crate::guard::{CLUSTER_DENIED, GROUP_DENIED};
 
 /// The words of a refusal before v4, which Kafka takes from the error itself (`prepareOldResponse`).
-const GROUP_DENIED: &str = "Group authorization failed.";
 const TXN_DENIED: &str = "Transactional Id authorization failed.";
 
 impl<F: Fs> Broker<F> {

@@ -26,8 +26,7 @@ pub(crate) const BATCHES_FROM: i16 = 4;
 const WHOLE_FIRST_FROM: i16 = 3;
 /// The first version that reads message format v1 (KIP-32).
 const V1_FROM: i16 = 2;
-/// The most one stored batch may inflate to as it is converted.
-const MAX_INFLATED: u64 = 64 << 20;
+use crate::handlers::produce::MAX_INFLATED;
 
 /// Reads one partition for an old consumer into `data`; returns the bytes read (before conversion).
 pub(super) fn fill<F: Fs>(

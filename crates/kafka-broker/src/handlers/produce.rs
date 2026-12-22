@@ -25,6 +25,7 @@ use crate::producers::FirstSequence;
 use crate::{Broker, Caller, Outcome, blocking};
 use answer::{blank, failed, finish, storage_fault};
 use check::Accepted;
+pub(crate) use check::MAX_INFLATED;
 use request::{refused_everywhere, request_refusal};
 
 /// What a partition that sent null records is checked as: nothing, without a copy of anything.

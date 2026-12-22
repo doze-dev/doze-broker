@@ -25,8 +25,7 @@ use kafka_wire::messages::{
 };
 use kafka_wire::text;
 
-pub const TOPIC: i8 = 2;
-pub const BROKER: i8 = 4;
+pub use kafka_wire::config_resource::{BROKER, TOPIC};
 
 /// One change of IncrementalAlterConfigs: name, operation (0 set, 1 delete, 2 append, 3 subtract), value.
 pub type Op<'a> = (&'a str, i8, Option<&'a str>);

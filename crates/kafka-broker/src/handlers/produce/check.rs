@@ -15,7 +15,7 @@ use crate::Defaults;
 
 /// The most one batch may inflate to when its records are read: sixty-four times the Java producer's default request
 /// size. Real Kafka has no such bound; a batch past it is refused with Kafka's size error.
-const MAX_INFLATED: u64 = 64 << 20;
+pub(crate) const MAX_INFLATED: u64 = 64 << 20;
 /// How far ahead of the broker's clock a CreateTime record may be by default (`message.timestamp.after.max.ms`): an hour
 /// from Kafka 4.0 (KIP-937); before it, no bound (the recorded 2.8 and 3.9 take a record three days ahead).
 fn after_max_ms(kafka: KafkaMajor) -> i64 {
