@@ -98,9 +98,11 @@ impl<F: Fs> PartitionLog<F> {
 
     /// Takes the partition offline for `cause`, tells every ticket waiting, and returns the failure.
     pub(super) fn fail(&mut self, doing: &'static str, cause: std::io::Error) -> StorageError {
+        // The first cause is the one kept, and the one readers are told: a later failure of a partition already
+        // offline is a consequence of it.
         let text: Arc<str> = format!("{doing}: {cause}").into();
-        self.offline.get_or_insert_with(|| Arc::clone(&text));
-        self.shared.sync.send_modify(|s| s.failed = Some(text));
+        let first = Arc::clone(self.offline.get_or_insert(text));
+        self.shared.sync.send_modify(|s| s.failed = Some(first));
         StorageError::Io {
             doing,
             source: cause,

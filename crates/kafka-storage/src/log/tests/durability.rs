@@ -49,6 +49,14 @@ fn a_failed_fsync_takes_the_partition_offline_and_is_never_retried() {
     );
     // Reads carry on.
     assert_eq!(bases(&all(&log.reader())), vec![0]);
+    // A later failure does not change why the partition is offline: readers are told the first cause, as the writer is.
+    let first = log.reader().offline_cause().unwrap();
+    assert!(first.starts_with("flushing the active segment"), "{first}");
+    let _ = log.fail(
+        "flushing the partition directory",
+        std::io::Error::other("later"),
+    );
+    assert_eq!(log.reader().offline_cause().unwrap(), first);
 }
 
 fn fsynced(fs: &SimFs, suffix: &str) -> bool {

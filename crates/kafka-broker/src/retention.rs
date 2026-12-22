@@ -97,10 +97,11 @@ impl<F: Fs> Broker<F> {
             return;
         };
         let (meta, group) = (Arc::clone(&self.meta), id.clone());
-        let life = blocking::in_background(move || meta.group_life(&group))
-            .await
-            .ok()
-            .flatten();
+        // A record that cannot be read is not a group without one: with no record nobody is presumed to be coming
+        // back, and the group could be forgotten under its members. It is looked at again at the next sweep.
+        let Ok(life) = blocking::in_background(move || meta.group_life(&group)).await else {
+            return;
+        };
         let described = self.groups.describe(id).await;
         let members = members_of(described.as_ref());
         let running = matches!(members, Members::Running { .. });

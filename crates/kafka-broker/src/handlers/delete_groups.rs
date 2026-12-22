@@ -55,16 +55,19 @@ impl<F: Fs> Broker<F> {
     /// Whether the group, with no member in memory, is recorded as having had members when the broker last stopped
     /// and their session has not run out since it started: they are presumed to be coming back, as the offsets
     /// retention presumes, and Kafka, which keeps its members across a restart, would refuse to delete the group.
-    async fn members_presumed(&self, group: &GroupId) -> bool {
+    ///
+    /// # Errors
+    /// The group's record could not be read: whether it has members is not known, and it is not deleted.
+    async fn members_presumed(&self, group: &GroupId) -> Result<bool, kafka_meta::MetaError> {
         let described = self.groups.describe(group).await;
         let members = crate::groups::members_of(described.as_ref());
-        let life = blocking::run(|| self.meta.group_life(group)).ok().flatten();
-        crate::retention::may_have_members(
+        let life = blocking::run(|| self.meta.group_life(group))?;
+        Ok(crate::retention::may_have_members(
             &members,
             life.as_ref(),
             kafka_wire::ids::TimestampMs::now().get(),
             self.started_ms,
-        )
+        ))
     }
 
     pub(crate) async fn delete_group(&self, name: &str) -> Option<ResponseError> {
@@ -73,8 +76,13 @@ impl<F: Fs> Broker<F> {
         let Ok(group) = GroupId::parse(name) else {
             return Some(ResponseError::GroupIdNotFound);
         };
-        if self.members_presumed(&group).await {
-            return Some(ResponseError::NonEmptyGroup);
+        match self.members_presumed(&group).await {
+            Ok(false) => {}
+            Ok(true) => return Some(ResponseError::NonEmptyGroup),
+            Err(e) => {
+                tracing::error!(group = %group, error = %e, "a group's record could not be read: it is not deleted");
+                return Some(ResponseError::UnknownServerError);
+            }
         }
         // Done with the registry held, so that a join cannot make the group again between the deleting and the forgetting.
         // The offsets open transactions staged for the group go first, as Kafka's deletion drops them (its tombstones
