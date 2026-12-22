@@ -138,8 +138,9 @@ impl<F: Fs> ConsoleView<'_, F> {
                     topic: topic.id.to_uuid(),
                     partition: p.get(),
                 };
-                Some(match b.shares.get(&key) {
-                    Some(held) => of_live(t.as_str(), p.get(), &held.lock(), now),
+                let held = b.shares.get(&key);
+                Some(match held.as_ref().and_then(|h| h.lock()) {
+                    Some(live) => of_live(t.as_str(), p.get(), &live, now),
                     None => of_stored(t.as_str(), p.get(), s),
                 })
             })

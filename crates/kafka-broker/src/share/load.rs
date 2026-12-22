@@ -67,8 +67,8 @@ impl<F: Fs> Broker<F> {
                 return Ok(held);
             }
             let seen = self.shares.resets();
-            let part = self.load_share(group, topic, partition).await?;
-            let held = Held::new(topic.name.clone(), partition, part);
+            let (part, start_unstored) = self.load_share(group, topic, partition).await?;
+            let held = Held::new(topic.name.clone(), partition, part, start_unstored);
             // Let go of while it was read: read again.
             if let Some(held) = self.shares.insert(key.clone(), held, seen) {
                 return Ok(held);
@@ -76,13 +76,16 @@ impl<F: Fs> Broker<F> {
         }
     }
 
-    /// A share-partition as the store has it.
+    /// A share-partition as the store has it, and whether its start had to be worked out because the store had none.
+    /// Like Kafka, the start worked out is not written now: it is written with the first change, and when the copy is
+    /// let go of with the broker still running or stopping cleanly (`keep_share_starts`), which Kafka, keeping its copy
+    /// for as long as it leads the partition, has no need of.
     async fn load_share(
         &self,
         group: &GroupId,
         topic: &Topic,
         partition: PartitionId,
-    ) -> Result<SharePartition, Unloaded> {
+    ) -> Result<(SharePartition, bool), Unloaded> {
         let stored = blocking::run(|| self.meta.share_state(group, &topic.name, partition))
             .map_err(|e| {
                 tracing::error!(%group, topic = %topic.name, error = %e, "a share-partition's state could not be read");
@@ -93,12 +96,13 @@ impl<F: Fs> Broker<F> {
             let start = self
                 .reset_start(topic, partition, self.share_settings(group).reset)
                 .await?;
-            Ok(SharePartition::new(start, stored.state_epoch))
+            Ok((SharePartition::new(start, stored.state_epoch), true))
         } else {
-            SharePartition::restore(&stored).map_err(|e| {
+            let part = SharePartition::restore(&stored).map_err(|e| {
                 tracing::error!(%group, topic = %topic.name, why = e.0, "a share-partition's stored state is not usable");
                 Unloaded::Storage
-            })
+            })?;
+            Ok((part, false))
         }
     }
 
@@ -139,14 +143,13 @@ impl<F: Fs> Broker<F> {
         keep_unstored: bool,
         change: impl FnOnce(&mut SharePartition) -> Result<Acked, AckError>,
     ) -> Result<Acked, AckError> {
-        let mut part = held.lock();
         // A copy let go of: what replaced it (in the store, and the next copy read from it) is not to be written over.
-        if held.retired() {
+        let Some(mut part) = held.lock() else {
             return Err(AckError {
                 code: E::FencedStateEpoch,
                 message: "The share-partition's state was reset: fetch again.".to_owned(),
             });
-        }
+        };
         let before = part.clone();
         let acked = match change(&mut part) {
             Ok(acked) => acked,
@@ -157,11 +160,14 @@ impl<F: Fs> Broker<F> {
         };
         if acked.changed {
             let snapshot = part.snapshot();
-            if let Err(e) = self.store_share(group, held, &snapshot) {
-                tracing::error!(%group, topic = %held.topic, partition = held.partition.get(), error = %e.message, "a share-partition's state could not be stored");
-                if !keep_unstored {
-                    *part = before;
-                    return Err(e);
+            match self.store_share(group, held, &snapshot) {
+                Ok(()) => part.start_stored(),
+                Err(e) => {
+                    tracing::error!(%group, topic = %held.topic, partition = held.partition.get(), error = %e.message, "a share-partition's state could not be stored");
+                    if !keep_unstored {
+                        *part = before;
+                        return Err(e);
+                    }
                 }
             }
         }
@@ -279,7 +285,8 @@ impl<F: Fs> Broker<F> {
     }
 
     /// A connection went: the share sessions it made close, and what their members held is let go of. A group left with no
-    /// session on the broker has its share-partitions let go of too (read again from the store when next fetched).
+    /// session on the broker has its share-partitions let go of too (read again from the store when next fetched), after
+    /// the starts they worked out are stored: the next copy must begin where this one did, not where the log ends then.
     pub fn connection_closed(&self, connection: u64) {
         if connection == 0 {
             return;
@@ -288,7 +295,39 @@ impl<F: Fs> Broker<F> {
         for ((group, member), parts) in gone {
             self.release_share_member(&group, member.as_str(), &parts);
             if self.shares.sessions().of_group(&group) == 0 {
-                self.shares.forget(&group, None);
+                self.keep_share_starts(
+                    self.shares
+                        .of_group(&group)
+                        .into_iter()
+                        .map(|h| (group.clone(), h)),
+                );
+                self.shares.forget_unless_in_session(&group);
+            }
+        }
+    }
+
+    /// Stores the start of every share-partition in memory that worked one out and has not stored it: called as the broker
+    /// stops, so that a group reading from `latest` is given what is written while the broker is down.
+    pub(crate) fn keep_all_share_starts(&self) {
+        self.keep_share_starts(self.shares.all().into_iter().map(|(k, h)| (k.group, h)));
+    }
+
+    /// Stores the state of each of these share-partitions whose start was worked out when it was read and is not in the
+    /// store. One that cannot be stored keeps its mark, and is tried again the next time.
+    fn keep_share_starts(&self, parts: impl Iterator<Item = (GroupId, Arc<Held>)>) {
+        for (group, held) in parts {
+            let Some(mut part) = held.lock() else {
+                continue;
+            };
+            if !part.start_unstored() {
+                continue;
+            }
+            let snapshot = part.snapshot();
+            match self.store_share(&group, &held, &snapshot) {
+                Ok(()) => part.start_stored(),
+                Err(e) => {
+                    tracing::error!(%group, topic = %held.topic, partition = held.partition.get(), error = %e.message, "a share-partition's start could not be stored");
+                }
             }
         }
     }

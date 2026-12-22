@@ -155,12 +155,11 @@ impl<F: Fs> Broker<F> {
             if records_left <= 0 {
                 break;
             }
-            let mut part = place.held.lock();
             // A copy let go of since it was found acquires nothing: the records are the next copy's to hand out.
-            if place.held.retired() {
+            let Some(mut part) = place.held.lock() else {
                 out.insert(place.part, Found::nothing());
                 continue;
-            }
+            };
             if !part.can_acquire(&limits) {
                 continue;
             }
@@ -195,6 +194,12 @@ impl<F: Fs> Broker<F> {
                         aborted: &aborted,
                     };
                     let got = part.acquire(&this, &read, now, &limits);
+                    // What an aborted transaction wrote was archived as it was acquired, and nobody will acknowledge
+                    // it: the start moves past it here, or a run of it as long as the in-flight limit would stop the
+                    // group for good. A waiting fetch is told, and reads on from behind it.
+                    if ask.read_committed && !aborted.is_empty() && part.advance() {
+                        self.shares.notify();
+                    }
                     if got.ranges.is_empty() {
                         out.insert(place.part, Found::nothing());
                         continue;

@@ -12,7 +12,8 @@ pub(crate) mod partition;
 pub(crate) mod sessions;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::ops::{Deref, DerefMut};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kafka_wire::Uuid;
@@ -36,41 +37,85 @@ pub(crate) struct Key {
 ///
 /// There is one copy of a share-partition in memory at a time, and only the one in the table changes: a copy let go of
 /// (its group's offsets altered or deleted, its topic deleted, its group gone from the broker) is retired under its own
-/// lock, so a request that found it before refuses its change instead of storing it over what replaced it.
+/// lock, so a request that found it before refuses its change instead of storing it over what replaced it. The lock
+/// hands out the share-partition only while the copy is the one in the table, so no path can forget to ask.
 #[derive(Debug)]
 pub(crate) struct Held {
     pub(crate) topic: TopicName,
     pub(crate) partition: PartitionId,
-    part: Mutex<SharePartition>,
-    /// Let go of: changes nothing again (set and read under `part`'s lock).
-    retired: AtomicBool,
+    copy: Mutex<Copy>,
+}
+
+/// What the lock of a [`Held`] guards.
+#[derive(Debug)]
+struct Copy {
+    part: SharePartition,
+    /// Let go of: changes nothing again.
+    retired: bool,
+    /// The start was worked out when this copy was read (the store had none) and the store does not have it yet.
+    start_unstored: bool,
+}
+
+/// A share-partition that is the copy in the table, locked.
+pub(crate) struct Live<'a>(MutexGuard<'a, Copy>);
+
+impl Deref for Live<'_> {
+    type Target = SharePartition;
+    fn deref(&self) -> &SharePartition {
+        &self.0.part
+    }
+}
+
+impl DerefMut for Live<'_> {
+    fn deref_mut(&mut self) -> &mut SharePartition {
+        &mut self.0.part
+    }
+}
+
+impl Live<'_> {
+    /// Whether the start this copy runs from was worked out in memory and is not in the store.
+    pub(crate) fn start_unstored(&self) -> bool {
+        self.0.start_unstored
+    }
+
+    /// The store has this copy's start, as part of a state it was just given.
+    pub(crate) fn start_stored(&mut self) {
+        self.0.start_unstored = false;
+    }
 }
 
 impl Held {
-    pub(crate) fn new(topic: TopicName, partition: PartitionId, part: SharePartition) -> Self {
+    /// A copy read from the store. `start_unstored`: the store had no start and this one was worked out now.
+    pub(crate) fn new(
+        topic: TopicName,
+        partition: PartitionId,
+        part: SharePartition,
+        start_unstored: bool,
+    ) -> Self {
         Self {
             topic,
             partition,
-            part: Mutex::new(part),
-            retired: AtomicBool::new(false),
+            copy: Mutex::new(Copy {
+                part,
+                retired: false,
+                start_unstored,
+            }),
         }
     }
 
-    /// The share-partition, locked: never held across an `.await`.
-    pub(crate) fn lock(&self) -> MutexGuard<'_, SharePartition> {
-        self.part.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Whether this copy has been let go of. Ask with the lock held.
-    pub(crate) fn retired(&self) -> bool {
-        self.retired.load(Ordering::Relaxed)
+    /// The share-partition, locked: never held across an `.await`. `None`: this copy has been let go of, and what
+    /// replaced it (in the store, and the next copy read from it) is not to be read from or written over through it.
+    pub(crate) fn lock(&self) -> Option<Live<'_>> {
+        let copy = self.copy.lock().unwrap_or_else(PoisonError::into_inner);
+        (!copy.retired).then_some(Live(copy))
     }
 
     /// Lets go of this copy, once a change under way (its store included) is over.
     fn retire(&self) {
-        let part = self.lock();
-        self.retired.store(true, Ordering::Relaxed);
-        drop(part);
+        self.copy
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retired = true;
     }
 }
 
@@ -78,7 +123,8 @@ impl Held {
 #[derive(Debug)]
 pub(crate) struct Shares {
     parts: Mutex<HashMap<Key, Arc<Held>>>,
-    /// Moved, with `parts` locked, each time copies are let go of: a copy read from the store before is not put in.
+    /// Moved, with `parts` locked, as copies are let go of and again once the write that goes with it is over: a copy
+    /// read from the store before that write ended is not put in.
     resets: AtomicU64,
     sessions: Mutex<Sessions>,
     /// The soonest an acquisition lock runs out.
@@ -139,10 +185,24 @@ impl Shares {
             .collect()
     }
 
-    /// Lets go of a group's share-partitions (of the topics named, or all): they are read again from the store when next
-    /// fetched.
-    pub(crate) fn forget(&self, group: &GroupId, topics: Option<&[Uuid]>) {
-        self.reset(group, topics, || ());
+    /// Lets go of a group's share-partitions if no share session of the group is open on the broker: they are read again
+    /// from the store when next fetched. The sessions stay locked while it is done, so a session opened meanwhile finds
+    /// either the copies still there or none, never one let go of under it.
+    pub(crate) fn forget_unless_in_session(&self, group: &GroupId) {
+        let sessions = self.sessions();
+        if sessions.of_group(group) == 0 {
+            self.reset(group, None, || ());
+        }
+        drop(sessions);
+    }
+
+    /// The share-partitions of a group that are in memory.
+    pub(crate) fn of_group(&self, group: &GroupId) -> Vec<Arc<Held>> {
+        self.table()
+            .iter()
+            .filter(|(k, _)| k.group == *group)
+            .map(|(_, h)| Arc::clone(h))
+            .collect()
     }
 
     /// Lets go of a group's share-partitions (of the topics named, or all) and changes their stored state with `write`, as
@@ -170,8 +230,11 @@ impl Shares {
                 held.retire();
             }
         }
+        // Moved on both sides of the write: a reader that looked here before the write, or while it ran, may have read
+        // the store as it was, and must read it again.
         self.resets.fetch_add(1, Ordering::SeqCst);
         let written = write();
+        self.resets.fetch_add(1, Ordering::SeqCst);
         drop(table);
         written
     }

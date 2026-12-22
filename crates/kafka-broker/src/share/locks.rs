@@ -55,7 +55,7 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
     /// Every lock due by `now` runs out; the alarm is set to the soonest of those left.
     pub(crate) fn expire_share_locks(&self, now: i64) {
         for (key, held) in self.shares.all() {
-            let due = held.lock().next_deadline();
+            let due = held.lock().and_then(|part| part.next_deadline());
             match due {
                 None => continue,
                 Some(at) if at > now => {
