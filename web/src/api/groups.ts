@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { useInterval } from "./queries";
+import { isOfGroup } from "./group-keys";
 import { segment } from "./path";
 import { afterWrite, FORM } from "./topic-writes";
 import type { GroupDeleteView } from "./types/GroupDeleteView";
@@ -117,7 +118,7 @@ export function useDeleteGroup(id: string) {
     mutationFn: () => post<GroupWriteOutcome>(`/api/v1/groups/${seg(id)}/delete`, {}),
     onSuccess: (o) => {
       if (o.outcome !== "done") return;
-      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== FORM && !(q.queryKey[0] === "group" && q.queryKey[1] === id) });
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== FORM && !isOfGroup(q.queryKey, id) });
     },
   });
 }
