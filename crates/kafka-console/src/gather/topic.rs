@@ -182,6 +182,14 @@ pub(super) async fn head_of(b: &Backend, meta: &TopicMeta) -> TopicHead {
 }
 
 /// The head of the topic called `name`, if it exists and the console may describe it.
+/// Where each partition of a topic ends, in partition order: one Metadata and one ListOffsets, for a reader that
+/// wants to know only whether anything was written. `None` if the topic is gone or a partition did not answer.
+pub async fn log_ends(b: &Backend, name: &str) -> Option<Vec<(i32, i64)>> {
+    let meta = meta::one(b, name).await?;
+    let ends = super::forms::offsets(b, name, &meta.partitions, requests::LATEST, 0).await;
+    (ends.len() == meta.partitions.len()).then(|| ends.into_iter().collect())
+}
+
 pub async fn head(b: &Backend, name: &str) -> Option<TopicHead> {
     let meta = meta::one(b, name).await?;
     Some(head_of(b, &meta).await)

@@ -26,6 +26,13 @@ pub trait TopicPages {
         notes: Vec<String>,
     ) -> impl Future<Output = Option<MessagesView>> + Send;
 
+    /// Where each partition of a topic ends, asked cheaply; `None` when that is not known (the fixtures, a topic that
+    /// is gone), and the asker then reads the whole page.
+    fn log_ends(&self, name: &str) -> impl Future<Output = Option<Vec<(i32, i64)>>> + Send {
+        let _ = name;
+        std::future::ready(None)
+    }
+
     /// One look of a Live tail page's stream (`crate::tail`).
     fn tail_look(
         &self,
@@ -82,6 +89,10 @@ impl TopicPages for Live {
         notes: Vec<String>,
     ) -> Option<MessagesView> {
         gather::messages(&self.backend, name, query, notes).await
+    }
+
+    async fn log_ends(&self, name: &str) -> Option<Vec<(i32, i64)>> {
+        gather::log_ends(&self.backend, name).await
     }
 
     async fn tail_look(&self, f: &mut crate::tail::Follow) -> crate::tail::Looked {

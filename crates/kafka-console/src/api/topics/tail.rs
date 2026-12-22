@@ -34,11 +34,22 @@ struct Follow {
     q: MessageQuery,
     since_ms: i64,
     last: Option<HashSet<(i32, i64)>>,
+    /// Where the topic's partitions ended just before the last look that read the page.
+    ends: Option<Vec<(i32, i64)>>,
 }
 
 impl Follow {
     /// One look: the rows that are new since the last one (`None`: nothing new, nothing is sent).
+    ///
+    /// The page is read only when a partition's end has moved since the last look that read it: a topic nobody writes
+    /// to costs two requests a look and not the whole Messages page. The ends are those from before the read, so a
+    /// record written while the page was read moves them and is looked for again.
     async fn look<S: Source>(&mut self, s: &Shared<S>) -> Option<(i64, Vec<RecordRow>)> {
+        let ends = s.source.log_ends(&self.topic).await;
+        if self.last.is_some() && ends.is_some() && ends == self.ends {
+            return None;
+        }
+        self.ends = ends;
         let view = s
             .source
             .messages(&self.topic, self.q.clone(), vec![])
@@ -101,6 +112,7 @@ pub(super) async fn tail_messages<S: Source>(
         q: query,
         since_ms: since,
         last: None,
+        ends: None,
     };
     let ready = stream::once(std::future::ready(Ok::<Event, Infallible>(
         Event::default().event("ready").data("ok"),

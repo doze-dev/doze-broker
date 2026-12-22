@@ -62,6 +62,7 @@ pub use messages::page as messages;
 pub use record::one as record;
 pub use tail::look as tail_look;
 pub use topic::head as topic_head;
+pub use topic::log_ends;
 pub use topics::list as topics;
 
 pub use group::write::{
