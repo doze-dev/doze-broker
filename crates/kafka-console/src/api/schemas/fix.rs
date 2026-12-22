@@ -1,4 +1,5 @@
-//! Go's one suggested fix for an incompatible draft: a field of a new Avro schema that old data lacks, given its type's
+//! The one fix the console suggests for an incompatible draft: a field of a new Avro schema that old data lacks, given
+//! its type's
 //! zero as a default. Made here on the draft and sent back whole; nothing is registered by it.
 
 use kafka_registry::format::{CompatReason, SchemaType};
@@ -42,7 +43,7 @@ fn at_pointer<'a>(j: &'a mut Json, pointer: &str) -> Option<&'a mut Json> {
     Some(here)
 }
 
-/// Go's one fix: a field of the new Avro schema that old data lacks, given its type's zero as a default.
+/// The fix: a field of the new Avro schema that old data lacks, given its type's zero as a default.
 pub(super) fn fix(p: &SchemaPost, r: &CompatReason) -> Option<FixView> {
     if r.kind != "READER_FIELD_MISSING_DEFAULT_VALUE"
         || SchemaType::named(&p.schema_type) != Some(SchemaType::Avro)

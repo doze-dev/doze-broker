@@ -47,7 +47,7 @@ use doze_module::{About, Cx, Module, Result, Spec, help, serve};
 /// The name a module release gives the binary (`bin/<engine>-plugin`), which doze starts with no arguments.
 const PLUGIN_SUFFIX: &str = "-plugin";
 
-/// The published example: the Go module's, unchanged.
+/// The published example.
 const EXAMPLE: &str = r#"kafka "events" {
   version = 4
   port    = 9092

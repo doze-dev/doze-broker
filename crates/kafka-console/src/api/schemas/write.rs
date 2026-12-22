@@ -1,7 +1,8 @@
 //! The Schemas pages' writes and checks: the live compatibility check of a draft (nothing stored), registering it, a
 //! subject's level and mode, deleting a version or a subject (soft, then for good), and Try (a JSON value encoded with a
 //! version, nothing sent). Each is the registry's own call in this process, so what it refuses is refused in its words
-//! and code, as Confluent's REST API would. Every answer is a 200 with an `outcome`; a body that is not what a write takes is
+//! and code, as Confluent's REST API would. Every answer is a 200 with an `outcome`; a body that is not what a write
+//! takes is
 //! `BAD_REQUEST`.
 
 use axum::body::Bytes;
@@ -305,7 +306,7 @@ fn configure(r: &Registry, subject: &str, p: &ConfigPost) -> Result<(), Registry
                 other?;
             }
         },
-        // A mode is set only when it changes, as the Go console did: setting READWRITE again would give the subject one.
+        // A mode is set only when it changes: setting READWRITE again would give the subject a mode of its own.
         Some(mode) if r.mode(subject, true).map(|m| m.name()) != Ok(mode) => {
             r.set_mode(subject, mode, false)?;
         }

@@ -88,7 +88,7 @@ mod tests {
     }
 
     /// The broker's stop ends every background task before it closes the partitions: none is left running, holding the
-    /// broker and free to open a partition the stop has closed. (They used to run on until the process ended.)
+    /// broker and free to open a partition the stop has closed.
     #[tokio::test]
     async fn the_brokers_stop_ends_its_background_tasks() {
         let fs = kafka_storage::sim::SimFs::new();

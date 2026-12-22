@@ -13,8 +13,8 @@ pub fn home_title(state: &HomeState) -> &'static str {
     }
 }
 
-/// The sentence under the title: static. The numbers it used to hold (how long it has run, how many topics, how many
-/// apps spoke, when the last request landed) are the metric slots of Home's strip.
+/// The sentence under the title: static. It holds no numbers: how long the broker has run, how many topics, how many
+/// apps spoke and when the last request landed are the metric slots of Home's strip.
 #[must_use]
 pub fn home_sub(v: &HomeView) -> Vec<Span> {
     match v.state {

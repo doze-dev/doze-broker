@@ -4,7 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 
 /// The longest group id the broker keeps. Kafka has no limit of its own; this one keeps a key in the metadata
-/// database small, and is what the Go edition holds to.
+/// database small.
 pub const MAX_GROUP_ID_LEN: usize = 4096;
 
 /// Why a string cannot be a group id.

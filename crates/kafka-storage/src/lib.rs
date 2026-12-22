@@ -17,7 +17,7 @@ pub mod topic_dirs;
 mod transactional;
 pub mod usage;
 
-// The file seam moved to `doze-fs` (A1); these keep every `kafka_storage::fs` path working.
+// The file seam is `doze-fs`, from the SDK; re-exported so that callers write `kafka_storage::fs`.
 pub use doze_fs::fs;
 #[cfg(any(test, feature = "sim"))]
 pub use doze_fs::sim;

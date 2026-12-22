@@ -1,5 +1,4 @@
-//! What protocol 1's core hard-coded for kafka and the module declares instead: the shell client, and how `doze init`
-//! recognises a project that uses Kafka.
+//! The shell client doze offers for a kafka instance, and how `doze init` recognises a project that uses Kafka.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +15,7 @@ pub(super) fn client() -> ClientCommand {
     }
 }
 
-/// How `doze init` recognises a project that uses Kafka (protocol 1's core, `internal/detect/detect.go`).
+/// How `doze init` recognises a project that uses Kafka.
 pub(super) fn detect() -> Detect {
     let list = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
     Detect {

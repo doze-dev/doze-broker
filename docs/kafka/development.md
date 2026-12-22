@@ -15,7 +15,7 @@ doze-broker is written in Rust, from the Kafka protocol up. It is the [doze-brok
 | `kafka-console` | the web console: its JSON API, the embedded React app, the request recorder |
 | `kafka-registry` | the schema registry |
 | `doze-kafka` | the binary: flags, the doze module face, `doze-kafka data` |
-| `doze-fs` | the file-system seam: the real disk and a simulated one that fails and loses power on demand |
+| `doze-fs` (from the SDK, not in `crates/`) | the file-system seam: the real disk and a simulated one that fails and loses power on demand |
 
 The console's React app is in [`web/`](../../web/README.md); its built bundle is committed in
 `crates/kafka-console/web-dist`, so building the broker needs no JavaScript toolchain.
