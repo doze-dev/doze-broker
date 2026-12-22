@@ -186,14 +186,17 @@ impl Shares {
     }
 
     /// Lets go of a group's share-partitions if no share session of the group is open on the broker: they are read again
-    /// from the store when next fetched. The sessions stay locked while it is done, so a session opened meanwhile finds
-    /// either the copies still there or none, never one let go of under it.
+    /// from the store when next fetched.
+    ///
+    /// The sessions are looked at and let go of before the copies are: letting go of a copy waits for its lock, which a
+    /// change holds across its store write, and the sessions' lock is every group's. A session opened for the group in
+    /// between can so have a copy it has just fetched from let go of under it; what it acquired from that copy is
+    /// handed out again by the next, and delivered twice.
     pub(crate) fn forget_unless_in_session(&self, group: &GroupId) {
-        let sessions = self.sessions();
-        if sessions.of_group(group) == 0 {
+        let none_open = self.sessions().of_group(group) == 0;
+        if none_open {
             self.reset(group, None, || ());
         }
-        drop(sessions);
     }
 
     /// The share-partitions of a group that are in memory.
