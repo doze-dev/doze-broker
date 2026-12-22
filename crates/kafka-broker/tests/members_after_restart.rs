@@ -16,6 +16,7 @@ use support::{Rig, beat_848, join_848, open_on, rig, topic};
 
 const UNKNOWN_MEMBER_ID: i16 = 25;
 const GROUP_ID_NOT_FOUND: i16 = 69;
+const NON_EMPTY_GROUP: i16 = 68;
 
 fn stops(rig: &Rig) -> [SimFs; 2] {
     [
@@ -126,5 +127,33 @@ async fn after_a_clean_stop_a_group_starts_again_at_the_epoch_it_had() {
         back.member_epoch > share,
         "{} after {share}",
         back.member_epoch
+    );
+}
+
+/// The members of the last run are presumed to be coming back for as long as their session: the group is not deleted
+/// under them, whether or not a heartbeat has brought it back into memory. Once the session has run out with nobody
+/// back, the group is empty, and its record says so.
+#[tokio::test(start_paused = true)]
+async fn a_group_is_not_deleted_while_the_members_of_the_last_run_may_come_back_and_is_after() {
+    let rig = rig();
+    rig.create(vec![topic("t", 2)], false).await;
+    let epoch = rig
+        .heartbeat_848(1, join_848("g", "m", &["t"]))
+        .await
+        .member_epoch;
+    let again = open_on(rig.fs.process_restart());
+    assert_eq!(again.delete_group("g").await, NON_EMPTY_GROUP);
+    let stale = again
+        .heartbeat_848(1, beat_848("g", "m", epoch, None))
+        .await;
+    assert_eq!(stale.error_code, UNKNOWN_MEMBER_ID);
+    assert_eq!(again.delete_group("g").await, NON_EMPTY_GROUP);
+    // The consumer session (45 s) runs out with nobody back.
+    tokio::time::sleep(std::time::Duration::from_secs(46)).await;
+    let third = open_on(again.fs.process_restart());
+    assert_eq!(
+        third.delete_group("g").await,
+        0,
+        "recorded as empty by the run before"
     );
 }

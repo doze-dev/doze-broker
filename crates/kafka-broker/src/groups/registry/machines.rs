@@ -77,6 +77,16 @@ impl Groups {
 }
 
 impl Groups {
+    /// The session of the members a group not in memory is recorded as having: they were there when the broker last
+    /// stopped, and are presumed to be for that long. `None`: the record says nobody was, or there is none.
+    pub(super) fn presumed_session(&self, group: &GroupId) -> Option<std::time::Duration> {
+        crate::blocking::run(|| self.meta.group_life(group))
+            .ok()
+            .flatten()
+            .filter(|l| l.live)
+            .map(|l| std::time::Duration::from_millis(u64::from(l.session_ms)))
+    }
+
     /// Whether a heartbeat that is not a join may bring back a group the broker had before it was started again: one
     /// whose record is of the heartbeat's kind. Its members are not kept, so the group comes back empty and they are
     /// told they are unknown, which a client answers by joining again. Told that the group is not there, the Java

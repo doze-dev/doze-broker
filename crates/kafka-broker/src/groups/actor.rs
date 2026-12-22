@@ -149,9 +149,11 @@ impl<R: Records> Keeper<R> {
                 return false;
             }
             self.said_live_for_nobody = group.member_count() == 0;
+            // The kind the record says is the kind that was written: a member seated with no write (its session no
+            // longer than the one recorded) leaves it for `after` to bring up to date.
+            self.kind = seating.kept.tag();
         }
         self.session = self.session.max(session);
-        self.kind = seating.kept.tag();
         true
     }
 
@@ -220,6 +222,7 @@ pub(super) async fn run(
     records: impl Records,
     topics: Arc<dyn TopicSource>,
     mut events: Events,
+    presumed: Option<Duration>,
 ) {
     let start = Instant::now();
     let now = || Millis(u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX));
@@ -229,7 +232,10 @@ pub(super) async fn run(
     let mut keeper = Keeper {
         records,
         session: 0,
-        unwritten_empty: None,
+        // A group brought back with a record that says it has members has none here: they are presumed to be coming
+        // back for as long as their session, and if none has by then, the record is made to say what is so. Without
+        // this the record would say "has members" until someone joined, and the group's offsets would never expire.
+        unwritten_empty: presumed.map(|session| Instant::now() + session),
         kind: 0,
         epochs: None,
         said_live_for_nobody: false,

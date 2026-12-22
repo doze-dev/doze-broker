@@ -30,8 +30,9 @@ fn check_every(retention: Duration, set: Option<Duration>) -> Duration {
 
 /// Whether a group that is not running with members may yet have them, and so is not forgotten: one in memory whose record
 /// says it will (a write behind), or one the broker started after, recorded as having members whose session has not yet
-/// run out. A group in memory with no record says nothing of the kind: ids handed to clients are not the group's.
-fn may_have_members(
+/// run out (brought back into memory by a heartbeat meanwhile, its record says so for as long, and is then written as
+/// empty). A group in memory with no record says nothing of the kind: ids handed to clients are not the group's.
+pub(crate) fn may_have_members(
     members: &Members<'_>,
     life: Option<&GroupLife>,
     now_ms: i64,

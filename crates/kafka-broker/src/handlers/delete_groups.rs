@@ -52,12 +52,30 @@ impl<F: Fs> Broker<F> {
         Outcome::Respond(kafka_wire::api::Response::DeleteGroups(resp))
     }
 
+    /// Whether the group, with no member in memory, is recorded as having had members when the broker last stopped
+    /// and their session has not run out since it started: they are presumed to be coming back, as the offsets
+    /// retention presumes, and Kafka, which keeps its members across a restart, would refuse to delete the group.
+    async fn members_presumed(&self, group: &GroupId) -> bool {
+        let described = self.groups.describe(group).await;
+        let members = crate::groups::members_of(described.as_ref());
+        let life = blocking::run(|| self.meta.group_life(group)).ok().flatten();
+        crate::retention::may_have_members(
+            &members,
+            life.as_ref(),
+            kafka_wire::ids::TimestampMs::now().get(),
+            self.started_ms,
+        )
+    }
+
     pub(crate) async fn delete_group(&self, name: &str) -> Option<ResponseError> {
         // An id no group can have (the empty one, one too long) is not found, as Kafka 4.4.0 answers the empty one: its
         // coordinator looks it up like any other (`tools/wire-tail-oracle`, `delete-groups`).
         let Ok(group) = GroupId::parse(name) else {
             return Some(ResponseError::GroupIdNotFound);
         };
+        if self.members_presumed(&group).await {
+            return Some(ResponseError::NonEmptyGroup);
+        }
         // Done with the registry held, so that a join cannot make the group again between the deleting and the forgetting.
         // The offsets open transactions staged for the group go first, as Kafka's deletion drops them (its tombstones
         // remove a group's pending transactional offsets, and a later commit marker finds none to apply): a transaction

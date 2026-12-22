@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use kafka_meta::MetaStore;
 use kafka_wire::ResponseError;
@@ -199,12 +200,13 @@ impl Groups {
                     // A consumer group is made from its record, read before the table is locked again; a join that made
                     // the group meanwhile wins, and this machine is let go.
                     let machine = self.machine_for(group, req);
+                    let presumed = self.presumed_session(group);
                     let mut table = self.table();
                     match table.get(group) {
                         Some(Slot::Live(sender)) => return Some(sender.clone()),
                         Some(Slot::Deleting(_)) => {}
                         None => {
-                            let sender = self.spawn(group, machine);
+                            let sender = self.spawn(group, machine, presumed);
                             table.insert(group.clone(), Slot::Live(sender.clone()));
                             return Some(sender);
                         }
@@ -425,7 +427,12 @@ impl Groups {
         }
     }
 
-    fn spawn(&self, group: &GroupId, machine: Group) -> mpsc::Sender<Command> {
+    fn spawn(
+        &self,
+        group: &GroupId,
+        machine: Group,
+        presumed: Option<Duration>,
+    ) -> mpsc::Sender<Command> {
         let (sender, commands) = mpsc::channel(QUEUE);
         let records = StoreRecords {
             meta: Arc::clone(&self.meta),
@@ -437,6 +444,7 @@ impl Groups {
             records,
             Arc::clone(&self.topics) as Arc<dyn TopicSource>,
             Events::new(Arc::clone(&self.events)),
+            presumed,
         ));
         sender
     }
