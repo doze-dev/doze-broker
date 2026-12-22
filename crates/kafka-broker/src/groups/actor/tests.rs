@@ -86,10 +86,11 @@ fn a_record_is_written_for_a_groups_first_member_and_not_for_each_classic_member
         unwritten_empty: None,
         kind: 0,
         epochs: None,
+        said_live_for_nobody: false,
     };
     let step = |keeper: &mut Keeper<Counting>, group: &mut Group, event: Event| {
         let had = group.member_count() > 0;
-        assert!(keeper.may_seat(group, &event));
+        assert!(keeper.may_seat(group, &event, &One));
         let _ = group.step(event, Millis(1_000), &One);
         keeper.after(group, had);
     };

@@ -107,6 +107,11 @@ impl StreamsGroup {
         }
     }
 
+    /// Whether the group takes this heartbeat, with the topics as they are.
+    pub(super) fn takes(&self, hb: &StreamsHeartbeat, topics: &Topics) -> bool {
+        self.plan(hb, topics).is_ok()
+    }
+
     fn plan(&self, hb: &StreamsHeartbeat, topics: &Topics) -> Result<Plan, Refusal> {
         let seat = self.seat_of(hb)?;
         let to_set = self.topology_to_set(hb)?;

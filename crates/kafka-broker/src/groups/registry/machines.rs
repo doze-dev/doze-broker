@@ -77,14 +77,20 @@ impl Groups {
 }
 
 impl Groups {
-    /// Whether a streams heartbeat that is not a join may bring back a streams group the broker had before it was started
-    /// again: its members are not kept, so they are told they are unknown (and join again) rather than that the group is
-    /// not there, which Kafka Streams takes as fatal.
-    pub(super) fn streams_kept(&self, group: &GroupId, req: &Req) -> bool {
-        matches!(req, Req::StreamsHeartbeat(h) if h.epoch != 0)
-            && crate::blocking::run(|| self.meta.group_life(group))
-                .ok()
-                .flatten()
-                .is_some_and(|l| l.streams.is_some())
+    /// Whether a heartbeat that is not a join may bring back a group the broker had before it was started again: one
+    /// whose record is of the heartbeat's kind. Its members are not kept, so the group comes back empty and they are
+    /// told they are unknown, which a client answers by joining again. Told that the group is not there, the Java
+    /// client gives up for good.
+    pub(super) fn kept(&self, group: &GroupId, req: &Req) -> bool {
+        let wanted: fn(&kafka_meta::GroupLife) -> bool = match req {
+            Req::ConsumerHeartbeat(h) if h.epoch != 0 => |l| l.consumer.is_some(),
+            Req::ShareHeartbeat(h) if h.epoch != 0 => |l| l.share.is_some(),
+            Req::StreamsHeartbeat(h) if h.epoch != 0 => |l| l.streams.is_some(),
+            _ => return false,
+        };
+        crate::blocking::run(|| self.meta.group_life(group))
+            .ok()
+            .flatten()
+            .is_some_and(|l| wanted(&l))
     }
 }

@@ -36,6 +36,7 @@ pub(crate) use self::reconcile::Stage;
 pub(crate) use self::tasks::{Task, Tasks, by_subtopology, from_wire};
 use self::topology::{Configured, Creatable, Topology};
 pub(crate) use self::view::{StreamsMemberView, StreamsView};
+use super::consumer::Topics;
 use super::machine::{Effect, Millis, TimerKey, TimerKind};
 
 /// What a streams group runs by: its configs, or the broker's defaults, as the heartbeat finds them.
@@ -241,10 +242,15 @@ impl StreamsGroup {
         (self.epoch, self.assignment_epoch)
     }
 
-    /// Whether this heartbeat would seat a member who is not in the group now.
+    /// Whether this heartbeat will seat a member who is not in the group now: it is a join, there is room, and the
+    /// group takes it with the topics as they are (the same judgement the step makes, so nothing is recorded for a join
+    /// that is then refused).
     #[must_use]
-    pub(crate) fn would_seat(&self, hb: &StreamsHeartbeat) -> bool {
-        hb.epoch == 0 && !self.members.contains_key(&hb.member_id) && self.has_room(hb)
+    pub(crate) fn would_seat(&self, hb: &StreamsHeartbeat, topics: &Topics) -> bool {
+        hb.epoch == 0
+            && !self.members.contains_key(&hb.member_id)
+            && self.has_room(hb)
+            && self.takes(hb, topics)
     }
 
     fn has_room(&self, hb: &StreamsHeartbeat) -> bool {

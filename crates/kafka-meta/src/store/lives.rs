@@ -46,11 +46,15 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read.
     pub fn group_life(&self, group: &GroupId) -> Result<Option<GroupLife>, MetaError> {
-        Ok(self
-            .group_lives()?
-            .into_iter()
-            .find(|(g, _)| g == group)
-            .map(|(_, life)| life))
+        let table = match self.db.begin_read()?.open_table(GROUP_LIVES) {
+            Ok(table) => table,
+            Err(TableError::TableDoesNotExist(_)) => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        table
+            .get(group.as_str())?
+            .map(|record| GroupLife::decode(record.value()))
+            .transpose()
     }
 
     /// What is recorded of every group, by id.

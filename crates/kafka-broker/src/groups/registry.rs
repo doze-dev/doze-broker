@@ -172,12 +172,16 @@ impl Groups {
 
     /// Where a request for `group` goes now.
     fn find(&self, group: &GroupId, req: &Req) -> Found {
-        let begins = can_begin(req) || self.streams_kept(group, req);
         match self.table().get(group) {
-            Some(Slot::Live(sender)) => Found::Live(sender.clone()),
-            Some(Slot::Deleting(done)) => Found::Going(done.clone()),
-            None if begins => Found::Begins,
-            None => Found::Absent,
+            Some(Slot::Live(sender)) => return Found::Live(sender.clone()),
+            Some(Slot::Deleting(done)) => return Found::Going(done.clone()),
+            None => {}
+        }
+        // The record is read only for a group that is not in memory, and with the table let go.
+        if can_begin(req) || self.kept(group, req) {
+            Found::Begins
+        } else {
+            Found::Absent
         }
     }
 
@@ -309,6 +313,29 @@ impl Groups {
             }
         }
         out
+    }
+
+    /// Has every group in memory bring its record up to date, and waits for each: called as the broker stops.
+    pub(crate) async fn keep_all(&self) {
+        let senders: Vec<mpsc::Sender<Command>> = self
+            .table()
+            .values()
+            .filter_map(|slot| match slot {
+                Slot::Live(s) => Some(s.clone()),
+                Slot::Deleting(_) => None,
+            })
+            .collect();
+        for sender in senders {
+            let (reply, written) = oneshot::channel();
+            let command = Command {
+                req: Req::Keep,
+                reply,
+            };
+            // The group drops the reply once its record is written: that, not an answer, is what is waited for.
+            if sender.send(command).await.is_ok() {
+                written.await.ok();
+            }
+        }
     }
 
     /// Tells every group in memory that a topic was made, grown or deleted. Not waited for.
