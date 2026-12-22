@@ -157,4 +157,8 @@
 # code, now in doze's module SDK). No code is added, but the default build counts one more package: CI on ubuntu x86_64
 # counts 143 (core #222: 13,849,504 B, idle 11,264 KB; the lean build has no console and is unchanged, 105 packages).
 # Package line 142 -> 143; bytes and idle unchanged.
-doze-kafka 14060674 143 11880 --listen 127.0.0.1:{port} --data-dir {data}
+# 2026-12-23, the code audit's fixes (#22): groups come back from their record with their members, share-partition starts are
+# stored, a prepare that failed part way is finished without a second marker. CI on ubuntu x86_64: 14,012,000 -> 14,082,936 B
+# (+70,936 B, 0.5%), 22,262 B over the old line; packages 143, idle 10,732 KB (unchanged within noise). The byte line is the
+# measurement plus about 1%. docs/port/weight.md, "The code audit's fixes".
+doze-kafka 14224000 143 11880 --listen 127.0.0.1:{port} --data-dir {data}
