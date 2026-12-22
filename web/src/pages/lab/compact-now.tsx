@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BrushCleaningIcon, CircleCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { ApiFailure, post } from "@/api/client";
+import { afterWrite } from "@/api/topic-writes";
 import type { LabCompactOutcome } from "@/api/types/LabCompactOutcome";
 import { Spans } from "@/components/app/spans";
 import { Done, DoneFooter } from "@/components/app/write-done";
@@ -28,7 +29,7 @@ export function CompactNowBody({ topic, partition, onDone }: { topic: string; pa
       const out = await post<LabCompactOutcome>("/api/v1/lab/compact", { topic, partition });
       if (out.outcome === "done") {
         setCleaned(true);
-        void qc.invalidateQueries();
+        void afterWrite(qc);
       } else setRefused(out.form.refused ?? out.form.blocked ?? "The round did not run.");
     } catch (e) {
       setRefused(e instanceof ApiFailure ? e.message : String(e));

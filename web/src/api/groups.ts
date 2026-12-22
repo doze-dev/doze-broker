@@ -2,8 +2,9 @@
 // RefreshControl; a write invalidates the group's queries, the list and the shell's counts, so what changed is on screen.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import { keys, useInterval } from "./queries";
+import { useInterval } from "./queries";
 import { segment } from "./path";
+import { afterWrite, FORM } from "./topic-writes";
 import type { GroupDeleteView } from "./types/GroupDeleteView";
 import type { GroupLagView } from "./types/GroupLagView";
 import type { GroupsResponse } from "./types/GroupsResponse";
@@ -94,32 +95,29 @@ function post<T>(path: string, body: unknown) {
   return api<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
-/** After a write: the group's pages, the list and the sidebar's count are fetched again (a refusal changed nothing). */
-function useAfterWrite(id: string) {
+/** After a write: every page that shows the group (its own, the list, a topic's Consumers, Home) is fetched again; a refusal changed nothing. */
+function useAfterWrite() {
   const qc = useQueryClient();
   return (o: GroupWriteOutcome) => {
-    if (o.outcome !== "done") return;
-    void qc.invalidateQueries({ queryKey: groupKeys.group(id) });
-    void qc.invalidateQueries({ queryKey: groupKeys.all });
-    void qc.invalidateQueries({ queryKey: keys.shell });
+    if (o.outcome === "done") void afterWrite(qc);
   };
 }
 
 export function useResetOffsets(id: string) {
-  const after = useAfterWrite(id);
+  const after = useAfterWrite();
   return useMutation({ mutationFn: (r: ResetRequest) => post<GroupWriteOutcome>(`/api/v1/groups/${seg(id)}/reset`, r), onSuccess: after });
 }
 
-/** Deletes a group. The list and the shell are fetched again; the group's own queries are for `forgetGroup`, once its
- * page is gone (dropped while the page still shows, they would be asked again, and answer 404). */
+/** Deletes a group. Every page but the group's own is fetched again (a topic's Consumers and Home name it too); the
+ * group's own queries are for `forgetGroup`, once its page is gone (dropped or fetched while the page still shows, they
+ * would be asked again, and answer 404). */
 export function useDeleteGroup(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => post<GroupWriteOutcome>(`/api/v1/groups/${seg(id)}/delete`, {}),
     onSuccess: (o) => {
       if (o.outcome !== "done") return;
-      void qc.invalidateQueries({ queryKey: groupKeys.all });
-      void qc.invalidateQueries({ queryKey: keys.shell });
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== FORM && !(q.queryKey[0] === "group" && q.queryKey[1] === id) });
     },
   });
 }
@@ -131,6 +129,6 @@ export function useForgetGroup() {
 }
 
 export function useDeleteOffsets(id: string) {
-  const after = useAfterWrite(id);
+  const after = useAfterWrite();
   return useMutation({ mutationFn: (r: OffsetDeleteRequest) => post<GroupWriteOutcome>(`/api/v1/groups/${seg(id)}/offsets/delete`, r), onSuccess: after });
 }

@@ -3,6 +3,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ApiFailure, post } from "@/api/client";
+import { afterWrite } from "@/api/topic-writes";
 import type { AclChoice } from "@/api/types/AclChoice";
 import type { AclCreateOutcome } from "@/api/types/AclCreateOutcome";
 import type { AclDeleteOutcome } from "@/api/types/AclDeleteOutcome";
@@ -53,7 +54,7 @@ function CreateBody({ kinds, operations, onDone }: { kinds: AclChoice[]; operati
       const out = await post<AclCreateOutcome>("/api/v1/access/acls/new", v);
       if (out.outcome === "created") {
         setMade(`${v.perm === "allow" ? "Allow" : "Deny"} ${v.principal} ${v.op} on ${v.type} ${v.name || "kafka-cluster"}`);
-        await qc.invalidateQueries({ queryKey: ["access"] });
+        await afterWrite(qc);
         return;
       }
       if (out.outcome === "invalid" && out.form.error) {
@@ -273,7 +274,7 @@ function DeleteAcl({ query, kinds, operations, onClose }: { query: string | unde
       const out = await post<AclDeleteOutcome>("/api/v1/access/acls/delete", body);
       if (out.outcome === "deleted") {
         setDeleted(true);
-        await qc.invalidateQueries({ queryKey: ["access"] });
+        await afterWrite(qc);
         return;
       }
       if (out.outcome === "gone") setGone(true);

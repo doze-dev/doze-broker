@@ -288,7 +288,7 @@ export function LabPage() {
   const h = r?.home;
   const refresh = () => {
     // The page and the guide (its recipes name what the broker has now).
-    void qc.invalidateQueries({ queryKey: ["lab"] });
+    void qc.invalidateQueries({ queryKey: adminKeys.lab });
   };
   const fail = (e: unknown) => toast.error(e instanceof ApiFailure ? e.message : String(e));
   const onSwitch = (id: number, on: boolean) => {

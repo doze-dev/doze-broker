@@ -2,7 +2,7 @@
 // from a fetch body. One connection; the caller reconnects (with `Last-Event-ID`) on its own schedule.
 import { untilStaying } from "../lib/leaving";
 import { basePath } from "./client";
-import { isClosed, markClosed } from "./closed";
+import { refusalOf } from "./closed";
 
 export type SseEvent = { event: string; id?: string; data: string };
 
@@ -39,15 +39,7 @@ export async function streamEvents(path: string, on: (e: SseEvent) => void, sign
   await untilStaying(signal);
   const res = await fetch(`${basePath}${path}`, { headers, credentials: "same-origin", signal, cache: "no-store" });
   if (!res.ok || !res.body) {
-    let message = `The console answered ${res.status}.`;
-    try {
-      const body = (await res.json()) as { message?: string };
-      if (body.message) message = body.message;
-      if (isClosed(body)) markClosed(body.message);
-    } catch {
-      // not JSON
-    }
-    throw Object.assign(new Error(message), { status: res.status });
+    throw Object.assign(new Error(await refusalOf(res)), { status: res.status });
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

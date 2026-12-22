@@ -7,6 +7,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon, FilterIcon, FlaskConicalIcon, NetworkIcon, RadioIcon, SearchIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { adminKeys } from "@/api/admin-pages";
 import { api } from "@/api/client";
 import { useLive } from "@/api/live";
 import type { LabResponse } from "@/api/types/LabResponse";
@@ -36,10 +37,15 @@ import { type Conn, TAPE_MOST, type TapeRow, TailStream, hold, merge, newCount, 
 import { type FilterBy, Tape } from "./tape";
 import { clockMs } from "./words";
 
-/** While a Lab rule is in force, the page says so and offers its rows. Read once with the
- * page (and on Refresh); never on the shared interval, which Live does not follow. */
+/** While a Lab rule is in force, the page says so and offers its rows. It reads the Lab's own answer, so a rule made or
+ * stopped in the Lab shows here at once; asked again with the page (and on Refresh), never on the shared interval,
+ * which Live does not follow. */
 function LabActive({ onShow, stamp }: { onShow: (rule: number) => void; stamp: number }) {
-  const q = useQuery({ queryKey: ["live", "lab-active", stamp], queryFn: ({ signal }) => api<LabResponse>("/api/v1/lab", {}, signal), staleTime: Infinity, placeholderData: keepPreviousData });
+  const q = useQuery({ queryKey: adminKeys.lab, queryFn: ({ signal }) => api<LabResponse>("/api/v1/lab", {}, signal), staleTime: Infinity, placeholderData: keepPreviousData });
+  const { refetch } = q;
+  useEffect(() => {
+    void refetch({ cancelRefetch: false });
+  }, [refetch, stamp]);
   const h = q.data?.home;
   if (!h || h.off || h.active.length === 0) return null;
   const first = h.active[0]!;

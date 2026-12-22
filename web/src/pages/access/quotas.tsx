@@ -3,6 +3,7 @@ import { GaugeIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ApiFailure, post } from "@/api/client";
+import { afterWrite } from "@/api/topic-writes";
 import type { AccessQuota } from "@/api/types/AccessQuota";
 import type { AccessQuotaClient } from "@/api/types/AccessQuotaClient";
 import type { AccessQuotas } from "@/api/types/AccessQuotas";
@@ -172,7 +173,7 @@ function SetBody({ onDone }: { onDone: () => void }) {
       const out = await post<QuotaOutcome>("/api/v1/access/quotas", body(values, false));
       if (out.outcome === "done") {
         setMade(true);
-        await qc.invalidateQueries({ queryKey: ["access"] });
+        await afterWrite(qc);
       } else setRefused(out.refused);
     } catch (e) {
       setFailure(e instanceof ApiFailure ? e.message : String(e));
@@ -329,7 +330,7 @@ function RemoveQuota({ query, onClose }: { query: string | undefined; onClose: (
       const out = await post<QuotaOutcome>("/api/v1/access/quotas", body(v, true));
       if (out.outcome === "done") {
         setGone(true);
-        await qc.invalidateQueries({ queryKey: ["access"] });
+        await afterWrite(qc);
       } else setRefused(out.refused);
     } catch (e) {
       setFailure(e instanceof ApiFailure ? e.message : String(e));
