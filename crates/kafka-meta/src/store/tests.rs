@@ -159,7 +159,7 @@ fn a_write_that_fails_leaves_the_topics_as_they_were() {
 }
 
 #[test]
-fn the_topics_version_changes_when_a_topic_is_made_or_removed_and_not_otherwise() {
+fn the_topics_version_changes_when_a_topic_is_made_or_removed_and_not_when_one_is_read() {
     let fs = disk();
     let store = open(&fs);
     let empty = store.topics_version();
@@ -172,6 +172,29 @@ fn the_topics_version_changes_when_a_topic_is_made_or_removed_and_not_otherwise(
     assert_eq!(store.topics_version(), one);
     store.delete_topic(&name("t")).unwrap();
     assert_ne!(store.topics_version(), one);
+}
+
+#[test]
+fn a_change_worked_out_from_a_topic_is_not_given_to_another_topic_made_under_its_name() {
+    let fs = disk();
+    let store = open(&fs);
+    let old = create(&store, "t").unwrap();
+    let kept = BTreeMap::from([("retention.ms".to_owned(), "5".to_owned())]);
+    // The change reaches the topic it was worked out from.
+    let changed = store
+        .update_topic_by_id(old.id, |t| t.with_config(kept.clone()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(changed.config, kept);
+    // The topic is deleted and made again: the name is the same, the topic is not.
+    store.delete_topic(&name("t")).unwrap();
+    let new = create(&store, "t").unwrap();
+    assert_ne!(new.id, old.id);
+    let late = store
+        .update_topic_by_id(old.id, |t| t.with_config(kept.clone()))
+        .unwrap();
+    assert!(late.is_none(), "the old topic is gone");
+    assert_eq!(store.topic(&name("t")), Some(new));
 }
 
 #[test]
