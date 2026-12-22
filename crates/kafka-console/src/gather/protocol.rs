@@ -1,6 +1,8 @@
 //! The classic consumer protocol's bytes as DescribeGroups hands them over: what a member subscribes to and what the leader
 //! assigned it. The broker has the same decoder, but it is private to the group machines, and the console reads through the
-//! protocol; so this is a second, small reader, held to the broker's own encoder by a test in `tests/live_groups.rs`.
+//! protocol; so this is a second, small reader. No test holds the two to each other: a change to the layout in one is
+//! made in the
+//! other by hand.
 //!
 //! Subscription: version `i16`, topics (`i32` count, each `i16` length and bytes), user data, and from version 1 the owned
 //! partitions. Assignment: version `i16`, topics each with partitions (`i32` count; name; `i32` count of `i32`s), user data.

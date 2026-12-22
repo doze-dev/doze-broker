@@ -1,9 +1,9 @@
 //! When a background task next has something to do on its own, so that it sleeps until then and no longer.
 //!
 //! The transaction coordinator's: abort a transaction that outlives its timeout, try again a decision whose markers could
-//! not be written, forget an id that has been idle for the expiry. It used to look every half second whatever there was,
-//! which was all of an idle broker's wake-ups (about four a second, measured); with no transactional id at all it does not
-//! wake. Every change to a transaction ([`Broker::update_txn`](crate::Broker)) sets the alarm to that transaction's next
+//! not be written, forget an id that has been idle for the expiry. With no transactional id at all it does not wake
+//! (`docs/port/weight.md` has the measurement). Every change to a transaction ([`Broker::update_txn`](crate::Broker))
+//! sets the alarm to that transaction's next
 //! step if that is sooner than the time set; a look over every transaction, when the alarm goes, sets it to the soonest.
 //!
 //! The share groups' (`crate::share`): the soonest an acquisition lock runs out. Set by every acquisition and renewal; with

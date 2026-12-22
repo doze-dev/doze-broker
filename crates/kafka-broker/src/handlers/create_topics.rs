@@ -30,7 +30,8 @@ struct Access {
 
 impl<F: Fs> Broker<F> {
     /// Creates each topic of the request, and answers once per name. One refused topic does not stop the
-    /// others. A topic the caller may not create is answered 29 before it is looked at, so a name that exists, or is
+    /// others. A topic the caller may not create is answered TOPIC_AUTHORIZATION_FAILED before it is looked at, so a name
+    /// that exists, or is
     /// invalid, is not revealed to it; those answers come last.
     ///
     /// Each topic's partitions are counted against the caller's controller mutation quota once the topic has passed every

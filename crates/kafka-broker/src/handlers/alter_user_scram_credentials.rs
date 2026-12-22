@@ -33,7 +33,8 @@ impl<F: Fs> Broker<F> {
     /// Applies the request as `ScramControlManager.alterCredentials` does, and answers with the deletions that
     /// happened, then the upsertions that happened, then the refusals.
     ///
-    /// The caller needs ALTER on the cluster; without it every user named, once, sorted, is answered 31 and nothing is
+    /// The caller needs ALTER on the cluster; without it every user named, once, sorted, is answered
+    /// CLUSTER_AUTHORIZATION_FAILED and nothing is
     /// done (the shape of `AlterUserScramCredentialsRequest.getErrorResponse`, without its long message). The
     /// whole request is one transaction, held under the lock that serialises changes, so two requests never start
     /// from the same snapshot. If the write fails, every operation that would have happened is answered

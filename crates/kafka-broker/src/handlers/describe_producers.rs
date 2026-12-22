@@ -18,7 +18,8 @@ use crate::{Broker, Caller, Outcome};
 impl<F: Fs> Broker<F> {
     /// The caller must be allowed to READ the topic. Each topic is judged in Kafka's order, before any partition is
     /// looked for: a name that cannot be a topic's, then READ, then whether the topic is there, so a topic the caller
-    /// may not read is 29 on each partition whether it exists or not (`KafkaApis.handleDescribeProducersRequest`).
+    /// may not read is TOPIC_AUTHORIZATION_FAILED on each partition whether it exists or not
+    /// (`KafkaApis.handleDescribeProducersRequest`).
     pub(crate) async fn describe_producers(
         &self,
         caller: &Caller,

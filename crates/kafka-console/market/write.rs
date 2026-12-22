@@ -30,7 +30,7 @@ pub struct Topic {
     pub written_ago_ms: Option<i64>,
 }
 
-/// The nine topics and twenty-one partitions of `kit/world.md`.
+/// The nine topics and twenty-one partitions of the Market fixture.
 pub const TOPICS: [Topic; 9] = [
     Topic {
         name: "orders",

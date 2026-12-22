@@ -79,8 +79,9 @@ impl<F: Fs> Broker<F> {
     /// with `--fsync-on-ack`.
     ///
     /// Before any batch is looked at the caller must be allowed: to WRITE the transactional id if any batch is
-    /// transactional (53 on every partition if not), and to WRITE each topic (29 on that topic's partitions if not,
-    /// before the topic is looked for). Produce asks for nothing else: an idempotent producer needs no
+    /// transactional (TRANSACTIONAL_ID_AUTHORIZATION_FAILED on every partition if not), and to WRITE each topic
+    /// (TOPIC_AUTHORIZATION_FAILED on that topic's partitions if not, before the topic is looked for). Produce asks for
+    /// nothing else: an idempotent producer needs no
     /// IDEMPOTENT_WRITE here (`KafkaApis.handleProduceRequest`).
     pub(crate) async fn produce(
         &self,

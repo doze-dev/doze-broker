@@ -34,7 +34,8 @@ fn holds_hidden_topic(guard: &Guard<'_>, group: &DescribedGroup) -> bool {
 impl<F: Fs> Broker<F> {
     /// Describes each group named, in the order Kafka answers (that of DescribeGroups).
     ///
-    /// A group the caller may not DESCRIBE is an entry with 30 and nothing else, ahead of the others. A group with a
+    /// A group the caller may not DESCRIBE is an entry with GROUP_AUTHORIZATION_FAILED and nothing else, ahead of the
+    /// others. A group with a
     /// member that holds or is to hold a topic the caller may not DESCRIBE is replaced by an entry of 29 with no members.
     /// The operations the caller may do to a group are given if the request asks.
     pub(crate) async fn consumer_group_describe(

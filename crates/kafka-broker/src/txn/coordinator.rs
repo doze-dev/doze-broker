@@ -223,7 +223,8 @@ impl<F: Fs> Broker<F> {
 
     /// Finishes what a stop left half done: a transaction whose decision was stored is carried out. One still open is
     /// left open, as in Kafka: its producer may be alive and retrying across the restart, and aborting it would fence
-    /// that producer for good. Its timeout runs from when it began, as it did before the stop (Kafka does the same), so one whose
+    /// that producer for good. Its timeout runs from when it began, as it did before the stop (Kafka does the same), so
+    /// one whose
     /// producer is gone is aborted by the sweeper.
     pub async fn recover_transactions(&self) {
         for entry in self.txns.all() {
@@ -398,7 +399,7 @@ impl<F: Fs> Broker<F> {
 }
 
 impl<F: Fs + Send + Sync + 'static> Broker<F> {
-    /// Looks at the transactions when one of them next has a step due (see the `txn::alarm` module), as long as the broker lives.
+    /// Looks at the transactions when one of them next has a step due (see `crate::alarm`), as long as the broker lives.
     /// Parked, with no timer, while there is no transactional id.
     pub fn start_transactions(self: &std::sync::Arc<Self>) -> tokio::task::JoinHandle<()> {
         let broker = std::sync::Arc::downgrade(self);

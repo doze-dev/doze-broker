@@ -66,7 +66,8 @@ impl<F: Fs> Broker<F> {
     /// DESCRIBE (see `guard.rs`).
     ///
     /// From v10 a topic is named by id: each id is turned into the name it stands for first, and one that stands for none
-    /// is 100 on each partition asked. The answer names each topic by its id; asked for every offset, a topic with no id
+    /// is UNKNOWN_TOPIC_ID on each partition asked. The answer names each topic by its id; asked for every offset, a
+    /// topic with no id
     /// (one deleted since its offsets were committed) is left out, as Kafka cannot write it.
     pub(crate) async fn offset_fetch(
         &self,
@@ -172,7 +173,8 @@ impl<F: Fs> Broker<F> {
 
     /// OffsetFetch v0, which Kafka 1.1 and 2.8 read from ZooKeeper (`KafkaApis.handleOffsetFetchRequest`): what
     /// OffsetCommit v0 stored there, and nothing any later version committed. Each partition of a topic the caller may not
-    /// describe is 29; of a topic or partition that does not exist, or that has nothing there, 3 (`UNKNOWN_PARTITION`);
+    /// describe is TOPIC_AUTHORIZATION_FAILED; of a topic or partition that does not exist, or that has nothing there, 3
+    /// (`UNKNOWN_PARTITION`);
     /// always with no metadata. Kafka 3 has no ZooKeeper: every partition asked is UNSUPPORTED_VERSION.
     fn answer_from_zookeeper(
         &self,

@@ -1,8 +1,9 @@
 //! Record batches, format v2: the unit Kafka stores, ships and acknowledges.
 //!
-//! A batch is a 61-byte header and the records. The log keeps batches verbatim and works from the header
-//! alone, so this module reads and checks the header and never decodes a record. Everything a broker may
-//! change inside a batch (its base offset, and under LogAppendTime its timestamp) is in the private `stamp` module.
+//! A batch is a 61-byte header and the records. The log keeps batches verbatim and works from the header. Records
+//! are decoded only where something needs them: to validate a Produce (`scan`), to show them (`look`), to find a time
+//! (`records`), to compact (`filter`) and to convert formats (`legacy`). Everything a broker may change inside a
+//! batch (its base offset, and under LogAppendTime its timestamp) is in the private `stamp` module.
 
 mod attributes;
 #[cfg(any(test, feature = "test-support"))]
@@ -142,7 +143,8 @@ impl Batch {
         Offset::new(self.header.base_offset)
     }
 
-    /// How many records the batch holds: at least one for a batch a client sent; a stored one may hold fewer than its offsets span.
+    /// How many records the batch holds: at least one for a batch a client sent; a stored one may hold fewer than its
+    /// offsets span.
     #[must_use]
     pub fn record_count(&self) -> u32 {
         u32::try_from(self.header.record_count).unwrap_or(0)

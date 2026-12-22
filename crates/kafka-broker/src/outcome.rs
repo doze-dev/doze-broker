@@ -1,3 +1,5 @@
+//! What a handled request asks of its connection: answer, say nothing, or close.
+
 use kafka_wire::api::Response;
 
 /// What the connection does after a request has been handled.

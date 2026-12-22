@@ -1,5 +1,5 @@
 //! A partition read for a consumer of Fetch v0 to v3, which reads message format v0 (Fetch v0 and v1) or v1 (v2 and
-//! v3), not the v2 batches the log holds (fetch.md F-OLD).
+//! v3), not the v2 batches the log holds.
 //!
 //! Kafka cuts what it reads of the log as a file slice: from the batch that holds the fetch offset, `partition_max_bytes`
 //! bytes, the last batch possibly cut short. Up to v2 that limit is hard, and a first batch larger than it comes back cut

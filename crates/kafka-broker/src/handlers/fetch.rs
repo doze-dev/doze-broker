@@ -109,7 +109,8 @@ impl<F: Fs> Broker<F> {
     }
 
     /// Finds every partition the request names, opening those that exist. A topic the caller may not read is
-    /// answered 29 on each of its partitions, before the topic is looked for (`KafkaApis.handleFetchRequest`).
+    /// answered TOPIC_AUTHORIZATION_FAILED on each of its partitions, before the topic is looked for
+    /// (`KafkaApis.handleFetchRequest`).
     async fn resolve_all<'a>(
         &self,
         version: i16,
@@ -169,7 +170,8 @@ impl<F: Fs> Broker<F> {
         index: i32,
     ) -> Place<F> {
         // A topic asked for by an id (the name is empty) that stands for none is UNKNOWN_TOPIC_ID; a partition the topic
-        // has not is UNKNOWN_TOPIC_OR_PARTITION however the topic was named (Kafka 4.4.0, `tools/wire-tail-oracle`, `fetch`).
+        // has not is UNKNOWN_TOPIC_OR_PARTITION however the topic was named (Kafka 4.4.0, `tools/wire-tail-oracle`,
+        // `fetch`).
         let Some(topic) = topic else {
             return Place::Error(if t.topic.0.is_empty() {
                 ResponseError::UnknownTopicId

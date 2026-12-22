@@ -1,4 +1,5 @@
-//! The group records kept for the offsets retention.
+//! The group records: what a group of each kind is rebuilt from after a restart (its kind, its epochs, a streams
+//! group's topology), and what the offsets retention reads to know when a group became empty.
 
 use kafka_wire::ids::GroupId;
 use redb::{ReadableDatabase, ReadableTable, TableError};

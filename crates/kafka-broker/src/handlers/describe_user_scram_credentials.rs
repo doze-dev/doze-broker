@@ -34,7 +34,8 @@ impl<F: Fs> Broker<F> {
     /// however many times and whether or not it exists; a name with no credential is RESOURCE_NOT_FOUND
     /// (`ScramImage.java:96-127`). Kafka's order is a hash map's; here it is the order of first appearance, or by name.
     ///
-    /// The caller needs DESCRIBE on the cluster. Without it the whole request is 31 and so is one entry for each name
+    /// The caller needs DESCRIBE on the cluster. Without it the whole request is CLUSTER_AUTHORIZATION_FAILED and so is
+    /// one entry for each name
     /// asked for (`DescribeUserScramCredentialsRequest.getErrorResponse`), with no message.
     pub(crate) fn describe_user_scram_credentials(
         &self,

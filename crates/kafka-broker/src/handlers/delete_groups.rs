@@ -16,7 +16,7 @@ impl<F: Fs> Broker<F> {
     /// its committed offsets, and one that is neither there nor has offsets is not found.
     ///
     /// A name asked twice is answered once, as Kafka de-duplicates the request first (KA:1431). The caller must be
-    /// allowed to DELETE each group. Those it is not are answered 30, after the rest.
+    /// allowed to DELETE each group. Those it is not are answered GROUP_AUTHORIZATION_FAILED, after the rest.
     pub(crate) async fn delete_groups(
         &self,
         caller: &Caller,
@@ -109,7 +109,8 @@ impl<F: Fs> Broker<F> {
                 }
                 Some(ResponseError::KafkaStorageError)
             }
-            // Gone from memory, recorded as having had members (the broker has started since), or with offsets: it was there.
+            // Gone from memory, recorded as having had members (the broker has started since), or with offsets: it was
+            // there.
             (outcome, Some(Ok((removed, had_record)))) => {
                 (outcome != Deleted::Gone && !had_record && removed == 0)
                     .then_some(ResponseError::GroupIdNotFound)

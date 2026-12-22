@@ -1,5 +1,5 @@
-//! Broker metadata: topics, the producer ids handed out, and the offsets groups have committed. (Transactions and
-//! ACLs join them as the phases that need them arrive.)
+//! Broker metadata in one database: topics, producer ids, committed offsets, group records, transactions, ACLs, SCRAM
+//! credentials, quotas, delegation tokens, share-group state and the schema registry's records.
 //!
 //! One redb database on the file seam of `kafka-storage`, so the simulated disk that crash-tests the logs
 //! crash-tests this too. The records are ours (a version byte and postcard), not redb's types.

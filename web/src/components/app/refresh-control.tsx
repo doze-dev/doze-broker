@@ -13,7 +13,7 @@ export function typing(e: KeyboardEvent): boolean {
   return !!t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.closest("[role=dialog],[role=listbox],[role=menu]") !== null);
 }
 
-/** The Refresh control of a data page (live-design.md): the time of the data on screen, the interval (Off by default, one
+/** The Refresh control of a data page: the time of the data on screen, the interval (Off by default, one
  * preference for every page, remembered), and a Refresh button (key `r`). The stamp changes only when new data arrived.
  *
  * `interval={false}`: the stamp and the button only, for a page whose Snapshot | Live tail switch owns its updates (Live, a

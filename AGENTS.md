@@ -120,3 +120,4 @@ merge queue, which runs every job, and `all-green` is the one required check. Ne
 - `docs/port/weight.md`: every weight number and why it moved.
 - `tools/ci-plan/README.md`: CI's plan and its rules; `web/README.md`: the console and its browser gate.
 - `vendor/kafka-protocol/PATCHES.md`, `interop/README.md`, `bench/kafka/README.md`.
+- A recording named in a comment is `tools/kafka-replay/recordings/<name>.json`.

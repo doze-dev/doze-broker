@@ -232,7 +232,7 @@ fn legacy_offsets(table: &[(i64, i64)], timestamp: i64, max: i32) -> Vec<i64> {
     out
 }
 
-/// A topic the caller may not describe: each partition asked is 29, with no timestamp or offset.
+/// A topic the caller may not describe: each partition asked is TOPIC_AUTHORIZATION_FAILED, with no timestamp or offset.
 fn not_described(t: &ListOffsetsTopic) -> ListOffsetsTopicResponse {
     let mut out = ListOffsetsTopicResponse::default();
     out.name = t.name.clone();

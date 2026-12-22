@@ -1,4 +1,4 @@
-//! The doze module face of doze-kafka (docs/port/modules/PLAN.md step 14): the same binary,
+//! The doze module face of doze-kafka: the same binary,
 //! started by doze as its kafka module, speaks module protocol 2 and plans itself as the engine.
 //!
 //! It is the module when it runs under the name a module release packages it as (`kafka-plugin`, how doze starts it,

@@ -1,7 +1,7 @@
 //! View-models: what a page says, as plain data. No HTML, no broker types, nothing a page could write with.
 //!
-//! A page is `fn(&Model) -> Markup`. Everything that decides what the person reads (which state of Home, whether the
-//! advertised address answers) is decided before, from real data, and arrives here as a value.
+//! The API serialises them and the React app draws them. Everything that decides what the person reads (which state of
+//! Home, whether the advertised address answers) is decided before, from real data, and arrives here as a value.
 
 mod config;
 mod connect;

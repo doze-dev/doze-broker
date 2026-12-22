@@ -1,6 +1,6 @@
 //! The words of the Config page that are made from a key and a value: the small line under a value (`7 days`, `8 MiB`,
 //! `no time limit`), the group a key is shown in, and the sentence under the page's name. Pure functions with tables of
-//! cases in `config_words/tests.rs`.
+//! cases in `words/config/tests.rs`.
 
 use crate::format::span_ms;
 use crate::model::{ConfigRow, ConfigSource, Span};

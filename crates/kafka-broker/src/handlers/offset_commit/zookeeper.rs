@@ -1,4 +1,4 @@
-//! OffsetCommit v0: the offsets Kafka 1.1 and 2.8 keep in ZooKeeper (groups.md G11).
+//! OffsetCommit v0: the offsets Kafka 1.1 and 2.8 keep in ZooKeeper.
 
 use kafka_auth::authz::Operation;
 use kafka_meta::Committed;
@@ -17,7 +17,8 @@ impl<F: Fs> Broker<F> {
     /// OffsetCommit v0, which Kafka 1.1 and 2.8 store in ZooKeeper (`KafkaApis.handleOffsetCommitRequest`): the group is not
     /// asked about the committer (v0 names neither member nor generation), only the offset is kept, apart from what later
     /// versions commit, and only OffsetFetch v0 reads it back (`MetaStore::commit_zk_offsets`). The group's READ is asked
-    /// (30 everywhere), then each topic's (29) and whether it exists (3), then the metadata's size (12). Kafka 3 runs without
+    /// (30 everywhere), then each topic's (29) and whether it exists (3), then the metadata's size (12). Kafka 3 runs
+    /// without
     /// ZooKeeper: a request with anything left to store is UNSUPPORTED_VERSION on every partition (its `requireZkOrThrow`
     /// fails the whole request), one with nothing left is answered with what refused it.
     pub(super) fn offset_commit_v0(&self, caller: &Caller, req: &OffsetCommitRequest) -> Outcome {

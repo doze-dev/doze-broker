@@ -30,7 +30,8 @@ impl<F: Fs> Broker<F> {
     /// (key type 1): a refusal is 30 or 53, with no broker, for the key (v4 and later) or at the top (before).
     ///
     /// A share partition's state (key type 2, `group:topicId:partition`) is asked for by brokers, from v6 (v5 and below
-    /// answer it INVALID_REQUEST): the caller needs CLUSTER_ACTION, else every key of the request is 31 (Kafka throws for
+    /// answer it INVALID_REQUEST): the caller needs CLUSTER_ACTION, else every key of the request is
+    /// CLUSTER_AUTHORIZATION_FAILED (Kafka throws for
     /// the request); a key not of that form is INVALID_REQUEST; any other is this broker, which keeps share groups'
     /// state itself (`KafkaApis.getCoordinator`).
     pub(crate) fn find_coordinator(
