@@ -16,6 +16,9 @@ pub(crate) struct Entry {
     /// The last reason the transaction's decision could not be carried out, so that it is logged once and not on every
     /// attempt.
     pub(crate) failure: Option<String>,
+    /// The partitions that have the marker of the decision being carried out, on disk: an attempt that follows one
+    /// that failed part way does not write theirs again. Empty when no decision is waiting to be carried out.
+    pub(crate) marked: Vec<(String, i32)>,
     /// Forgotten (the id expired): whoever still holds this entry must look the id up again.
     pub(crate) retired: bool,
 }
@@ -38,6 +41,7 @@ impl Txns {
                     Arc::new(RwLock::new(Entry {
                         rec,
                         failure: None,
+                        marked: Vec::new(),
                         retired: false,
                     })),
                 )
@@ -61,6 +65,7 @@ impl Txns {
             Arc::new(RwLock::new(Entry {
                 rec: TxnRecord::new(id),
                 failure: None,
+                marked: Vec::new(),
                 retired: false,
             }))
         }))
