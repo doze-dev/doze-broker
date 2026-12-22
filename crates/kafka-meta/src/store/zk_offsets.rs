@@ -6,7 +6,7 @@
 //! The table is absent from a database made before it, which reads take as none and the first write makes.
 
 use kafka_wire::ids::{GroupId, PartitionId, TopicName};
-use redb::{ReadableDatabase, TableDefinition, TableError};
+use redb::{ReadableDatabase, ReadableTable, TableDefinition, TableError};
 
 use super::MetaStore;
 use super::together::{Applied, Txn, Write};
@@ -22,6 +22,26 @@ fn key(group: &GroupId, topic: &TopicName, partition: PartitionId) -> Vec<u8> {
     k.push(0);
     k.extend_from_slice(&partition.get().to_be_bytes());
     k
+}
+
+/// Removes every v0 offset of `topic`, in the transaction that deletes the topic, so that a topic made again under the
+/// same name does not meet offsets from its past.
+pub(super) fn remove_topic(
+    txn: &redb::WriteTransaction,
+    topic: &TopicName,
+) -> Result<(), MetaError> {
+    let mut table = txn.open_table(ZK_OFFSETS)?;
+    let mut doomed: Vec<Vec<u8>> = Vec::new();
+    for entry in table.iter()? {
+        let (k, _) = entry?;
+        if super::offsets::split(k.value())?.1 == *topic {
+            doomed.push(k.value().to_vec());
+        }
+    }
+    for k in doomed {
+        table.remove(k.as_slice())?;
+    }
+    Ok(())
 }
 
 impl MetaStore {
@@ -130,6 +150,19 @@ mod tests {
         assert_eq!(store.zk_offset(&group, &name, p(0)).unwrap(), None);
         // Not an offset the group has committed by any later version.
         assert_eq!(store.offset(&group, &name, p(1)).unwrap(), None);
+        // Another topic's v0 offset, to see that it is left alone below.
+        let other = TopicName::parse("payments").unwrap();
+        store
+            .create_topic(
+                &other,
+                PartitionCount::new(1).unwrap(),
+                BTreeMap::new(),
+                &HashSet::new(),
+            )
+            .unwrap();
+        store
+            .commit_zk_offsets(&group, &[(other.clone(), p(0), 7)])
+            .unwrap();
         drop(store);
         let again = MetaStore::open(&fs, Path::new("/data")).unwrap();
         assert_eq!(
@@ -137,5 +170,17 @@ mod tests {
             Some(42),
             "kept across a restart"
         );
+        // A topic deleted and made again under its name does not meet the old topic's offset.
+        again.delete_topic(&name).unwrap();
+        again
+            .create_topic(
+                &name,
+                PartitionCount::new(2).unwrap(),
+                BTreeMap::new(),
+                &HashSet::new(),
+            )
+            .unwrap();
+        assert_eq!(again.zk_offset(&group, &name, p(1)).unwrap(), None);
+        assert_eq!(again.zk_offset(&group, &other, p(0)).unwrap(), Some(7));
     }
 }
