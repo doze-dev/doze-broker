@@ -122,59 +122,126 @@ pub(crate) async fn serve(
     // now, a start that fails (the Kafka address is taken, nobody can log in) as much as a stop that was asked for,
     // the broker is stopped cleanly and the note written again: without it the next start would check every
     // partition it opens as after a crash.
-    let served = async {
-        #[cfg(feature = "console")]
-        name_ids(recorder.as_deref(), &broker);
-        let acls = broker.acl_count();
-        stored_acls(&console, &console_listener, acl_default_allow, acls)?;
-        users_ready(&server)?;
-        // Asked to stop from now on means a clean stop: the handlers are registered before the broker says it is listening,
-        // because a signal that arrives between that line and a late registration would end the process by the default action.
-        let stop = stop_signal();
-        // A transaction whose decision was stored is carried out before anything new is taken.
-        broker.recover_transactions().await;
-        let running = Server::bind(server.clone(), Arc::clone(&broker))
-            .await
-            .with_context(|| format!("listening on {}", server.listen))?;
-        tracing::info!(addr = %running.local_addr(), "listening");
-        // The broker keeps its background tasks, and its shutdown ends them before it closes the partitions.
-        broker.start_background();
-        let beside = beside(&broker);
-        // The registry before the console: the console reads it in this process.
-        let (schemas, registry_status) = start_registry(registry_listener, &server, &broker)?;
-        #[cfg(not(feature = "console"))]
-        let _ = &registry_status;
-        #[cfg(feature = "console")]
-        let web = console_listener
-            .map(|bound| {
-                bound.serve(
-                    &console,
-                    &server,
-                    &running,
-                    &broker,
-                    (recorder, flags, lab, console_schemas(&registry_status)),
-                )
-            })
-            .transpose()
-            .context("starting the console")?;
-        stop.await;
-        tracing::info!("stopping");
-        stop_registry(schemas).await;
-        // The console first: nothing it shows or does outlives the broker it reads.
-        #[cfg(feature = "console")]
-        if let Some(web) = web {
-            web.shutdown().await;
-        }
-        running.shutdown().await;
-        // The tasks beside it hold the broker too: they go before it stops.
-        beside.iter().for_each(tokio::task::JoinHandle::abort);
-        anyhow::Ok(())
-    }
+    #[cfg(feature = "console")]
+    let tools = (recorder, flags, lab);
+    #[cfg(not(feature = "console"))]
+    let tools = ();
+    let listeners = (console_listener, registry_listener);
+    let served = serve_open(
+        &broker,
+        &server,
+        &console,
+        acl_default_allow,
+        listeners,
+        tools,
+    )
     .await;
     let stopped = broker.shutdown().await.context("stopping the broker");
     served.and(stopped)?;
     tracing::info!("stopped");
     Ok(())
+}
+
+/// The console's recorder, the table of flags it shows and the Lab's fault table, as `serve` made them.
+#[cfg(feature = "console")]
+type Tools = (
+    Option<Arc<kafka_console::Recorder>>,
+    Flags,
+    Option<Arc<kafka_server::fault::FaultTable>>,
+);
+/// A build without the console has none.
+#[cfg(not(feature = "console"))]
+type Tools = ();
+
+/// Serves an open broker until told to stop. Whatever it started is stopped when it returns, by a stop or by a failure
+/// to start; the broker itself is the caller's to stop.
+async fn serve_open(
+    broker: &Arc<Broker<RealFs>>,
+    server: &kafka_server::Config,
+    console: &crate::cli::Console,
+    acl_default_allow: bool,
+    (console_listener, registry_listener): (ConsoleBound, RegistryBound),
+    tools: Tools,
+) -> Result<()> {
+    #[cfg(feature = "console")]
+    let (recorder, flags, lab) = tools;
+    #[cfg(not(feature = "console"))]
+    let () = tools;
+    #[cfg(feature = "console")]
+    name_ids(recorder.as_deref(), broker);
+    opened(
+        broker,
+        server,
+        console,
+        &console_listener,
+        acl_default_allow,
+    )?;
+    // Asked to stop from now on means a clean stop: the handlers are registered before the broker says it is listening,
+    // because a signal that arrives between that line and a late registration would end the process by the default action.
+    let stop = stop_signal();
+    // A transaction whose decision was stored is carried out before anything new is taken.
+    broker.recover_transactions().await;
+    let running = Server::bind(server.clone(), Arc::clone(broker))
+        .await
+        .with_context(|| format!("listening on {}", server.listen))?;
+    tracing::info!(addr = %running.local_addr(), "listening");
+    // The broker keeps its background tasks, and its shutdown ends them before it closes the partitions.
+    broker.start_background();
+    let beside = beside(broker);
+    // What is started from here stands on the server: whether it ends by a stop or by failing to start, the server
+    // is stopped after it, so the broker is never stopped with the server still taking requests.
+    let beside_it = async {
+        // The registry before the console: the console reads it in this process.
+        let (schemas, registry_status) = start_registry(registry_listener, server, broker)?;
+        #[cfg(not(feature = "console"))]
+        let _ = &registry_status;
+        #[cfg(feature = "console")]
+        let web = console_listener
+            .map(|bound| {
+                let with = (recorder, flags, lab, console_schemas(&registry_status));
+                bound.serve(console, server, &running, broker, with)
+            })
+            .transpose()
+            .context("starting the console");
+        #[cfg(feature = "console")]
+        let failed = web.as_ref().err().is_some();
+        #[cfg(not(feature = "console"))]
+        let failed = false;
+        if !failed {
+            stop.await;
+            tracing::info!("stopping");
+        }
+        stop_registry(schemas).await;
+        // The console first: nothing it shows or does outlives the broker it reads.
+        #[cfg(feature = "console")]
+        if let Some(web) = web? {
+            web.shutdown().await;
+        }
+        anyhow::Ok(())
+    }
+    .await;
+    running.shutdown().await;
+    // The tasks beside it hold the broker too: they go before it stops.
+    beside.iter().for_each(tokio::task::JoinHandle::abort);
+    beside_it
+}
+
+/// What is known only once the data is open, and can refuse the start: ACLs stored there against a console on the
+/// network, and whether anybody can log in.
+fn opened(
+    broker: &Broker<RealFs>,
+    server: &kafka_server::Config,
+    console: &crate::cli::Console,
+    console_listener: &ConsoleBound,
+    acl_default_allow: bool,
+) -> Result<()> {
+    stored_acls(
+        console,
+        console_listener,
+        acl_default_allow,
+        broker.acl_count(),
+    )?;
+    users_ready(server)
 }
 
 /// The tasks that hold the broker beside the server: the test control socket, if one is asked for, and the health report
