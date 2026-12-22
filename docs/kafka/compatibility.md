@@ -67,6 +67,21 @@ At `--kafka-version 4`:
   not Kafka's 3 s.
 - **Open by default.** With no ACLs, everything is allowed (`--acl-default allow`); Kafka's own default is to deny.
   `--acl-default deny` behaves as Kafka does. See [Security](security.md).
+- **A group's members are not kept across a stop.** The group, its epochs and its committed offsets are; a member of
+  the last run is answered UNKNOWN_MEMBER_ID and joins again, as it would after a Kafka
+  coordinator lost its session. doze stops the broker when you sleep or restart the instance, so
+  a consumer left running across that sees one rebalance.
+- **A producer's sequence numbers are remembered from the end of the log.** When a partition is opened again (after a
+  restart, or after it was closed for being idle), producer state is rebuilt from the last 16 MiB of its log, rounded
+  up to whole segments; a log that has held a transaction is read from its start. An idempotent producer whose last
+  batch lies further back than that is taken for a new one: a retry of that batch would be written twice, and a
+  transactional producer could be answered OUT_OF_ORDER_SEQUENCE_NUMBER. Kafka keeps producer snapshots and has no
+  such window. A producer retries within its delivery timeout (two minutes by default), so this needs more than
+  16 MiB written to one partition between a batch and its retry.
+- **`segment.ms` counts from the broker's clock.** A segment's age runs from when its first batch was written, not
+  from that batch's timestamp as in Kafka. After a partition is opened again the age runs from the segment's last
+  write, so a topic written to rarely, and closed for being idle in between, rolls on `segment.bytes` and not on
+  `segment.ms`; its retention and compaction wait for that roll.
 - **Topics are created on first use** (`--auto-create-topics`, on by default, with 1 partition), as Kafka's broker
   default is.
 
