@@ -313,10 +313,11 @@ impl Group {
                 if hb.epoch == 0
                     && matches!(&self.kind, Kind::Classic(m) if m.member_count() == 0) =>
             {
+                // Whether it was taken is read off the group after the step, not worked out beside it: the step is the
+                // one that decides.
                 let mut new = StreamsGroup::new();
-                let taken = new.would_seat(&hb, &source.topics());
                 let out = step_streams(&mut new, Event::StreamsHeartbeat(token, hb), now, source);
-                if taken {
+                if new.member_count() > 0 {
                     self.kind = Kind::Streams(new);
                 }
                 out
