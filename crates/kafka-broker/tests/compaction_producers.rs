@@ -103,7 +103,7 @@ async fn a_producers_last_batch_is_kept_though_its_records_are_not_so_a_retry_af
         0
     );
     filler(&rig, 20).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert!(!keys(&rig).await.is_empty());
     let end = rig.list_offset(7, "c", 0, -1).await.offset;
     let again = open_on(rig.fs.process_restart());
@@ -156,7 +156,7 @@ async fn the_records_of_an_aborted_transaction_are_cleaned_away_and_a_committed_
     assert_eq!(rig.end_txn("tc", committed, true).await, 0);
     filler(&rig, 40).await;
     assert!(keys(&rig).await.contains(&"lost".to_owned()));
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let after = keys(&rig).await;
     assert!(!after.iter().any(|k| k.starts_with("lost")), "{after:?}");
     assert!(after.contains(&"kept".to_owned()));
@@ -177,7 +177,7 @@ async fn a_transaction_still_open_holds_cleaning_back_and_what_is_below_it_is_cl
     assert_eq!(produce_txn_batch(&rig, "open", b).await.error_code, 0);
     filler(&rig, 30).await;
     let before = keys(&rig).await.len();
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let after = offsets_and_keys(&rig).await;
     assert!(
         after.len() < before,
@@ -221,7 +221,7 @@ async fn an_aborted_transactions_record_for_a_key_does_not_take_the_committed_va
     assert_eq!(produce_txn_batch(&rig, "ta", b).await.error_code, 0);
     assert_eq!(rig.end_txn("ta", aborted, false).await, 0);
     filler(&rig, 40).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let after = keys(&rig).await;
     assert!(after.contains(&"k".to_owned()), "k is gone: {after:?}");
     let got = offsets_and_keys(&rig).await;
@@ -258,13 +258,13 @@ async fn an_aborted_transaction_is_forgotten_once_cleaning_has_taken_all_its_rec
         "told of it while its records are there"
     );
     filler(&rig, 40).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert!(
         !keys(&rig).await.contains(&"k".to_owned()),
         "its record is gone"
     );
     filler(&rig, 40).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert_eq!(
         told_aborted(&rig).await,
         0,

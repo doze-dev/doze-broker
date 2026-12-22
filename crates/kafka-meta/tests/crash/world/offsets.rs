@@ -22,7 +22,7 @@ pub(crate) struct Offsets {
 }
 
 impl Model {
-    pub(super) fn check_offsets(&self, store: &MetaStore) -> Result<(), String> {
+    pub(super) fn sweep_offsets(&self, store: &MetaStore) -> Result<(), String> {
         let gid = |g: &str| GroupId::parse(g).unwrap();
         for ((group, topic, partition), want) in &self.offsets.acked {
             let got = store

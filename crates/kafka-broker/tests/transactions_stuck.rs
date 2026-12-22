@@ -55,7 +55,7 @@ async fn a_decision_one_partition_cannot_take_is_written_once_to_the_partitions_
     let after_first = end_of(&rig, 0).await;
     // The coordinator tries again, as it does twice a second, and so does the client.
     for _ in 0..3 {
-        rig.broker.check_transactions().await;
+        rig.broker.sweep_transactions().await;
         assert_ne!(rig.end_txn("tx", tx, true).await, 0);
     }
     assert_eq!(

@@ -32,7 +32,7 @@ async fn a_topic_over_its_retention_bytes_loses_its_oldest_segments_and_a_reader
  {
     let rig = filled(&[("retention.bytes", "5000")]).await;
     assert_eq!(rig.list_offset(7, "t", 0, -2).await.offset, 0);
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     let start = rig.list_offset(7, "t", 0, -2).await.offset;
     assert!(start > 0 && start < 600, "the start moved to {start}");
     assert_eq!(
@@ -64,12 +64,12 @@ async fn a_topic_over_its_retention_bytes_loses_its_oldest_segments_and_a_reader
 #[tokio::test]
 async fn a_topic_with_no_bound_keeps_everything_and_one_whose_age_is_up_loses_what_is_older() {
     let rig = filled(&[]).await;
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     assert_eq!(rig.list_offset(7, "t", 0, -2).await.offset, 0, "no bound");
     // The records are stamped with a time long ago: retention.ms of a second finds every segment too old, the active
     // one too (it is rolled first, so the partition has one to write to).
     let old = filled(&[("retention.ms", "1000")]).await;
-    old.broker.check_logs().await;
+    old.broker.sweep_logs().await;
     assert_eq!(old.list_offset(7, "t", 0, -2).await.offset, 600);
     assert_eq!(old.produce(-1, "t", 0, records(10)).await.error_code, 0);
     assert_eq!(old.list_offset(7, "t", 0, -1).await.offset, 610);
@@ -79,7 +79,7 @@ async fn a_topic_with_no_bound_keeps_everything_and_one_whose_age_is_up_loses_wh
 async fn a_bound_of_no_bytes_takes_the_active_segment_too_and_the_partition_goes_on_from_where_it_was()
  {
     let rig = filled(&[("retention.bytes", "0")]).await;
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     assert_eq!(rig.list_offset(7, "t", 0, -2).await.offset, 600);
     assert_eq!(rig.list_offset(7, "t", 0, -1).await.offset, 600);
     assert_eq!(rig.produce(-1, "t", 0, records(10)).await.error_code, 0);

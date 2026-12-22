@@ -50,7 +50,7 @@ async fn queued_behind_expiry(add: bool) {
     let r = Arc::clone(&rig);
     let held = tokio::spawn(async move { r.ask(9, Request::Produce(plain_with_txn_id())).await });
     let r = Arc::clone(&rig);
-    let sweep = tokio::spawn(async move { r.broker.check_transactions().await });
+    let sweep = tokio::spawn(async move { r.broker.sweep_transactions().await });
     let r = Arc::clone(&rig);
     let second = tokio::spawn(async move {
         if add {

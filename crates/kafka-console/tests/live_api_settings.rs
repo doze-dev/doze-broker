@@ -83,7 +83,7 @@ async fn without_a_recorder_or_a_round_the_settings_answer_names_none() {
         );
     }
     w.fill("compacted.levels", 60, 5).await;
-    w.broker.check_cleaner().await;
+    w.broker.clean_logs().await;
     support_groups::commit(&w, "analytics", "orders", &[(0, 0)]).await;
     let v = settings(&support_live::router(&w, &recorder)).await;
     let speaking = v["profile"]["speaking"].as_array().unwrap();

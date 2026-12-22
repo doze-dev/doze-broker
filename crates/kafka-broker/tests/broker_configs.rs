@@ -251,7 +251,7 @@ async fn a_topic_changed_while_open_rolls_and_is_trimmed_by_what_it_was_changed_
     for _ in 0..60 {
         assert_eq!(rig.produce(-1, "t", 0, records(10)).await.error_code, 0);
     }
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     let start = rig.list_offset(7, "t", 0, -2).await.offset;
     assert!(start > 0, "the start moved to {start}");
 }
@@ -275,6 +275,6 @@ async fn a_segment_size_set_for_the_broker_reaches_a_partition_that_is_already_o
     for _ in 0..20_000 {
         assert_eq!(rig.produce(-1, "t", 0, records(10)).await.error_code, 0);
     }
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     assert!(rig.list_offset(7, "t", 0, -2).await.offset > 0);
 }

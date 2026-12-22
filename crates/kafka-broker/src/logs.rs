@@ -16,7 +16,7 @@ impl<F: Fs> Broker<F> {
     /// partition, does the deleting, and closed again after if the sweep was what opened it. A partition whose last pass said
     /// nothing could go before a time still to come, and that has not changed since, is not opened at all (an age bound
     /// takes the oldest segment first, and a size bound moves only with writes; see `partitions::upkeep`).
-    pub async fn check_logs(&self) {
+    pub async fn sweep_logs(&self) {
         let now = TimestampMs::now();
         let mut note = crate::log_notes::PassNote {
             at_ms: now.get(),
@@ -136,7 +136,7 @@ impl<F: Fs> Broker<F> {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };
-                broker.check_logs().await;
+                broker.sweep_logs().await;
             }
         })
     }

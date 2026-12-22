@@ -164,9 +164,9 @@ func (t *processTarget) CheckOffsets() {
 	}
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(30 * time.Second))
-	fmt.Fprint(c, "check-offsets\n")
+	fmt.Fprint(c, "sweep-offsets\n")
 	buf := make([]byte, 3)
 	if n, _ := c.Read(buf); string(buf[:n]) != "ok\n" {
-		panic("conformance: the broker did not answer check-offsets")
+		panic("conformance: the broker did not answer sweep-offsets")
 	}
 }

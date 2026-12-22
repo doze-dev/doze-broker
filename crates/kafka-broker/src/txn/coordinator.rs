@@ -242,7 +242,7 @@ impl<F: Fs> Broker<F> {
     /// One look at the transactions: a decision that could not be carried out is carried out when it can be, and an open
     /// transaction past its timeout is aborted, which raises the epoch so that a producer that was only slow finds
     /// itself fenced instead of writing into a transaction that is already decided.
-    pub async fn check_transactions(&self) {
+    pub async fn sweep_transactions(&self) {
         self.expire_txn_ids().await;
         for entry in self.txns.all() {
             let (decided, expired) = {
@@ -434,7 +434,7 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
                 };
                 broker.woke();
                 broker.txn_alarm.clear();
-                broker.check_transactions().await;
+                broker.sweep_transactions().await;
                 broker.schedule_transactions().await;
             }
         })

@@ -50,7 +50,7 @@ doze-kafka --listen 127.0.0.1:<port> --data-dir <dir>/data --meta-db <dir>/meta.
 ```
 
 with `DOZE_ZONE=off` and the test knobs `DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL`, `DOZE_KAFKA_TEST_OFFSETS_CHECK_INTERVAL`
-and `DOZE_KAFKA_TEST_CONTROL` (a unix socket; `check-offsets` applies the offsets retention now). The Rust binary reads
+and `DOZE_KAFKA_TEST_CONTROL` (a unix socket; `sweep-offsets` applies the offsets retention now). The Rust binary reads
 `DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL` and `DOZE_KAFKA_TEST_CONTROL` in every build and derives its check interval from
 `--offsets-retention`, so it ignores `DOZE_KAFKA_TEST_OFFSETS_CHECK_INTERVAL`. Its output goes to `broker.log` in the
 scenario's directory. SIGTERM must stop it within ten seconds.

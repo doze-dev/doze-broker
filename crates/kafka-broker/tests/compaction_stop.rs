@@ -51,7 +51,7 @@ async fn a_stop_while_a_round_is_running_makes_the_round_give_up_before_it_has_m
     large_log(&rig).await;
     let before = rig.fs.trace().len();
     // The round is asked for first and the stop comes while its plan is made: the round must see the stop when it begins.
-    let ((), stopped) = tokio::join!(rig.broker.check_cleaner(), rig.broker.shutdown());
+    let ((), stopped) = tokio::join!(rig.broker.clean_logs(), rig.broker.shutdown());
     stopped.unwrap();
     assert_eq!(
         tmp_files_made(&rig, before),
@@ -73,7 +73,7 @@ async fn the_same_round_without_a_stop_makes_files_and_puts_them_in_place() {
     let rig = rig();
     large_log(&rig).await;
     let before = rig.fs.trace().len();
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert!(
         tmp_files_made(&rig, before) > 32,
         "a round of a large log makes a file per segment"

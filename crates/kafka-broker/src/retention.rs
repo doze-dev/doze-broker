@@ -58,7 +58,7 @@ impl<F: Fs> Broker<F> {
 
     /// Looks at every group's committed offsets once, now: those that have outlived the retention are forgotten, and a
     /// group left with no members and no offsets is forgotten with them.
-    pub async fn check_offsets(&self) {
+    pub async fn sweep_offsets(&self) {
         let now_ms = TimestampMs::now().get();
         let retention_ms =
             i64::try_from(self.config.offsets_retention.as_millis()).unwrap_or(i64::MAX);
@@ -150,7 +150,7 @@ impl<F: Fs> Broker<F> {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };
-                broker.check_offsets().await;
+                broker.sweep_offsets().await;
             }
         })
     }

@@ -26,7 +26,7 @@ async fn an_id_with_no_open_transaction_is_forgotten_after_the_expiry_and_one_wi
     let busy = rig.init_txn("busy", 60_000).await.unwrap();
     rig.add_partitions("busy", busy, "t", &[0]).await;
     tokio::time::sleep(EXPIRY * 2).await;
-    rig.broker.check_transactions().await;
+    rig.broker.sweep_transactions().await;
     // Forgotten: a producer using the old identity is not known, and the id is made afresh for the next to ask.
     assert_eq!(rig.end_txn("idle", idle, true).await, 49);
     assert_eq!(rig.end_txn("done", done, true).await, 49);
@@ -51,6 +51,6 @@ async fn an_id_that_is_used_again_does_not_expire_under_its_new_owner() {
     let second = rig.init_txn("tx", 60_000).await.unwrap();
     assert_eq!(second.producer, first.producer);
     tokio::time::sleep(EXPIRY * 3 / 4).await;
-    rig.broker.check_transactions().await;
+    rig.broker.sweep_transactions().await;
     assert_eq!(rig.end_txn("tx", second, true).await, 48, "still there");
 }

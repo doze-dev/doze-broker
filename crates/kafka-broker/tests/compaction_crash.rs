@@ -69,7 +69,7 @@ fn holds(seen: &[(i64, String)], what: &str) {
 async fn a_stop_at_any_file_operation_of_a_round_loses_nothing_and_the_round_run_again_finishes() {
     let clean = world().await;
     let before = clean.fs.ops();
-    clean.broker.check_cleaner().await;
+    clean.broker.clean_logs().await;
     let steps = clean.fs.ops() - before;
     let want = served(&clean, 60).await;
     assert!(
@@ -92,7 +92,7 @@ async fn a_stop_at_any_file_operation_of_a_round_loses_nothing_and_the_round_run
         for end in ends(stop) {
             let rig = world().await;
             rig.fs.halt_after(stop);
-            rig.broker.check_cleaner().await;
+            rig.broker.clean_logs().await;
             let disk = end.map_or_else(|| rig.fs.process_restart(), |cut| rig.fs.power_cut(cut));
             let what = format!("stop {stop}/{steps}, {end:?}");
             let again = open_on(disk);
@@ -103,7 +103,7 @@ async fn a_stop_at_any_file_operation_of_a_round_loses_nothing_and_the_round_run
                 0,
                 "{what}: takes writes"
             );
-            again.broker.check_cleaner().await;
+            again.broker.clean_logs().await;
             let finished = served(&again, 61).await;
             holds(&finished, &format!("{what}, cleaned again"));
         }

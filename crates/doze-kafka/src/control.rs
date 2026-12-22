@@ -1,4 +1,4 @@
-//! A test control: with `DOZE_KAFKA_TEST_CONTROL` naming a unix socket, the line `check-offsets` applies the offsets
+//! A test control: with `DOZE_KAFKA_TEST_CONTROL` naming a unix socket, the line `sweep-offsets` applies the offsets
 //! retention now and is answered `ok` once it has. The conformance harness uses it to make an expiry happen when it
 //! says rather than when the clock does. Not there on other systems, and not there unless the variable is set.
 
@@ -41,8 +41,8 @@ pub(crate) fn serve(broker: &Arc<Broker<RealFs>>) -> Option<tokio::task::JoinHan
                 let (read, mut write) = stream.into_split();
                 let mut lines = BufReader::new(read).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
-                    if line.trim() == "check-offsets" {
-                        broker.check_offsets().await;
+                    if line.trim() == "sweep-offsets" {
+                        broker.sweep_offsets().await;
                         if write.write_all(b"ok\n").await.is_err() {
                             break;
                         }

@@ -67,7 +67,7 @@ async fn a_compacted_topic_keeps_the_latest_record_of_each_key_at_its_own_offset
     fill(&rig, 60, 5).await;
     let before = everything(&rig, "c").await;
     assert_eq!(before.len(), 60);
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let after = everything(&rig, "c").await;
     assert_eq!(
         rig.list_offset(7, "c", 0, -1).await.offset,
@@ -107,7 +107,7 @@ async fn a_topic_that_does_not_compact_is_left_as_it_is_and_one_that_only_compac
     let rig = rig();
     rig.create(vec![compacted("delete")], false).await;
     fill(&rig, 40, 3).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert_eq!(
         everything(&rig, "c").await.len(),
         40,
@@ -117,7 +117,7 @@ async fn a_topic_that_does_not_compact_is_left_as_it_is_and_one_that_only_compac
     let t = with_config(compacted("compact"), "retention.bytes", "100");
     rig.create(vec![t], false).await;
     fill(&rig, 40, 3).await;
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     assert_eq!(
         rig.list_offset(7, "c", 0, -2).await.offset,
         0,
@@ -128,12 +128,12 @@ async fn a_topic_that_does_not_compact_is_left_as_it_is_and_one_that_only_compac
     let t = with_config(compacted("compact,delete"), "retention.bytes", "300");
     rig.create(vec![t], false).await;
     fill(&rig, 60, 40).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert!(
         everything(&rig, "c").await.len() < 60,
         "compact,delete compacts"
     );
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     assert!(
         rig.list_offset(7, "c", 0, -2).await.offset > 0,
         "retention applied"
@@ -166,7 +166,7 @@ async fn a_deletion_is_served_until_its_time_and_then_it_and_the_record_it_delet
         0
     );
     fill(&rig, 30, 5).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let first = everything(&rig, "c").await;
     assert!(
         first.iter().any(|r| r.1 == "gone" && r.2),
@@ -179,7 +179,7 @@ async fn a_deletion_is_served_until_its_time_and_then_it_and_the_record_it_delet
     // Its time (a millisecond) has passed; more arrives, and the next round takes it.
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     fill(&rig, 30, 5).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert!(
         !everything(&rig, "c").await.iter().any(|r| r.1 == "gone"),
         "gone with its deletion"
@@ -191,7 +191,7 @@ async fn what_cleaning_left_is_what_a_restarted_broker_serves() {
     let rig = rig();
     rig.create(vec![compacted("compact")], false).await;
     fill(&rig, 60, 5).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let served = everything(&rig, "c").await;
     let again = open_on(rig.fs.process_restart());
     assert_eq!(everything(&again, "c").await, served);
@@ -201,7 +201,7 @@ async fn what_cleaning_left_is_what_a_restarted_broker_serves() {
         let one = keyed(&[(&format!("k{}", i % 5), Some("new"))]);
         assert_eq!(again.produce(-1, "c", 0, one).await.error_code, 0);
     }
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
     assert_eq!(again.list_offset(7, "c", 0, -1).await.offset, 90);
 }
 
@@ -245,7 +245,7 @@ async fn min_compaction_lag_ms_keeps_records_that_young_from_being_cleaned() {
             let one = keyed_now(&format!("k{}", i % 5), &format!("v{i}"));
             assert_eq!(rig.produce(-1, "c", 0, one).await.error_code, 0);
         }
-        rig.broker.check_cleaner().await;
+        rig.broker.clean_logs().await;
         let left = everything(&rig, "c").await.len();
         assert_eq!(left < 60, cleaned, "lag {lag}: {left} records left");
     }
@@ -262,7 +262,7 @@ async fn max_compaction_lag_ms_forces_a_round_the_dirty_ratio_would_not() {
         ]);
         rig.create(vec![t], false).await;
         fill(&rig, 60, 5).await;
-        rig.broker.check_cleaner().await;
+        rig.broker.clean_logs().await;
         let left = everything(&rig, "c").await.len();
         assert_eq!(left < 60, cleaned, "max lag {max_lag}: {left} records left");
     }
@@ -291,7 +291,7 @@ async fn delete_retention_ms_is_how_long_a_deletion_is_kept_after_it_is_cleaned(
     );
     for _ in 0..3 {
         fill(&rig, 30, 5).await;
-        rig.broker.check_cleaner().await;
+        rig.broker.clean_logs().await;
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     let after = everything(&rig, "c").await;
@@ -308,7 +308,7 @@ async fn a_log_of_many_segments_is_cleaned_whole_though_the_writer_takes_it_a_fe
     // Segments of a kilobyte hold about a dozen of these: well over the number put in place in one go.
     fill(&rig, 800, 5).await;
     let before = everything(&rig, "c").await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let after = everything(&rig, "c").await;
     for k in 0..5 {
         let key = format!("k{k}");
@@ -327,7 +327,7 @@ async fn a_log_of_many_segments_is_cleaned_whole_though_the_writer_takes_it_a_fe
             .error_code,
         0
     );
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     assert_eq!(rig.list_offset(7, "c", 0, -1).await.offset, 801);
 }
 
@@ -352,7 +352,7 @@ async fn the_cleaner_does_not_leave_open_the_partitions_it_opened_only_to_look()
     }
     let again = open_on(rig.fs.process_restart());
     assert_eq!(again.broker.open_partitions(), 0);
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
     assert_eq!(
         again.broker.open_partitions(),
         0,
@@ -366,6 +366,6 @@ async fn the_cleaner_does_not_leave_open_the_partitions_it_opened_only_to_look()
             .error_code,
         0
     );
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
     assert_eq!(again.broker.open_partitions(), 1);
 }

@@ -60,19 +60,19 @@ async fn a_group_that_never_had_a_member_loses_each_offset_after_the_retention_f
     let rig = rig(RETENTION).await;
     rig.commit_offsets(8, "solo", "", -1, &[("t", 0, 1, None)])
         .await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert_eq!(committed(&rig, "solo").await, ["t"], "not yet");
     past_the_retention().await;
     rig.commit_offsets(8, "solo", "", -1, &[("u", 0, 2, None)])
         .await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert_eq!(
         committed(&rig, "solo").await,
         ["u"],
         "the old one went, the new one stays"
     );
     past_the_retention().await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert!(committed(&rig, "solo").await.is_empty());
     assert!(
         rig.list_groups(&[], &[]).await.is_empty(),
@@ -87,7 +87,7 @@ async fn a_group_with_members_keeps_what_it_subscribes_to_and_loses_the_rest_by_
     rig.commit_offsets(8, "g", &id, 1, &[("t", 0, 1, None), ("u", 0, 2, None)])
         .await;
     past_the_retention().await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert_eq!(committed(&rig, "g").await, ["t"]);
 }
 
@@ -100,13 +100,13 @@ async fn an_emptied_group_keeps_its_offsets_for_the_retention_from_the_moment_it
     // The offset is older than the retention by the time the member leaves; the group is not.
     past_the_retention().await;
     rig.leave(3, "g", &[&id]).await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert_eq!(committed(&rig, "g").await, ["t"], "emptied just now");
     // A commit into the empty group does not extend it.
     rig.commit_offsets(8, "g", "", -1, &[("u", 0, 9, None)])
         .await;
     past_the_retention().await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert!(
         committed(&rig, "g").await.is_empty(),
         "all of it went with the group's retention"
@@ -141,7 +141,7 @@ async fn a_restart_changes_none_of_this_and_the_emptied_group_is_listed_as_what_
         "consumer"
     );
     past_the_retention().await;
-    after.broker.check_offsets().await;
+    after.broker.sweep_offsets().await;
     assert!(
         committed(&after, "g").await.is_empty(),
         "emptied before the restart, expired after"
@@ -164,7 +164,7 @@ async fn a_group_that_had_members_when_the_broker_stopped_is_taken_to_have_them_
     // Killed with the member there: the session was ten seconds.
     let after = open_on_with(rig.fs.process_restart(), config(RETENTION));
     past_the_retention().await;
-    after.broker.check_offsets().await;
+    after.broker.sweep_offsets().await;
     assert_eq!(
         committed(&after, "g").await,
         ["t"],
@@ -180,7 +180,7 @@ async fn a_retention_of_zero_keeps_offsets_for_ever_but_a_group_with_nothing_is_
     let id = member(&rig, "g", &["t"]).await;
     rig.leave(3, "g", &[&id]).await;
     past_the_retention().await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert_eq!(committed(&rig, "solo").await, ["t"]);
     assert_eq!(
         rig.describe_groups(&["g"]).await.groups[0]
@@ -218,7 +218,7 @@ async fn a_group_that_has_only_issued_an_id_is_not_forgotten_before_the_client_c
         .await;
     assert_eq!(first.error_code, 79, "told to come back with the id");
     past_the_retention().await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     let id = first.member_id.to_string();
     let joined = rig
         .join(4, join_request("g", &id, None, &[("range", &meta)]))
@@ -250,7 +250,7 @@ async fn a_join_that_is_refused_does_not_keep_an_emptied_groups_offsets_for_ever
         79
     );
     past_the_retention().await;
-    rig.broker.check_offsets().await;
+    rig.broker.sweep_offsets().await;
     assert!(
         committed(&rig, "g").await.is_empty(),
         "the group stayed empty, so its offsets went"
@@ -263,7 +263,7 @@ async fn a_group_recorded_as_having_members_is_not_forgotten_by_the_first_sweep_
     member(&rig, "g", &["t"]).await; // no offsets
     let after = open_on_with(rig.fs.process_restart(), config(RETENTION));
     past_the_retention().await;
-    after.broker.check_offsets().await;
+    after.broker.sweep_offsets().await;
     // Its member may still come back: it is listed, as the empty group it is taken to be, until their session has run out.
     assert_eq!(
         after.list_groups(&[], &[]).await,
