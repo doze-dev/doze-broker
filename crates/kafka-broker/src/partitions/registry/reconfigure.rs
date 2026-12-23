@@ -101,8 +101,7 @@ mod tests {
     }
 
     /// A partition whose open is under way when its topic's config changes is given the change when it is next asked
-    /// for, however long the open took: nothing gives up on it. (It used to be waited for a second, then left with the
-    /// config it read before the change.)
+    /// for, however long the open took: nothing gives up on it.
     #[tokio::test(start_paused = true)]
     async fn a_change_made_while_a_partition_opens_reaches_it_however_long_the_open_takes() {
         let (partitions, topic, meta, _) = setup_full(|_| {}, 1);

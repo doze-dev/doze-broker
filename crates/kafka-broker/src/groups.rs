@@ -1,4 +1,5 @@
-//! Consumer groups: each group is a state machine ([`machine`]) run by a task ([`actor`]); the registry finds it.
+//! Groups of all four kinds (classic, consumer, share, streams). Each group is owned by one task ([`actor`]); the
+//! registry finds it. [`machine`] is the classic group, and holds the types every kind's step shares.
 
 mod actor;
 mod consumer;

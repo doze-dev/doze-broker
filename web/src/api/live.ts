@@ -18,6 +18,8 @@ export const liveKeys = {
   first: ["live-first"] as const,
   topicWire: (t: string) => ["live-topic-wire", t] as const,
   groupWire: (g: string, q: string) => ["live-group-wire", g, q] as const,
+  /** Every `groupWire` of one group, whatever its query. */
+  groupWireOf: (g: string) => ["live-group-wire", g] as const,
 };
 
 const useInterval = usePollInterval;

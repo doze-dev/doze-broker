@@ -24,9 +24,7 @@ use kafka_wire::text;
 /// An ACL as DescribeAcls lists it: type, name, pattern, principal, host, operation, permission.
 pub type Entry = (i8, String, i8, String, String, i8, i8);
 
-pub const TOPIC: i8 = 2;
-pub const GROUP: i8 = 3;
-pub const CLUSTER: i8 = 4;
+pub use kafka_auth::authz::resource::{CLUSTER, GROUP, TOPIC};
 pub const TXN_ID: i8 = 5;
 pub const LITERAL: i8 = 3;
 pub const PREFIXED: i8 = 4;

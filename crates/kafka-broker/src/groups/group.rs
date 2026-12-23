@@ -165,8 +165,10 @@ impl Group {
     }
 
     /// The epochs a streams group's record is kept up to date with while it has members, so that a broker stopped with
-    /// members in it starts the group again at the epoch it had (the epoch never goes back). `None` for the other kinds,
-    /// whose record is written as members come and go.
+    /// members in it, however it stopped, starts the group again at the epoch it had (the epoch never goes back). `None`
+    /// for the other kinds, whose record is written as members first come and last go, and when the broker stops
+    /// cleanly: after a crash a consumer or share group may start again at an earlier epoch than it reached, which its
+    /// members, joining again from epoch 0, do not notice.
     #[must_use]
     pub(crate) fn kept_epochs(&self) -> Option<(i32, i32)> {
         match &self.kind {
@@ -219,7 +221,7 @@ impl Group {
 
     /// What must be recorded of the group before this event may seat a member, if it can.
     #[must_use]
-    pub(crate) fn seating(&self, event: &Event) -> Option<Seating> {
+    pub(crate) fn seating(&self, event: &Event, source: &dyn TopicSource) -> Option<Seating> {
         match (event, &self.kind) {
             // Asking for an id seats nobody.
             (Event::Join(_, req), _) if asks_for_an_id(req) => None,
@@ -242,7 +244,9 @@ impl Group {
                 protocol_type: "share".to_owned(),
                 kept: self.kept(),
             }),
-            (Event::StreamsHeartbeat(_, hb), Kind::Streams(s)) if s.would_seat(hb) => {
+            (Event::StreamsHeartbeat(_, hb), Kind::Streams(s))
+                if s.would_seat(hb, &source.topics()) =>
+            {
                 Some(Seating {
                     session_ms: i32::try_from(hb.timing.session_ms).unwrap_or(i32::MAX),
                     protocol_type: "streams".to_owned(),
@@ -255,7 +259,7 @@ impl Group {
                 if m.member_count() == 0 && hb.epoch == 0 =>
             {
                 let new = StreamsGroup::new();
-                new.would_seat(hb).then(|| Seating {
+                new.would_seat(hb, &source.topics()).then(|| Seating {
                     session_ms: i32::try_from(hb.timing.session_ms).unwrap_or(i32::MAX),
                     protocol_type: "streams".to_owned(),
                     kept: Kept::Streams(super::streams::stored::life_of(
@@ -303,13 +307,20 @@ impl Group {
                 vec![Effect::Reply(token, Answer::Join(self.vet(&req)))]
             }
             Event::ConsumerHeartbeat(token, hb) => self.consumer_heartbeat(token, hb, now, source),
-            // A streams member joining a classic group nobody is in: it is a streams group now.
+            // A streams member joining a classic group nobody is in: it is a streams group now, if the join is taken. One
+            // that is refused is told why by a streams group that is then let go of, and the group stays what it was.
             Event::StreamsHeartbeat(token, hb)
                 if hb.epoch == 0
                     && matches!(&self.kind, Kind::Classic(m) if m.member_count() == 0) =>
             {
-                self.kind = Kind::Streams(StreamsGroup::new());
-                self.step(Event::StreamsHeartbeat(token, hb), now, source)
+                // Whether it was taken is read off the group after the step, not worked out beside it: the step is the
+                // one that decides.
+                let mut new = StreamsGroup::new();
+                let out = step_streams(&mut new, Event::StreamsHeartbeat(token, hb), now, source);
+                if new.member_count() > 0 {
+                    self.kind = Kind::Streams(new);
+                }
+                out
             }
             // A streams heartbeat to any other classic or consumer group.
             Event::StreamsHeartbeat(token, hb) => vec![Effect::Reply(

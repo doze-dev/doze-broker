@@ -1,4 +1,4 @@
-// The refresh interval of every data page (live-design.md): Off by default, 5 s at least, one preference for all pages,
+// The refresh interval of every data page: Off by default, 5 s at least, one preference for all pages,
 // remembered per browser in localStorage under `doze:refresh`. A tiny external store so every RefreshControl and every query
 // reads the same value and changes together.
 import { useEffect, useSyncExternalStore } from "react";

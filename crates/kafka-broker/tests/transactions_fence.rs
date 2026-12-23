@@ -70,7 +70,7 @@ async fn a_producer_the_broker_timed_out_takes_its_id_back_at_kafka_4_and_is_fen
         let held = rig.init_txn("tx", 100).await.unwrap();
         assert_eq!(rig.add_partitions("tx", held, "t", &[0]).await, [0]);
         tokio::time::sleep(Duration::from_millis(400)).await;
-        rig.broker.check_transactions().await;
+        rig.broker.sweep_transactions().await;
         assert_eq!(state(&rig).await, "CompleteAbort");
         let answer = init_as(&rig, held).await;
         if kafka_4 {

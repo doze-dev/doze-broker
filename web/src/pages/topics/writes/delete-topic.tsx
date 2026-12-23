@@ -7,7 +7,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { DeleteForm } from "@/api/types/DeleteForm";
 import type { DeletedAnswer } from "@/api/types/DeletedAnswer";
-import { afterWrite, detailOf, post, topicPath, useDeleteForm } from "@/api/topic-writes";
+import { afterWrite, detailOf, isOfTopic, post, topicPath, useDeleteForm } from "@/api/topic-writes";
 import { Spans } from "@/components/app/spans";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
@@ -28,7 +28,8 @@ export function DeleteTopicBody({ topic, open }: { topic: string; open: boolean 
       const d = a.deleted;
       // Leave the topic's page first, so nothing on screen asks for the topic that is gone (a 404 the browser would log).
       await navigate({ to: "/topics", replace: true });
-      qc.removeQueries({ predicate: (q) => q.queryKey.includes(topic) });
+      // The topic's own answers only: a group or a search of the same name is not the topic's.
+      qc.removeQueries({ predicate: (q) => isOfTopic(q.queryKey, topic) });
       void afterWrite(qc);
       toast.success(`Deleted ${d.name}.`, {
         description: `${plural(d.records, "record")} and ${plural(d.partitions, "partition")} are gone from disk. A topic named ${d.name} made later is a new topic: it starts at offset 0.`,

@@ -20,15 +20,17 @@ fn failure(what: &str, why: impl std::fmt::Display) -> Failure {
 
 impl<F: Fs> Broker<F> {
     /// Carries out the stored decision: writes the markers, applies a commit's offsets and records the Complete state.
-    /// Safe to repeat. Success, and the transaction recorded complete, only when every marker is on disk (each partition
-    /// is flushed, whoever appended the marker) and, for a commit, the offsets are stored: a power cut the moment after
-    /// cannot take a committed transaction back. When it cannot finish, the decision stands and the answer is
+    /// Safe to repeat, and an attempt after one that failed part way writes only the markers still missing (a broker
+    /// started again writes them all once more, which changes nothing a reader sees). Success, and the transaction
+    /// recorded complete, only when every marker is on disk (each partition is flushed, whoever appended the marker)
+    /// and, for a commit, the offsets are stored: a power cut the moment after cannot take a committed transaction back. When it cannot finish, the decision stands and the answer is
     /// CONCURRENT_TRANSACTIONS, which is what Kafka answers while a decided transaction's markers are being written;
     /// the coordinator keeps trying on its own.
     pub(crate) async fn finish_txn(&self, e: &mut Entry, commit: bool) -> Result<(), E> {
         match self.carry_out(e, commit).await {
             Ok(()) => {
                 e.failure = None;
+                e.marked.clear();
                 Ok(())
             }
             Err((what, why)) => {
@@ -54,6 +56,9 @@ impl<F: Fs> Broker<F> {
             Marker::Abort
         };
         for (topic, index) in e.rec.partitions.clone() {
+            if e.marked.iter().any(|(t, p)| *t == topic && *p == index) {
+                continue;
+            }
             let found = TopicName::parse(&topic)
                 .ok()
                 .and_then(|n| self.meta.topic(&n))
@@ -68,6 +73,7 @@ impl<F: Fs> Broker<F> {
                     failure("could not open a partition to end a transaction", err)
                 })?;
             self.write_marker(&partition, marker).await?;
+            e.marked.push((topic, index));
         }
         if commit {
             self.apply_offsets(e)?;

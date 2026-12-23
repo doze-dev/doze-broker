@@ -38,6 +38,9 @@ pub(crate) enum Req {
     Force(Force),
     /// What the group has said of itself (answered by the task, not the machine).
     Events,
+    /// The broker is stopping: the group's record is brought up to date, so the next run starts the group at the epoch
+    /// it has now. Not answered: the reply is dropped when the record is written.
+    Keep,
 }
 
 /// What a group's task says to a request.
@@ -124,35 +127,54 @@ struct Keeper<R: Records> {
     kind: u8,
     /// The epochs the record has, for a group that keeps them up to date ([`Group::kept_epochs`]).
     epochs: Option<(i32, i32)>,
+    /// The record was written as having members for the event now being taken, the group having none.
+    said_live_for_nobody: bool,
+    /// The protocol type the record had when the group was brought back, for a record written before any member has
+    /// said one again.
+    recorded_type: String,
+}
+
+/// What a group's record says of the members of the last run, for a group brought back into memory.
+pub(super) struct Presumed {
+    /// How long they are still presumed to be coming back.
+    pub(super) left: Duration,
+    /// The protocol type the record holds.
+    pub(super) protocol_type: String,
 }
 
 impl<R: Records> Keeper<R> {
     /// A member is not seated before the group's record says it has members, or its commits could be stored under a
     /// record that says nobody is there and be expired as an empty group's. `false`: the record could not be written.
-    fn may_seat(&mut self, group: &Group, event: &Event) -> bool {
+    fn may_seat(&mut self, group: &Group, event: &Event, topics: &dyn TopicSource) -> bool {
         // A join that will be refused seats nobody and so needs no record (one would pin the group's offsets for ever).
-        let Some(seating) = group.seating(event) else {
+        let Some(seating) = group.seating(event, topics) else {
             return true;
         };
         let session = u32::try_from(seating.session_ms).unwrap_or(0);
-        if (group.member_count() == 0 || session > self.session)
-            && !self.records.live(
+        if group.member_count() == 0 || session > self.session {
+            if !self.records.live(
                 session.max(self.session),
                 &seating.protocol_type,
                 &seating.kept,
-            )
-        {
-            return false;
+            ) {
+                return false;
+            }
+            self.said_live_for_nobody = group.member_count() == 0;
+            // The kind the record says is the kind that was written: a member seated with no write (its session no
+            // longer than the one recorded) leaves it for `after` to bring up to date.
+            self.kind = seating.kept.tag();
         }
         self.session = self.session.max(session);
-        self.kind = seating.kept.tag();
         true
     }
 
     /// The machine has taken an event: if that took its last member, say so; if it has members, the record that it
     /// had none is out of date.
     fn after(&mut self, machine: &Group, had_members: bool) {
-        if had_members && machine.member_count() == 0 {
+        // A join the record was written for and the group then refused: the record says so again, or the group would be
+        // kept, and restored, as one with members it never had.
+        let refused = std::mem::take(&mut self.said_live_for_nobody) && !had_members;
+        if (had_members || refused) && machine.member_count() == 0 {
             self.write_empty(machine);
             self.session = 0;
         } else if machine.member_count() > 0 {
@@ -175,9 +197,25 @@ impl<R: Records> Keeper<R> {
         }
     }
 
+    /// Writes the record of a group with members as the group is now. While it runs the record is written as members
+    /// first come and last go, not at each epoch, so this is what lets a clean stop keep the epochs.
+    fn keep(&mut self, machine: &Group) {
+        if machine.member_count() == 0 {
+            return;
+        }
+        let kept = machine.kept();
+        if self
+            .records
+            .live(self.session, machine.protocol_type().unwrap_or(""), &kept)
+        {
+            self.kind = kept.tag();
+            self.epochs = machine.kept_epochs();
+        }
+    }
+
     fn write_empty(&mut self, machine: &Group) {
         let written = self.records.empty(
-            machine.protocol_type().unwrap_or(""),
+            machine.protocol_type().unwrap_or(&self.recorded_type),
             &machine.kept(),
             wall_ms(),
         );
@@ -195,6 +233,7 @@ pub(super) async fn run(
     records: impl Records,
     topics: Arc<dyn TopicSource>,
     mut events: Events,
+    presumed: Option<Presumed>,
 ) {
     let start = Instant::now();
     let now = || Millis(u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX));
@@ -204,9 +243,14 @@ pub(super) async fn run(
     let mut keeper = Keeper {
         records,
         session: 0,
-        unwritten_empty: None,
+        // A group brought back with a record that says it has members has none here: they are presumed to be coming
+        // back for as long as their session, and if none has by then, the record is made to say what is so. Without
+        // this the record would say "has members" until someone joined, and the group's offsets would never expire.
+        unwritten_empty: presumed.as_ref().map(|p| Instant::now() + p.left),
         kind: 0,
         epochs: None,
+        said_live_for_nobody: false,
+        recorded_type: presumed.map(|p| p.protocol_type).unwrap_or_default(),
     };
     loop {
         let wake = timers.next().map(|at| start + Duration::from_millis(at.0));
@@ -216,6 +260,10 @@ pub(super) async fn run(
                 // What the group has said of itself is the task's to answer: no machine is asked, nothing changes.
                 if matches!(req, Req::Events) {
                     reply.send(Reply::Answer(Answer::Events(events.look(now())))).ok();
+                    continue;
+                }
+                if matches!(req, Req::Keep) {
+                    keeper.keep(&machine);
                     continue;
                 }
                 tokens += 1;
@@ -235,7 +283,7 @@ pub(super) async fn run(
                 None => continue,
             },
         };
-        if !keeper.may_seat(&machine, &event) {
+        if !keeper.may_seat(&machine, &event, topics.as_ref()) {
             if let Some((token, refused)) = unavailable(&event)
                 && let Some(reply) = waiting.remove(&token)
             {
@@ -328,8 +376,8 @@ fn event_of(token: Token, req: Req) -> Event {
         Req::StreamsHeartbeat(r) => Event::StreamsHeartbeat(token, r),
         Req::TopicsChanged => Event::TopicsChanged,
         Req::Force(f) => Event::Force(token, f),
-        // Answered before it gets here.
-        Req::Events => Event::TopicsChanged,
+        // Answered before they get here.
+        Req::Events | Req::Keep => Event::TopicsChanged,
     }
 }
 

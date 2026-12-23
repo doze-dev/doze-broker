@@ -26,7 +26,7 @@ use kafka_wire::text;
 
 use crate::{Broker, Caller, Outcome, blocking};
 
-const TOPIC_DENIED: &str = "Topic authorization failed.";
+use crate::guard::{GROUP_DENIED, TOPIC_DENIED};
 const UNKNOWN_PARTITION: &str = "This server does not host this topic-partition.";
 
 /// What a group id is, to the share groups' admin APIs.
@@ -77,10 +77,7 @@ impl<F: Fs> Broker<F> {
         name: &str,
     ) -> Result<(GroupId, ShareGroupIs), (E, String)> {
         if !self.guard(caller).group(op, name) {
-            return Err((
-                E::GroupAuthorizationFailed,
-                "Group authorization failed.".into(),
-            ));
+            return Err((E::GroupAuthorizationFailed, GROUP_DENIED.into()));
         }
         let Ok(group) = GroupId::parse(name) else {
             return Err((

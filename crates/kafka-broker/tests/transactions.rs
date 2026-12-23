@@ -215,14 +215,14 @@ async fn a_transaction_that_outlives_its_timeout_is_aborted_and_its_producer_fen
     let (rig, t) = started(1_000).await;
     rig.add_partitions("tx", t, "t", &[0]).await;
     rig.produce_txn("tx", t, ("t", 0), 0, 2).await;
-    rig.broker.check_transactions().await;
+    rig.broker.sweep_transactions().await;
     assert_eq!(
         rig.fetch_committed("t", 0, 0).await.last_stable_offset,
         0,
         "not yet"
     );
     tokio::time::sleep(std::time::Duration::from_millis(1_300)).await;
-    rig.broker.check_transactions().await;
+    rig.broker.sweep_transactions().await;
     let got = rig.fetch_committed("t", 0, 0).await;
     assert_eq!(
         (

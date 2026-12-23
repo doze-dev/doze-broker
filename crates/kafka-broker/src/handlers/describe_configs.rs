@@ -38,7 +38,8 @@ const DEFAULT_CONFIG: i8 = 5;
 
 impl<F: Fs> Broker<F> {
     /// The caller must be allowed to DESCRIBE_CONFIGS the resource (which an ALTER_CONFIGS ACL grants): on the topic, on
-    /// the cluster for a broker, or on the group; a resource it may not is answered 29, 31 or 30 with that error's
+    /// the cluster for a broker, or on the group; a resource it may not is answered TOPIC_, CLUSTER_ or
+    /// GROUP_AUTHORIZATION_FAILED with that error's
     /// words and no configs, before the resource is looked for. The answers for the resources it may come first, then
     /// those it may not (`ConfigHelper.handleDescribeConfigsRequest`).
     ///

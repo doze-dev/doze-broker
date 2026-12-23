@@ -196,7 +196,10 @@ impl ConsumerGroup {
         m.client_id.clone_from(&req.client_id);
         m.client_host.clone_from(&req.client_host);
         m.instance.clone_from(&req.instance);
-        m.rack.clone_from(&req.rack);
+        // Sent only when it changes (the Java client sends it once): a heartbeat without one leaves it as it was.
+        if req.rack.is_some() {
+            m.rack.clone_from(&req.rack);
+        }
         let mut changed = false;
         if let Some(names) = &req.subscribed
             && m.subscribed != *names

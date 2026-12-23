@@ -380,7 +380,7 @@ async fn one_operation_failing_in(protocol: Protocol) {
             rig.fs.lose_pages_on_failed_fsync(power);
             rig.fs.fail_any(nth, failure);
             let answer = end(&rig, protocol, t, true).await;
-            rig.broker.check_transactions().await;
+            rig.broker.sweep_transactions().await;
             let what = format!(
                 "{protocol:?}: {failure:?} at {nth}/{steps}, power {power}, EndTxn answered {answer}"
             );

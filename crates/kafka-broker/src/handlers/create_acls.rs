@@ -28,7 +28,8 @@ fn acl_of(c: &AclCreation) -> Acl {
 }
 
 /// The most ACLs one CreateAcls may add, counting only those not stored already and each once: Kafka's bound on the
-/// records of one operation (`MAX_RECORDS_PER_USER_OP`). Past it every result of the request is 44 with Kafka's words,
+/// records of one operation (`MAX_RECORDS_PER_USER_OP`). Past it every result of the request is POLICY_VIOLATION with
+/// Kafka's words,
 /// the invalid ones too, and nothing is stored (Kafka 4.4.0, `tools/kafka-oracle/acl-probe-4.4.0.txt`).
 const MOST_NEW_ACLS: usize = 10_000;
 const TOO_MANY: &str = "Unable to perform excessively large batch operation.";
@@ -88,7 +89,8 @@ impl<F: Fs> Broker<F> {
             .map(|(a, _)| a)
             .collect();
         let snapshot = self.authz.snapshot();
-        // Looked up in a set: a batch of N against M stored is N + M, not N times M, on a worker that other requests wait for.
+        // Looked up in a set: a batch of N against M stored is N + M, not N times M, on a worker that other requests wait
+        // for.
         let stored_already: HashSet<&Acl> = snapshot.iter().collect();
         let fresh: Vec<&Acl> = valid
             .iter()

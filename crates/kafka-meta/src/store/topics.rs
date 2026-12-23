@@ -93,7 +93,35 @@ impl MetaStore {
         let Some(old) = self.topic(name) else {
             return Ok(None);
         };
-        let mut next = change(&old);
+        self.store_changed(&old, change).map(Some)
+    }
+
+    /// [`Self::update_topic`] for the topic with this id, for a change worked out from that topic: a topic deleted
+    /// and made again under its name meanwhile is another topic, and is not given the change. `None`: there is no
+    /// topic with this id any more.
+    ///
+    /// # Errors
+    /// A failed write; the topic is then as it was.
+    pub fn update_topic_by_id(
+        &self,
+        id: TopicId,
+        change: impl FnOnce(&Topic) -> Topic,
+    ) -> Result<Option<Arc<Topic>>, MetaError> {
+        let _one_at_a_time = lock(&self.write);
+        let Some(old) = self.topic_by_id(id) else {
+            return Ok(None);
+        };
+        self.store_changed(&old, change).map(Some)
+    }
+
+    /// Stores `old` as `change` makes it, under its name and id. The caller holds the write lock.
+    fn store_changed(
+        &self,
+        old: &Topic,
+        change: impl FnOnce(&Topic) -> Topic,
+    ) -> Result<Arc<Topic>, MetaError> {
+        let name = &old.name;
+        let mut next = change(old);
         next.name = old.name.clone();
         next.id = old.id;
         let next = Arc::new(next);
@@ -105,7 +133,7 @@ impl MetaStore {
         }
         txn.commit()?;
         self.shared.write().replace(Arc::clone(&next));
-        Ok(Some(next))
+        Ok(next)
     }
 
     /// Deletes a topic and makes that durable. Returns it, or `None` if there was none.
@@ -123,6 +151,7 @@ impl MetaStore {
         }
         // Its offsets go with it, in the same commit.
         super::offsets::remove_topic(&txn, name)?;
+        super::zk_offsets::remove_topic(&txn, name)?;
         super::shares::remove_topic(&txn, name)?;
         txn.commit()?;
         self.shared.write().remove(name);
@@ -141,7 +170,8 @@ impl MetaStore {
         self.shared.read().by_id.get(&id).cloned()
     }
 
-    /// A number that changes whenever a topic is made or removed (not otherwise).
+    /// A number that changes whenever a topic is made, changed or removed. Caches of what is worked out from the
+    /// topics are kept by it.
     #[must_use]
     pub fn topics_version(&self) -> u64 {
         self.shared.read().version

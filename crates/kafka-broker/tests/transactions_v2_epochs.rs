@@ -138,7 +138,7 @@ async fn a_timeout_at_the_last_epoch_hands_over_to_a_new_producer_id() {
         0
     );
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-    rig.broker.check_transactions().await;
+    rig.broker.sweep_transactions().await;
     let (s, fresh, _) = rig.describe_txn("tx").await;
     assert_eq!(s, "CompleteAbort");
     assert!(fresh.producer != OLD && fresh.epoch == 0, "{fresh:?}");

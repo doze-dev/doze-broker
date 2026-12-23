@@ -114,6 +114,6 @@ pub async fn consume(rig: &Rig, from: i64, committed: bool) -> Vec<(i64, String)
 /// `n` rounds of the cleaner, now.
 pub async fn clean_rounds(rig: &Rig, n: usize) {
     for _ in 0..n {
-        rig.broker.check_cleaner().await;
+        rig.broker.clean_logs().await;
     }
 }

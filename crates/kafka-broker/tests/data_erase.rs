@@ -157,7 +157,7 @@ async fn the_usage_says_each_kind_each_topic_largest_first_and_what_it_keeps() {
     assert_eq!(space.total, 1 << 30);
     assert!(space.free < space.total);
     // A pass of retention works out when the oldest segment can go; the usage says it.
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     let u = rig.broker.data_usage(&caller()).unwrap();
     let due = u
         .topics

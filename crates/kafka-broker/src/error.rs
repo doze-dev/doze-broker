@@ -1,3 +1,6 @@
+//! The broker's own failures: its state could not be opened, read or changed. A client's mistake is never one of
+//! these; it is answered with a Kafka error code.
+
 use kafka_meta::MetaError;
 use kafka_storage::StorageError;
 

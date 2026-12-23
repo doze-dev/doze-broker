@@ -28,18 +28,21 @@ fn check_every(retention: Duration, set: Option<Duration>) -> Duration {
     })
 }
 
-/// Whether a group that is not running with members may yet have them, and so is not forgotten: one in memory whose record
-/// says it will (a write behind), or one the broker started after, recorded as having members whose session has not yet
-/// run out. A group in memory with no record says nothing of the kind: ids handed to clients are not the group's.
-fn may_have_members(
+/// Whether a group that is not running with members may yet have them, and so is not forgotten: one the broker started
+/// after, recorded as having members whose session has not yet run out since the start, in memory (brought back by a
+/// heartbeat, or a join under way) or not. A group in memory with no record says nothing of the kind: ids handed to
+/// clients are not the group's.
+pub(crate) fn may_have_members(
     members: &Members<'_>,
     life: Option<&GroupLife>,
     now_ms: i64,
     started_ms: i64,
 ) -> bool {
+    // In both cases only until the recorded session has run out after the start: from then on what is in memory
+    // decides, so a group that has become deletable stays so until a member really joins, whatever a late heartbeat
+    // brings back and whether or not the record could be written as empty.
     match (members, life) {
-        (Members::Empty, Some(l)) => l.live,
-        (Members::NotInMemory, Some(l)) => {
+        (Members::Empty | Members::NotInMemory, Some(l)) => {
             l.live && now_ms < started_ms.saturating_add(i64::from(l.session_ms))
         }
         _ => false,
@@ -57,7 +60,7 @@ impl<F: Fs> Broker<F> {
 
     /// Looks at every group's committed offsets once, now: those that have outlived the retention are forgotten, and a
     /// group left with no members and no offsets is forgotten with them.
-    pub async fn check_offsets(&self) {
+    pub async fn sweep_offsets(&self) {
         let now_ms = TimestampMs::now().get();
         let retention_ms =
             i64::try_from(self.config.offsets_retention.as_millis()).unwrap_or(i64::MAX);
@@ -96,10 +99,11 @@ impl<F: Fs> Broker<F> {
             return;
         };
         let (meta, group) = (Arc::clone(&self.meta), id.clone());
-        let life = blocking::in_background(move || meta.group_life(&group))
-            .await
-            .ok()
-            .flatten();
+        // A record that cannot be read is not a group without one: with no record nobody is presumed to be coming
+        // back, and the group could be forgotten under its members. It is looked at again at the next sweep.
+        let Ok(life) = blocking::in_background(move || meta.group_life(&group)).await else {
+            return;
+        };
         let described = self.groups.describe(id).await;
         let members = members_of(described.as_ref());
         let running = matches!(members, Members::Running { .. });
@@ -149,7 +153,7 @@ impl<F: Fs> Broker<F> {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };
-                broker.check_offsets().await;
+                broker.sweep_offsets().await;
             }
         })
     }
@@ -177,9 +181,13 @@ mod tests {
         let may = |members: &Members<'_>, l: Option<&GroupLife>| {
             may_have_members(members, l, now, started)
         };
-        // In memory with none: only a record that says live (a write behind) keeps it.
-        assert!(may(&Members::Empty, Some(&life(true, 10_000))));
-        assert!(!may(&Members::Empty, Some(&life(false, 10_000))));
+        // In memory with none: a record that says live keeps it, for as long as one not in memory and no longer.
+        assert!(may(&Members::Empty, Some(&life(true, 200_000))));
+        assert!(
+            !may(&Members::Empty, Some(&life(true, 50_000))),
+            "a record that could not be written as empty does not keep the group for ever"
+        );
+        assert!(!may(&Members::Empty, Some(&life(false, 200_000))));
         assert!(
             !may(&Members::Empty, None),
             "an id given to a client is not the group's"

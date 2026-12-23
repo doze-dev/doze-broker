@@ -10,6 +10,7 @@ import { useLabForm, useLabOnce } from "@/api/admin-pages";
 import { qs } from "@/api/path";
 import { Done, DoneFooter } from "@/components/app/write-done";
 import { ApiFailure, post } from "@/api/client";
+import { afterWrite } from "@/api/topic-writes";
 import type { LabFields } from "@/api/types/LabFields";
 import type { LabGuide } from "@/api/types/LabGuide";
 import type { LabRecipe } from "@/api/types/LabRecipe";
@@ -457,7 +458,7 @@ function OnceTab({ kind, recipe, teach, onDone }: { kind: "drop" | "expire" | "r
       const out = await post<LabOnceOutcome>(`/api/v1/lab/once/${kind}`, { target, how });
       if (out.outcome === "done") {
         setDid(kind === "drop" && how !== "once" ? `${target}: its connections close for ${how} min.` : `Done: ${target}.`);
-        void qc.invalidateQueries({ queryKey: ["lab"] });
+        void afterWrite(qc);
       } else {
         setRefused(out.form.refused);
         setError(out.form.error);

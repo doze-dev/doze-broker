@@ -61,7 +61,7 @@ async fn an_append_that_arrives_while_a_round_is_being_put_in_place_is_taken_bef
         }
     };
     let round = async {
-        rig.broker.check_cleaner().await;
+        rig.broker.clean_logs().await;
         finished.set(true);
     };
     tokio::join!(round, appender);

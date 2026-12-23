@@ -166,7 +166,7 @@ async fn the_transaction_of_a_two_phase_commit_never_times_out() {
         rec.state = kafka_meta::TxnState::Ongoing;
         rec.started_ms = rec.updated_ms - 30 * 24 * 3600 * 1000;
         let rig = support::rig_holding(&rec);
-        rig.broker.check_transactions().await;
+        rig.broker.sweep_transactions().await;
         assert_eq!(rig.describe_txn("tx").await.0, left, "timeout {timeout_ms}");
     }
 }

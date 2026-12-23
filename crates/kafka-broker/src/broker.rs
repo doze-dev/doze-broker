@@ -273,6 +273,8 @@ impl<F: Fs> Broker<F> {
         self.stop_cleaning
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.background.stop().await;
+        self.groups.keep_all().await;
+        blocking::run(|| self.keep_all_share_starts());
         let closed = self.partitions.close_all().await;
         let data = &self.config.data_dir;
         // What this stop cannot vouch for. A partition this run opened is as its last close left it, whatever the

@@ -427,7 +427,8 @@ fn the_console_is_the_go_modules_three_panels_a_tree_and_the_web_console() {
 }
 
 /// The kafka module's console and actions, pinned: the app's fixture for a kafka instance is generated from
-/// `console.snapshot.json` (`apps/doze-app/fixtures/consoles.ts`), never written by hand. `DOZE_UPDATE_SNAPSHOT=1`
+/// `console.snapshot.json` (`apps/doze-app/fixtures/consoles.ts` in the doze repository), never written by hand.
+/// `DOZE_UPDATE_SNAPSHOT=1`
 /// rewrites it after a deliberate change.
 #[test]
 #[cfg(feature = "console")]

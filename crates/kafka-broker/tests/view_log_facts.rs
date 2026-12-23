@@ -105,7 +105,7 @@ async fn agree(rig: &support::Rig) -> (bool, kafka_broker::Compaction) {
         )
     };
     let was = shape(&before);
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let after = view.log_facts(&console(), "c", 0).await.unwrap();
     let ac = after.compaction.clone().unwrap();
     assert!(ac.looked_at_ms.is_some(), "the cleaner has looked");
@@ -131,7 +131,7 @@ async fn the_gaps_are_exactly_the_offsets_the_cleaner_removed() {
     let rig = rig();
     rig.create(vec![compacting("0.01")], false).await;
     fill(&rig, 60, 5).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let facts = rig
         .broker
         .console_view()
@@ -178,7 +178,7 @@ async fn a_kept_deletion_is_listed_with_its_horizon() {
         0
     );
     fill(&rig, 30, 4).await;
-    rig.broker.check_cleaner().await;
+    rig.broker.clean_logs().await;
     let facts = rig
         .broker
         .console_view()
@@ -217,7 +217,7 @@ async fn retention_says_what_the_next_pass_does_and_what_the_last_one_did() {
         "every segment is past a millisecond: {r:?}"
     );
     let start = before.start;
-    rig.broker.check_logs().await;
+    rig.broker.sweep_logs().await;
     let after = view.log_facts(&console(), "d", 0).await.unwrap();
     let r = after.retention.unwrap();
     let pass = r.last_pass.expect("the pass is noted");

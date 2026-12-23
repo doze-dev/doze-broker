@@ -129,7 +129,7 @@ async fn a_transaction_times_out_from_when_it_began_whatever_is_added_to_it_sinc
     tokio::time::sleep(Duration::from_millis(700)).await;
     assert_eq!(rig.add_partitions("tx", t, "t", &[1]).await, [0]);
     tokio::time::sleep(Duration::from_millis(500)).await;
-    rig.broker.check_transactions().await;
+    rig.broker.sweep_transactions().await;
     assert_eq!(
         end_at(&rig, 3, t, t.epoch).await,
         PRODUCER_FENCED,

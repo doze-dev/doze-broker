@@ -88,7 +88,7 @@ impl Model {
                 return Err(format!("{} is not found by its id", topic.name));
             }
         }
-        self.check_offsets(store)?;
+        self.sweep_offsets(store)?;
         self.check_lives(store)?;
         self.check_txns(store)?;
         self.check_acls(store)?;

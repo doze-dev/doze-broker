@@ -11,8 +11,7 @@ use kafka_wire::messages::{DescribeConfigsRequest, IncrementalAlterConfigsReques
 
 use crate::model::ConfigOp;
 
-/// The resource type of a topic in the protocol.
-const TOPIC: i8 = 2;
+use kafka_wire::config_resource::TOPIC;
 
 /// DescribeConfigs of every config of one topic, with the places each value could come from and Kafka's text for it.
 #[must_use]

@@ -57,7 +57,7 @@ impl<F: Fs> Broker<F> {
     /// A code of 0 in any filter closes the connection, before anything is authorized. Then the caller needs ALTER
     /// on the cluster (every result 31). Each filter is judged against the ACLs as they were before the request, so
     /// two filters that select the same ACL both list it, and it is removed once. A filter with a code that is no
-    /// value of its enumeration is answered 42 (`Unknown patternFilter.` or `Unknown entryFilter.`); one that
+    /// value of its enumeration is answered INVALID_REQUEST (`Unknown patternFilter.` or `Unknown entryFilter.`); one that
     /// selects nothing succeeds with an empty list and no message.
     pub(crate) async fn delete_acls(&self, caller: &Caller, req: &DeleteAclsRequest) -> Outcome {
         let filters: Vec<AclFilter> = req.filters.iter().map(filter_of).collect();

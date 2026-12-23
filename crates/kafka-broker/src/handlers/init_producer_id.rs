@@ -92,7 +92,7 @@ impl<F: Fs> Broker<F> {
     /// Why the caller may not be given a producer id, if it may not.
     fn refusal_for(&self, caller: &Caller, req: &InitProducerIdRequest) -> Option<ResponseError> {
         match &req.transactional_id {
-            // (KafkaApis.scala:1608-1614: WRITE, and for a two-phase commit TWO_PHASE_COMMIT as well.)
+            // As Kafka's `handleInitProducerIdRequest`: WRITE, and for a two-phase commit TWO_PHASE_COMMIT as well.
             Some(id) => {
                 let may = |op| {
                     self.authz

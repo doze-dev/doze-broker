@@ -1,4 +1,5 @@
-//! The group records kept for the offsets retention.
+//! The group records: what a group of each kind is rebuilt from after a restart (its kind, its epochs, a streams
+//! group's topology), and what the offsets retention reads to know when a group became empty.
 
 use kafka_wire::ids::GroupId;
 use redb::{ReadableDatabase, ReadableTable, TableError};
@@ -46,11 +47,15 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read.
     pub fn group_life(&self, group: &GroupId) -> Result<Option<GroupLife>, MetaError> {
-        Ok(self
-            .group_lives()?
-            .into_iter()
-            .find(|(g, _)| g == group)
-            .map(|(_, life)| life))
+        let table = match self.db.begin_read()?.open_table(GROUP_LIVES) {
+            Ok(table) => table,
+            Err(TableError::TableDoesNotExist(_)) => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        table
+            .get(group.as_str())?
+            .map(|record| GroupLife::decode(record.value()))
+            .transpose()
     }
 
     /// What is recorded of every group, by id.

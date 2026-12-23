@@ -61,12 +61,12 @@ async fn a_compacted_partition_found_clean_is_not_opened_again_until_it_is_writt
     fill(&rig, "c", 60).await;
     let again = open_on(rig.fs.process_restart());
     // The first look opens it, plans (the dirty part is under the default ratio of a half once cleaned), and closes it.
-    again.broker.check_cleaner().await;
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
+    again.broker.clean_logs().await;
     assert_eq!(again.broker.open_partitions(), 0);
     let before = again.fs.ops();
     for _ in 0..5 {
-        again.broker.check_cleaner().await;
+        again.broker.clean_logs().await;
     }
     assert_eq!(
         again.fs.ops(),
@@ -77,7 +77,7 @@ async fn a_compacted_partition_found_clean_is_not_opened_again_until_it_is_writt
     // Writes are changes: the next pass looks again, finds the log due, and cleans it (the partition, open now, stays open).
     let before = served(&again, "c").await;
     fill(&again, "c", 60).await;
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
     let after = served(&again, "c").await;
     assert!(
         after < before + 60,
@@ -115,17 +115,17 @@ async fn a_partition_held_back_by_the_minimum_lag_is_left_alone_until_the_lag_ha
     .await;
     fill(&rig, "c", 60).await;
     let again = open_on(rig.fs.process_restart());
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
     assert_eq!(
         again.broker.open_partitions(),
         0,
         "looked at, too young, closed"
     );
     let before = again.fs.ops();
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
     assert_eq!(again.fs.ops(), before, "not before the lag has passed");
     tokio::time::sleep(Duration::from_millis(700)).await;
-    again.broker.check_cleaner().await;
+    again.broker.clean_logs().await;
     assert!(again.fs.ops() > before, "looked at once the lag has passed");
     let kept = served(&again, "c").await;
     assert!(kept < 60, "cleaned once due: {kept} of 60 records left");
@@ -148,7 +148,7 @@ async fn the_retention_sweep_closes_what_it_opened_and_leaves_a_partition_alone_
     fill(&rig, "sized", 40).await;
     let again = open_on(rig.fs.process_restart());
     assert_eq!(again.broker.open_partitions(), 0);
-    again.broker.check_logs().await;
+    again.broker.sweep_logs().await;
     assert_eq!(
         again.broker.open_partitions(),
         0,
@@ -156,7 +156,7 @@ async fn the_retention_sweep_closes_what_it_opened_and_leaves_a_partition_alone_
     );
     let before = again.fs.ops();
     for _ in 0..5 {
-        again.broker.check_logs().await;
+        again.broker.sweep_logs().await;
     }
     assert_eq!(
         again.fs.ops(),
@@ -166,7 +166,7 @@ async fn the_retention_sweep_closes_what_it_opened_and_leaves_a_partition_alone_
     // Written past its bound: looked at again and trimmed, and left open (the write opened it, not the sweep).
     assert_eq!(again.list_offset(7, "sized", 0, -2).await.offset, 0);
     fill(&again, "sized", 40).await;
-    again.broker.check_logs().await;
+    again.broker.sweep_logs().await;
     assert!(
         again.list_offset(7, "sized", 0, -2).await.offset > 0,
         "the oldest segments over the bound went"
@@ -181,14 +181,14 @@ async fn the_retention_sweep_comes_back_when_the_oldest_segment_has_aged_out() {
         .await;
     fill(&rig, "aged", 40).await;
     let again = open_on(rig.fs.process_restart());
-    again.broker.check_logs().await;
+    again.broker.sweep_logs().await;
     assert_eq!(
         again.list_offset(7, "aged", 0, -2).await.offset,
         0,
         "too young"
     );
     tokio::time::sleep(Duration::from_millis(700)).await;
-    again.broker.check_logs().await;
+    again.broker.sweep_logs().await;
     assert!(
         again.list_offset(7, "aged", 0, -2).await.offset > 0,
         "aged out, and deleted"

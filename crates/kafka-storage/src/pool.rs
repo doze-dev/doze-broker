@@ -1,12 +1,14 @@
 //! Large buffers that are kept for the next use instead of being handed back to the allocator: the frames of big requests
 //! (the server reads a produce request into one) and the reads of a fetch (the log reads a partition's records into one).
 //!
-//! A produce request is one large allocation, used once and freed; so was a fetch's read of up to a megabyte a partition. On macOS the system allocator keeps freed
-//! large blocks, so a burst of big requests leaves the process holding all of it. Here a freed buffer goes back
+//! A produce request is one large allocation, used once and freed, and so is a fetch's read of up to a megabyte a
+//! partition. On macOS the system allocator keeps freed large blocks, so a burst of big requests leaves the process
+//! holding all of it. Here a freed buffer goes back
 //! on a shelf (bounded, by count and by bytes) and the next frame of that size takes it, so the process holds
 //! about what is in flight plus the shelf, and nothing is allocated per frame once it is warm.
 //!
-//! The shelf is for a burst, not for ever: once no frame has been taken from it or given back to it for [`QUIET`], what is on
+//! The shelf is for a burst, not for ever: once no frame has been taken from it or given back to it for [`QUIET`], what
+//! is on
 //! it is freed ([`Pool::trim_when_quiet`], a task of each server), so a broker that took a burst of big produce requests an
 //! hour ago does not still hold up to 64 MiB for them.
 

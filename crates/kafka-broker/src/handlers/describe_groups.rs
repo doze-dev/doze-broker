@@ -16,7 +16,8 @@ impl<F: Fs> Broker<F> {
     /// that is not a classic group, is Dead with GROUP_ID_NOT_FOUND (69) and Kafka's words for which
     /// (`GroupMetadataManager.describeGroups`).
     ///
-    /// A group the caller may not DESCRIBE is an entry of its own with 30 and nothing else, and those come first, in the
+    /// A group the caller may not DESCRIBE is an entry of its own with GROUP_AUTHORIZATION_FAILED and nothing else, and
+    /// those come first, in the
     /// order asked; the rest follow, each with the operations the caller may do to it if the request asks (v3 and later).
     pub(crate) async fn describe_groups(
         &self,

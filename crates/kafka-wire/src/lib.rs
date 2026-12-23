@@ -6,6 +6,7 @@
 pub mod api;
 pub mod api_versions;
 pub mod batch;
+pub mod config_resource;
 pub mod error;
 pub mod frame;
 pub mod header;

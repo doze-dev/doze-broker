@@ -81,6 +81,6 @@ pub(super) fn unknown(req: &Req) -> Option<Answer> {
             )))
         }
         Req::Force(_) => Answer::Forced(Forced::NoSuchGroup),
-        Req::Describe | Req::Delete | Req::TopicsChanged | Req::Events => return None,
+        Req::Describe | Req::Delete | Req::TopicsChanged | Req::Events | Req::Keep => return None,
     })
 }

@@ -1,3 +1,5 @@
+//! The listener a connection came in on, as the handlers are told of it.
+
 /// The listener a connection came in on: what a client is told to connect to next. (A broker can be reached
 /// at several addresses; each says its own.)
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -57,7 +57,7 @@ pub(super) struct Budget {
 
 /// The most one Fetch response holds whatever the client asks for (Kafka's `fetch.max.bytes`), so that a request for
 /// "everything" cannot make the broker build a response the size of the log.
-const MOST_PER_REQUEST: i64 = 50 << 20;
+pub(crate) const MOST_PER_REQUEST: i64 = 50 << 20;
 
 impl Budget {
     pub(super) fn new(max_bytes: i32) -> Self {

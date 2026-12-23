@@ -9,7 +9,8 @@ export const CLOSED_TO_NETWORK = "CONSOLE_CLOSED_TO_NETWORK";
 let said: string | null = null;
 const listeners = new Set<() => void>();
 
-/** Marks the console closed to this machine, with the server's words. Called by the fetch client and the stream reader. */
+/** Marks the console closed to this machine, with the server's words. Called by the fetch client, and by every stream
+ * reader through `refusalOf`. */
 export function markClosed(message: string) {
   if (said !== null) return;
   said = message;
@@ -21,6 +22,25 @@ export function isClosed(body: unknown): body is { code: string; message: string
   return typeof body === "object" && body !== null && (body as { code?: unknown }).code === CLOSED_TO_NETWORK && typeof (body as { message?: unknown }).message === "string";
 }
 
+/** What a refused request says: the server's message, or its status. A refusal by the door marks the console closed,
+ * so a tail that is refused shows the page that says why and does not retry for ever. */
+export async function refusalOf(res: { status: number; json: () => Promise<unknown> }): Promise<string> {
+  try {
+    const body = await res.json();
+    if (isClosed(body)) markClosed(body.message);
+    const message = (body as { message?: unknown } | null)?.message;
+    if (typeof message === "string" && message) return message;
+  } catch {
+    // not JSON
+  }
+  return `The console answered ${res.status}.`;
+}
+
+/** The server's words if the console is closed to this machine now; null while it answers. */
+export function closedNow(): string | null {
+  return said;
+}
+
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -30,7 +50,7 @@ function subscribe(l: () => void) {
 export function useClosedToNetwork(): string | null {
   return useSyncExternalStore(
     subscribe,
-    () => said,
+    closedNow,
     () => null,
   );
 }

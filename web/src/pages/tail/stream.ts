@@ -4,6 +4,7 @@
 // comes twice and nothing written meanwhile is missed (within the server's bounds: a partition far behind is skipped ahead,
 // and the batch says how many).
 import { basePath } from "../../api/client";
+import { refusalOf } from "../../api/closed";
 import type { RecordView } from "@/api/types/RecordView";
 import type { Shown } from "@/api/types/Shown";
 import type { TailRecord } from "@/api/types/TailRecord";
@@ -288,13 +289,7 @@ export class TopicsTail {
       if (this.cursor) headers["Last-Event-ID"] = this.cursor;
       const res = await fetch(this.url(), { headers, credentials: "same-origin", cache: "no-store", signal: abort.signal });
       if (!res.ok || !res.body) {
-        let message = `The console answered ${res.status}.`;
-        try {
-          message = ((await res.json()) as { message?: string }).message ?? message;
-        } catch {
-          // not JSON
-        }
-        throw new Error(message);
+        throw new Error(await refusalOf(res));
       }
       if (!current()) {
         void res.body.cancel().catch(() => {});

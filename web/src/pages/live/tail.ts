@@ -3,6 +3,7 @@
 // and a bounded hold (500), and a connection that says what it is and comes back by itself with no row twice.
 import { useSyncExternalStore } from "react";
 import { basePath } from "../../api/client";
+import { refusalOf } from "../../api/closed";
 import type { TailBatch } from "@/api/types/TailBatch";
 import type { TailReady } from "@/api/types/TailReady";
 import type { WireRow } from "@/api/types/WireRow";
@@ -190,7 +191,7 @@ export class TailStream {
         cache: "no-store",
         signal: abort.signal,
       });
-      if (!res.ok || !res.body) throw new Error(`tail: ${res.status}`);
+      if (!res.ok || !res.body) throw new Error(await refusalOf(res));
       quiet();
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       const parser = new SseParser();

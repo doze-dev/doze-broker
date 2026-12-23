@@ -82,23 +82,40 @@ impl<F: Fs> Broker<F> {
     ) -> Result<(i64, i16), E> {
         let timeout_ms = timeout.to_store()?;
         let mut e = self.txns.lock_or_create(id).await;
+        let made = self.init_locked(&mut e, timeout_ms, expected).await;
+        // An id that could not be given its first producer was made in memory for this request and never stored: it
+        // goes again, so that what is in memory does not say more than the store does.
+        if made.is_err() && e.rec.producer_id < 0 {
+            e.retired = true;
+            self.txns
+                .remove(id, tokio::sync::OwnedRwLockWriteGuard::rwlock(&e));
+        }
+        made
+    }
+
+    /// [`Self::init_txn_producer`] with the id's entry locked.
+    async fn init_locked(
+        &self,
+        e: &mut Entry,
+        timeout_ms: i32,
+        expected: Option<(i64, i16)>,
+    ) -> Result<(i64, i16), E> {
         rules::expected_is_current(&e.rec, expected)?;
         match e.rec.state {
             TxnState::Empty if e.rec.producer_id < 0 => {
                 let producer = self.next_txn_producer_id()?;
-                self.update_txn(&mut e, |rec| rec.producer_id = producer)
-                    .await?;
+                self.update_txn(e, |rec| rec.producer_id = producer).await?;
             }
             // An abort that raised the epoch already fences whoever had it: carried out as it was decided (Kafka answers
             // CONCURRENT_TRANSACTIONS until its markers are written, and then bumps).
             TxnState::PrepareAbort if e.rec.client_version == TxnVersion::EpochBump => {
-                self.finish_txn(&mut e, false).await?;
+                self.finish_txn(e, false).await?;
             }
             TxnState::Ongoing | TxnState::PrepareAbort => {
                 // The previous owner's transaction is aborted; its markers carry the new epoch.
-                self.abort_fencing(&mut e).await?;
+                self.abort_fencing(e).await?;
             }
-            TxnState::PrepareCommit => self.finish_txn(&mut e, true).await?,
+            TxnState::PrepareCommit => self.finish_txn(e, true).await?,
             _ => {}
         }
         let step = rules::init(&e.rec, expected)?;
@@ -107,7 +124,7 @@ impl<F: Fs> Broker<F> {
             // Asked again: the same identity, and the id is made ready as for any InitProducerId.
             rules::Init::Again | rules::Init::Bump { .. } => None,
         };
-        self.update_txn(&mut e, |rec| {
+        self.update_txn(e, |rec| {
             match (step, fresh) {
                 (rules::Init::Rotate { last }, Some(producer)) => {
                     rec.prev_producer_id = rec.producer_id;
@@ -147,6 +164,9 @@ impl<F: Fs> Broker<F> {
         let now = TimestampMs::now().get();
         self.update_txn(e, |rec| rules::fence(rec, level, next, now))
             .await?;
+        // The abort is now at a higher epoch: a marker an earlier attempt left at the old one does not stand for it.
+        // Every partition is given the marker of this epoch, which is what fences the old owner there.
+        e.marked.clear();
         self.finish_txn(e, false).await
     }
 
@@ -206,7 +226,8 @@ impl<F: Fs> Broker<F> {
 
     /// Finishes what a stop left half done: a transaction whose decision was stored is carried out. One still open is
     /// left open, as in Kafka: its producer may be alive and retrying across the restart, and aborting it would fence
-    /// that producer for good. Its timeout runs from when it began, as it did before the stop (Kafka does the same), so one whose
+    /// that producer for good. Its timeout runs from when it began, as it did before the stop (Kafka does the same), so
+    /// one whose
     /// producer is gone is aborted by the sweeper.
     pub async fn recover_transactions(&self) {
         for entry in self.txns.all() {
@@ -225,7 +246,7 @@ impl<F: Fs> Broker<F> {
     /// One look at the transactions: a decision that could not be carried out is carried out when it can be, and an open
     /// transaction past its timeout is aborted, which raises the epoch so that a producer that was only slow finds
     /// itself fenced instead of writing into a transaction that is already decided.
-    pub async fn check_transactions(&self) {
+    pub async fn sweep_transactions(&self) {
         self.expire_txn_ids().await;
         for entry in self.txns.all() {
             let (decided, expired) = {
@@ -267,8 +288,14 @@ impl<F: Fs> Broker<F> {
     /// each partition: a lock that is waited for again while an earlier hold of it is kept would wait behind a writer
     /// that is itself waiting for the first, and neither would ever go on (the lock queues in order).
     pub(crate) async fn hold_txn(&self, id: Option<&str>) -> Option<Held> {
-        let entry = self.txns.get(id.filter(|id| !id.is_empty())?)?;
-        Some(std::sync::Arc::new(entry.read_owned().await))
+        let id = id.filter(|id| !id.is_empty())?;
+        loop {
+            // An entry forgotten while this waited for it is not the id's any more: look the id up again.
+            let held = self.txns.get(id)?.read_owned().await;
+            if !held.retired {
+                return Some(std::sync::Arc::new(held));
+            }
+        }
     }
 
     /// [`Self::hold_txn`] for a Produce of KIP-890's second part (v12 on), which adds its partitions to the transaction by
@@ -375,7 +402,7 @@ impl<F: Fs> Broker<F> {
 }
 
 impl<F: Fs + Send + Sync + 'static> Broker<F> {
-    /// Looks at the transactions when one of them next has a step due (see the `txn::alarm` module), as long as the broker lives.
+    /// Looks at the transactions when one of them next has a step due (see `crate::alarm`), as long as the broker lives.
     /// Parked, with no timer, while there is no transactional id.
     pub fn start_transactions(self: &std::sync::Arc<Self>) -> tokio::task::JoinHandle<()> {
         let broker = std::sync::Arc::downgrade(self);
@@ -411,7 +438,7 @@ impl<F: Fs + Send + Sync + 'static> Broker<F> {
                 };
                 broker.woke();
                 broker.txn_alarm.clear();
-                broker.check_transactions().await;
+                broker.sweep_transactions().await;
                 broker.schedule_transactions().await;
             }
         })

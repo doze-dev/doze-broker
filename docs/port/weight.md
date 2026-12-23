@@ -951,3 +951,13 @@ and not in doze-kafka at 3 (built generically from the binary it was +554,432 B;
 Measured on darwin arm64 against `main` the same hour: doze-kafka 10,022,608 → 10,022,624 B (+16 B; `__text` 8,234,268 →
 8,234,652), packages 142 → 142, idle 7,184 → 7,232 KB (medians of three; noise). The release binary already carried no
 fixture code, so it does not shrink. The weight lines do not move.
+
+## The code audit's fixes (2026-12-23, #22)
+
+The fixes from the code audit of 2026-12-22 add behaviour, not only corrections: a group that had members when the broker
+stopped comes back from its record, a share-partition's start is stored at the last disconnect and at a clean stop, an idle
+share fetch is answered without a round of work, and a prepare that failed part way is finished without a second marker.
+Measured by CI on ubuntu x86_64: doze-kafka 14,012,000 → 14,082,936 B (+70,936 B, 0.5%), packages 143 → 143, idle 10,732 KB
+(median of three; main the same week read 10,748 to 10,972 KB). In the doze-ubuntu VM (aarch64): 11,412,632 B, 8,812 KB idle.
+The old byte line, 14,060,674 B, was 22,262 B short, so it moves to 14,224,000 B (the measurement plus about 1%); the owner's
+ceiling for this binary is 15 MB. The package and idle lines do not move.

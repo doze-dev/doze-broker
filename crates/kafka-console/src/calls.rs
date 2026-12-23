@@ -1,4 +1,4 @@
-//! The calls the forms send and the answers they get, written as the page shows them (`apicall`): an API name and
+//! The calls the forms send and the answers they get, written as the page shows them: an API name and
 //! version, then its fields, indented. Pure functions from the values of a form to lines of tokens; the HTML is the
 //! page's.
 //!

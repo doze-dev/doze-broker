@@ -69,6 +69,26 @@ fn join(member: &str) -> Event {
     )
 }
 
+/// A member of the new protocol joining, subscribed to `t`.
+fn new_member(member: &str) -> Heartbeat {
+    Heartbeat {
+        group: "g".into(),
+        member_id: MemberId::new(member),
+        version: 1,
+        epoch: 0,
+        instance: None,
+        rack: None,
+        rebalance_ms: 60_000,
+        subscribed: Some(vec!["t".to_owned()]),
+        regex: None,
+        assignor: None,
+        owned: Some(Vec::new()),
+        client_id: "consumer".into(),
+        client_host: "/127.0.0.1".into(),
+        rights: None,
+    }
+}
+
 #[test]
 fn a_record_is_written_for_a_groups_first_member_and_not_for_each_classic_member_that_joins_a_consumer_group()
  {
@@ -86,35 +106,21 @@ fn a_record_is_written_for_a_groups_first_member_and_not_for_each_classic_member
         unwritten_empty: None,
         kind: 0,
         epochs: None,
+        said_live_for_nobody: false,
+        recorded_type: String::new(),
     };
     let step = |keeper: &mut Keeper<Counting>, group: &mut Group, event: Event| {
         let had = group.member_count() > 0;
-        assert!(keeper.may_seat(group, &event));
+        assert!(keeper.may_seat(group, &event, &One));
         let _ = group.step(event, Millis(1_000), &One);
         keeper.after(group, had);
     };
     step(&mut keeper, &mut group, join("a"));
     // A member of the new protocol upgrades the group: its record becomes the consumer group's, once.
-    let heartbeat = Heartbeat {
-        group: "g".into(),
-        member_id: MemberId::new("n"),
-        version: 1,
-        epoch: 0,
-        instance: None,
-        rack: None,
-        rebalance_ms: 60_000,
-        subscribed: Some(vec!["t".to_owned()]),
-        regex: None,
-        assignor: None,
-        owned: Some(Vec::new()),
-        client_id: "consumer".into(),
-        client_host: "/127.0.0.1".into(),
-        rights: None,
-    };
     step(
         &mut keeper,
         &mut group,
-        Event::ConsumerHeartbeat(Token(0), heartbeat),
+        Event::ConsumerHeartbeat(Token(0), new_member("n")),
     );
     let written = keeper.records.0.lock().unwrap().0;
     // Classic members of the same session join the consumer group: nothing new is written for them.
@@ -122,4 +128,93 @@ fn a_record_is_written_for_a_groups_first_member_and_not_for_each_classic_member
         step(&mut keeper, &mut group, join(&format!("c{i}")));
     }
     assert_eq!(keeper.records.0.lock().unwrap().0, written);
+}
+
+/// What was last written as the record of a group with members: its kind.
+#[derive(Default)]
+struct LastKind(Mutex<Option<u8>>);
+
+impl Records for LastKind {
+    fn live(&self, _: u32, _: &str, kept: &Kept) -> bool {
+        *self.0.lock().unwrap() = Some(kept.tag());
+        true
+    }
+    fn empty(&self, _: &str, _: &Kept, _: i64) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_classic_group_upgraded_by_a_member_whose_session_is_no_longer_is_recorded_as_a_consumer_group()
+{
+    // The consumer session is the classic member's own: seating the new member writes nothing for the session, so
+    // the change of kind must be written for itself.
+    let mut group = Group::classic(Settings {
+        initial_delay_ms: 0,
+        consumer: consumer::Config {
+            session_ms: 10_000,
+            assign_interval_ms: 0,
+        },
+        ids,
+    });
+    let mut keeper = Keeper {
+        records: LastKind::default(),
+        session: 0,
+        unwritten_empty: None,
+        kind: 0,
+        epochs: None,
+        said_live_for_nobody: false,
+        recorded_type: String::new(),
+    };
+    let mut step = |event: Event| {
+        let had = group.member_count() > 0;
+        assert!(keeper.may_seat(&group, &event, &One));
+        let _ = group.step(event, Millis(1_000), &One);
+        keeper.after(&group, had);
+    };
+    step(join("a"));
+    step(Event::ConsumerHeartbeat(Token(0), new_member("n")));
+    assert_eq!(*keeper.records.0.lock().unwrap(), Some(1));
+}
+
+/// Keeps the protocol type an empty record was written with.
+#[derive(Default)]
+struct LastType(Mutex<Option<String>>);
+
+impl Records for LastType {
+    fn live(&self, _: u32, _: &str, _: &Kept) -> bool {
+        true
+    }
+    fn empty(&self, protocol_type: &str, _: &Kept, _: i64) -> bool {
+        *self.0.lock().unwrap() = Some(protocol_type.to_owned());
+        true
+    }
+}
+
+/// A group brought back from its record with nobody seated has no protocol type of its own yet: the record written
+/// when the wait for the last run's members is over keeps the one it had.
+#[test]
+fn a_record_written_as_empty_before_anyone_is_back_keeps_its_protocol_type() {
+    let group = Group::classic(Settings {
+        initial_delay_ms: 0,
+        consumer: consumer::Config {
+            session_ms: 10_000,
+            assign_interval_ms: 0,
+        },
+        ids,
+    });
+    let mut keeper = Keeper {
+        records: LastType::default(),
+        session: 0,
+        unwritten_empty: None,
+        kind: 0,
+        epochs: None,
+        said_live_for_nobody: false,
+        recorded_type: "consumer".to_owned(),
+    };
+    keeper.write_empty(&group);
+    assert_eq!(
+        keeper.records.0.lock().unwrap().as_deref(),
+        Some("consumer")
+    );
 }

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { streamEvents } from "@/api/sse";
 import { useHidden } from "@/lib/hidden";
+import { SEEN_MOST, remember } from "./seen";
 import type { RecordRow } from "@/api/types/RecordRow";
 import type { TailRows } from "@/api/types/TailRows";
 
@@ -42,7 +43,7 @@ export function useMessagesTail({ path, cursor, isHeld, known }: { path: string 
     knownRef.current = known;
     heldRef.current = isHeld;
   });
-  // Every id the tail has put on screen or held, so a reconnect's replay never adds one twice.
+  // The ids the tail has lately put on screen or held, so a reconnect's replay never adds one twice.
   const seen = useRef(new Set<string>());
   const heldBuf = useRef<RecordRow[]>([]);
 
@@ -86,9 +87,7 @@ export function useMessagesTail({ path, cursor, isHeld, known }: { path: string 
             }
             const rows = body.rows.filter((r) => {
               const id = rowId(r);
-              if (seen.current.has(id) || knownRef.current.has(id)) return false;
-              seen.current.add(id);
-              return true;
+              return !knownRef.current.has(id) && remember(seen.current, id, SEEN_MOST);
             });
             if (!rows.length) return;
             if (heldRef.current()) {

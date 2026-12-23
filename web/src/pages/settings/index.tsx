@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronUpIcon, InfoIcon, PencilIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { adminKeys, useSettings } from "@/api/admin-pages";
+import { afterWrite } from "@/api/topic-writes";
 import type { SettingsApi } from "@/api/types/SettingsApi";
 import type { SettingsConfigRow } from "@/api/types/SettingsConfigRow";
 import type { SettingsFlag } from "@/api/types/SettingsFlag";
@@ -422,7 +423,7 @@ export function SettingsPage() {
         onSaved={(sv) => {
           // The dialog shows what was saved, in place, then Done (one pattern for every write); the table behind already has it.
           qc.setQueryData<SettingsResponse>(adminKeys.settings, (old) => (old ? { ...old, settings: { ...old.settings, head: { ...old.settings.head, set: sv.set }, configs: { ...old.settings.configs, rows: sv.rows } } } : old));
-          void qc.invalidateQueries({ queryKey: adminKeys.settings });
+          void afterWrite(qc);
         }}
       />
     </>

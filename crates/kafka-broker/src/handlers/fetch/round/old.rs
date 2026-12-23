@@ -1,5 +1,5 @@
 //! A partition read for a consumer of Fetch v0 to v3, which reads message format v0 (Fetch v0 and v1) or v1 (v2 and
-//! v3), not the v2 batches the log holds (fetch.md F-OLD).
+//! v3), not the v2 batches the log holds.
 //!
 //! Kafka cuts what it reads of the log as a file slice: from the batch that holds the fetch offset, `partition_max_bytes`
 //! bytes, the last batch possibly cut short. Up to v2 that limit is hard, and a first batch larger than it comes back cut
@@ -26,8 +26,7 @@ pub(crate) const BATCHES_FROM: i16 = 4;
 const WHOLE_FIRST_FROM: i16 = 3;
 /// The first version that reads message format v1 (KIP-32).
 const V1_FROM: i16 = 2;
-/// The most one stored batch may inflate to as it is converted.
-const MAX_INFLATED: u64 = 64 << 20;
+use crate::handlers::produce::MAX_INFLATED;
 
 /// Reads one partition for an old consumer into `data`; returns the bytes read (before conversion).
 pub(super) fn fill<F: Fs>(

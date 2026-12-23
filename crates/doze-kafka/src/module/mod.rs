@@ -1,4 +1,4 @@
-//! The doze module face of doze-kafka (docs/port/modules/PLAN.md step 14): the same binary,
+//! The doze module face of doze-kafka: the same binary,
 //! started by doze as its kafka module, speaks module protocol 2 and plans itself as the engine.
 //!
 //! It is the module when it runs under the name a module release packages it as (`kafka-plugin`, how doze starts it,
@@ -47,7 +47,7 @@ use doze_module::{About, Cx, Module, Result, Spec, help, serve};
 /// The name a module release gives the binary (`bin/<engine>-plugin`), which doze starts with no arguments.
 const PLUGIN_SUFFIX: &str = "-plugin";
 
-/// The published example: the Go module's, unchanged.
+/// The published example.
 const EXAMPLE: &str = r#"kafka "events" {
   version = 4
   port    = 9092

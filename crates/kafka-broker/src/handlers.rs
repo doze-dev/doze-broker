@@ -1,4 +1,5 @@
-//! One file per API: the request in, the response out.
+//! One file per API, or per family of APIs that share their work: the request in, the response out. An API with more
+//! than one concept has a folder of its name.
 
 mod add_offsets_to_txn;
 mod add_partitions_to_txn;

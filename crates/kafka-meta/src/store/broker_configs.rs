@@ -46,12 +46,15 @@ impl MetaStore {
         {
             let mut table = txn.open_table(BROKER_CONFIGS)?;
             let prefix = format!("{scope}/");
-            let old: Vec<String> = table
-                .iter()?
-                .filter_map(Result::ok)
-                .map(|(k, _)| k.value().to_owned())
-                .filter(|k| k.starts_with(&prefix))
-                .collect();
+            // A row that cannot be read fails the write: skipped, it would be neither removed nor replaced, and the
+            // configs stored would not be the ones asked for.
+            let mut old: Vec<String> = Vec::new();
+            for row in table.iter()? {
+                let key = row?.0.value().to_owned();
+                if key.starts_with(&prefix) {
+                    old.push(key);
+                }
+            }
             for key in old {
                 table.remove(key.as_str())?;
             }

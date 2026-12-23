@@ -31,6 +31,7 @@ fn held() -> Held {
         TopicName::parse("t").unwrap(),
         PartitionId::new(0).unwrap(),
         SharePartition::new(0, 0),
+        false,
     )
 }
 
@@ -44,6 +45,17 @@ fn a_copy_read_before_a_reset_is_not_put_in() {
     assert!(shares.insert(key(&g), held(), seen).is_none());
     let now = shares.resets();
     assert!(shares.insert(key(&g), held(), now).is_some());
+}
+
+/// A copy read from the store while a reset's write is under way is not put in either: it may be the state from before
+/// the write.
+#[test]
+fn a_copy_read_while_a_reset_writes_is_not_put_in() {
+    let shares = Shares::new(8);
+    let g = GroupId::parse("g").unwrap();
+    let mut seen = 0;
+    shares.reset(&g, None, || seen = shares.resets());
+    assert!(shares.insert(key(&g), held(), seen).is_none());
 }
 
 /// A copy found before a reset changes nothing after it: the change is refused and nothing is stored over the reset.
@@ -66,7 +78,7 @@ fn a_change_to_a_copy_let_go_of_is_refused_and_not_stored() {
         written, 2,
         "each reset writes; the second finds nothing to let go of"
     );
-    assert!(found.retired());
+    assert!(found.lock().is_none());
     assert!(broker.shares.get(&key(&g)).is_none());
     let changed = broker.change_share(&g, &found, false, |_| {
         Ok(Acked {
@@ -82,7 +94,7 @@ fn a_change_to_a_copy_let_go_of_is_refused_and_not_stored() {
         .insert(key(&other), held(), broker.shares.resets())
         .unwrap();
     broker.shares.reset(&g, None, || ());
-    assert!(!kept.retired());
+    assert!(kept.lock().is_some());
     assert!(Arc::ptr_eq(
         &kept,
         &broker.shares.get(&key(&other)).unwrap()

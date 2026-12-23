@@ -15,11 +15,7 @@ use crate::handlers::create_topics::name_message;
 use crate::refusal::Refusal;
 use crate::{Broker, Caller, blocking};
 
-pub(crate) const TOPIC: i8 = 2;
-pub(crate) const BROKER: i8 = 4;
-pub(crate) const BROKER_LOGGER: i8 = 8;
-pub(crate) const CLIENT_METRICS: i8 = 16;
-pub(crate) const GROUP: i8 = 32;
+pub(crate) use kafka_wire::config_resource::{BROKER, BROKER_LOGGER, CLIENT_METRICS, GROUP, TOPIC};
 
 /// What a request asks of one resource.
 #[derive(Debug, Clone)]
@@ -205,15 +201,17 @@ impl<F: Fs> Broker<F> {
                 format!("The topic '{}' does not exist.", r.name),
             )
         };
-        if existing.is_none() {
+        let Some(existing) = existing else {
             return Err(missing());
-        }
+        };
         if validate_only {
             return Ok(());
         }
+        // By its id: the configs were worked out from this topic, and a topic deleted and made again under the name
+        // meanwhile is not given them.
         let changed = blocking::run(|| {
             self.meta
-                .update_topic(&name, |t| t.with_config(next))
+                .update_topic_by_id(existing.id, |t| t.with_config(next))
         })
         .map_err(|e| {
             tracing::error!(topic = %r.name, error = %e, "configs: could not store a topic's configs");

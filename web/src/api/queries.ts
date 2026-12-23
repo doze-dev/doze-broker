@@ -1,4 +1,4 @@
-// TanStack Query hooks, one per endpoint. Every page is a snapshot (live-design.md): `staleTime: Infinity`, no refetch on
+// TanStack Query hooks, one per endpoint. Every page is a snapshot: `staleTime: Infinity`, no refetch on
 // focus; the RefreshControl's interval (Off by default) is the only timer, and `keepPreviousData` keeps what is on screen
 // while a refresh is in flight, so nothing blanks or flickers. Structural sharing keeps unchanged objects identical, so
 // unchanged rows do not re-render.
@@ -45,7 +45,7 @@ export function useHome() {
   });
 }
 
-/** Connect is a snapshot with no refresh control (live-design.md's table). */
+/** Connect is a snapshot with no refresh control. */
 export function useConnect() {
   return useQuery({
     queryKey: keys.connect,

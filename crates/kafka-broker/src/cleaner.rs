@@ -18,7 +18,7 @@ use crate::{Broker, topic_config};
 impl<F: Fs> Broker<F> {
     /// Cleans every compacted topic's partitions that are due, once, now. A partition that is not open and has never been
     /// written to is left as it is.
-    pub async fn check_cleaner(&self) {
+    pub async fn clean_logs(&self) {
         self.log_notes.looked(TimestampMs::now().get());
         for topic in self.meta.topics() {
             if !topic_config::compacts(&topic.config) {
@@ -168,7 +168,7 @@ impl<F: Fs> Broker<F> {
                 let Some(broker) = broker.upgrade() else {
                     break;
                 };
-                broker.check_cleaner().await;
+                broker.clean_logs().await;
             }
         })
     }

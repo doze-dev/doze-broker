@@ -15,7 +15,7 @@ use crate::topics::*;
 use kafka_broker::Caller;
 
 pub const ALTER: i8 = 7;
-pub const TOPIC_RESOURCE: i8 = 2;
+pub use kafka_wire::config_resource::TOPIC as TOPIC_RESOURCE;
 pub const UNKNOWN_TOPIC_OR_PARTITION: i16 = 3;
 
 #[derive(Clone, Copy, Debug)]

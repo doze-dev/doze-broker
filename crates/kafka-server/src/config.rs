@@ -1,3 +1,6 @@
+//! How the server is started: where it listens and what it advertises, the profile it answers as, its time limits,
+//! and who may log in.
+
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;

@@ -35,7 +35,8 @@ impl<F: Fs> Broker<F> {
     /// after it, and under the lock that serializes topic creation and deletion (see [`Broker::create_wanted`]).
     ///
     /// What `caller` may see is what it may DESCRIBE: a list of all topics holds only those, and a topic asked for
-    /// that it may not is answered 29 with its name and nothing else, whether it exists or not. A missing topic is
+    /// that it may not is answered TOPIC_AUTHORIZATION_FAILED with its name and nothing else, whether it exists or not. A
+    /// missing topic is
     /// created for a caller that may CREATE it, on the cluster or on the topic; for one that may not, the answer is 29
     /// and nothing is made.
     ///
@@ -203,7 +204,7 @@ impl<F: Fs> Broker<F> {
     }
 
     /// A topic asked for by id. The id of a topic that exists is not a secret, so one the caller may not describe is
-    /// answered 29 with the id and no name.
+    /// answered TOPIC_AUTHORIZATION_FAILED with the id and no name.
     fn topic_by_id(
         &self,
         caller: &Caller,

@@ -69,6 +69,8 @@ pub(crate) struct Groups {
     issued: Mutex<Issued>,
     /// Which groups hold a ring of what they have said of themselves (feature `inspect` reads them).
     events: Arc<Ledger>,
+    /// When the broker started: the members of the last run are presumed to be coming back for their session from then.
+    started: tokio::time::Instant,
 }
 
 /// Where a request is to go.
@@ -96,6 +98,7 @@ impl Groups {
                 purged: Instant::now(),
             }),
             events: Arc::new(Ledger::default()),
+            started: tokio::time::Instant::now(),
         }
     }
 
@@ -172,12 +175,16 @@ impl Groups {
 
     /// Where a request for `group` goes now.
     fn find(&self, group: &GroupId, req: &Req) -> Found {
-        let begins = can_begin(req) || self.streams_kept(group, req);
         match self.table().get(group) {
-            Some(Slot::Live(sender)) => Found::Live(sender.clone()),
-            Some(Slot::Deleting(done)) => Found::Going(done.clone()),
-            None if begins => Found::Begins,
-            None => Found::Absent,
+            Some(Slot::Live(sender)) => return Found::Live(sender.clone()),
+            Some(Slot::Deleting(done)) => return Found::Going(done.clone()),
+            None => {}
+        }
+        // The record is read only for a group that is not in memory, and with the table let go.
+        if can_begin(req) || self.kept(group, req) {
+            Found::Begins
+        } else {
+            Found::Absent
         }
     }
 
@@ -195,12 +202,13 @@ impl Groups {
                     // A consumer group is made from its record, read before the table is locked again; a join that made
                     // the group meanwhile wins, and this machine is let go.
                     let machine = self.machine_for(group, req);
+                    let presumed = self.presumed_session(group);
                     let mut table = self.table();
                     match table.get(group) {
                         Some(Slot::Live(sender)) => return Some(sender.clone()),
                         Some(Slot::Deleting(_)) => {}
                         None => {
-                            let sender = self.spawn(group, machine);
+                            let sender = self.spawn(group, machine, presumed);
                             table.insert(group.clone(), Slot::Live(sender.clone()));
                             return Some(sender);
                         }
@@ -311,6 +319,29 @@ impl Groups {
         out
     }
 
+    /// Has every group in memory bring its record up to date, and waits for each: called as the broker stops.
+    pub(crate) async fn keep_all(&self) {
+        let senders: Vec<mpsc::Sender<Command>> = self
+            .table()
+            .values()
+            .filter_map(|slot| match slot {
+                Slot::Live(s) => Some(s.clone()),
+                Slot::Deleting(_) => None,
+            })
+            .collect();
+        for sender in senders {
+            let (reply, written) = oneshot::channel();
+            let command = Command {
+                req: Req::Keep,
+                reply,
+            };
+            // The group drops the reply once its record is written: that, not an answer, is what is waited for.
+            if sender.send(command).await.is_ok() {
+                written.await.ok();
+            }
+        }
+    }
+
     /// Tells every group in memory that a topic was made, grown or deleted. Not waited for.
     pub(crate) async fn topics_changed(&self) {
         let senders: Vec<mpsc::Sender<Command>> = self
@@ -398,7 +429,12 @@ impl Groups {
         }
     }
 
-    fn spawn(&self, group: &GroupId, machine: Group) -> mpsc::Sender<Command> {
+    fn spawn(
+        &self,
+        group: &GroupId,
+        machine: Group,
+        presumed: Option<actor::Presumed>,
+    ) -> mpsc::Sender<Command> {
         let (sender, commands) = mpsc::channel(QUEUE);
         let records = StoreRecords {
             meta: Arc::clone(&self.meta),
@@ -410,6 +446,7 @@ impl Groups {
             records,
             Arc::clone(&self.topics) as Arc<dyn TopicSource>,
             Events::new(Arc::clone(&self.events)),
+            presumed,
         ));
         sender
     }

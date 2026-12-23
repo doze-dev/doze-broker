@@ -1,15 +1,15 @@
 //! Writes that arrive together share one transaction and one flush (group commit).
 //!
-//! An offset commit is a few bytes and its flush is what it costs: before this, every commit paid a flush of its own, one
-//! at a time behind the lock topic changes take. Now a commit joins a queue, and the first caller to find nobody writing
-//! becomes the writer: it takes that lock, then takes everything queued by then, judges and applies each write in the
+//! An offset commit is a few bytes and its flush is what it costs. A commit joins a queue, and the first caller to find
+//! nobody writing becomes the writer: it takes that lock, then takes everything queued by then, judges and applies each
+//! write in the
 //! order it arrived in one transaction, and flushes once. Every caller still answers only after its write is flushed,
 //! and a flush that fails fails every write it held. Nobody waits for company: a caller alone is written at once, and
 //! only callers that arrive while a flush is under way share the next one. No thread is started for it (the writer is
 //! always one of the callers), so an idle broker holds nothing here.
 //!
-//! The same idea as `doze_store::GroupCommit`, which aws-sqs and aws-dynamodb use, without its writer thread: a write
-//! here is judged against the topics under the lock topic changes take, which a thread of its own would have to share.
+//! There is no writer thread because a write here is judged against the topics under the lock topic changes take,
+//! which a thread of its own would have to share.
 //!
 //! A write that cannot be applied (a record that cannot be encoded, a read that failed) fails alone and before it has
 //! written anything; the others in its transaction go on. A write that has nothing to store (every offset held, every

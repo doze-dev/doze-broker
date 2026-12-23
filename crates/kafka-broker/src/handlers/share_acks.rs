@@ -56,7 +56,7 @@ fn batches_valid(batches: &[AckBatch], version: i16, renew: bool) -> bool {
 
 impl<F: Fs> Broker<F> {
     /// Acknowledges each partition's batches for `member`. A partition with no batches is answered only if another went
-    /// as far as its share-partition (Kafka's quirk, L3623).
+    /// as far as its share-partition (as Kafka does).
     pub(crate) fn share_acknowledge_all(
         &self,
         caller: &Caller,

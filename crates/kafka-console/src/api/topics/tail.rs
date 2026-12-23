@@ -34,15 +34,35 @@ struct Follow {
     q: MessageQuery,
     since_ms: i64,
     last: Option<HashSet<(i32, i64)>>,
+    /// Where the topic's partitions ended just before the last look that read the page.
+    ends: Option<Vec<(i32, i64)>>,
 }
 
 impl Follow {
     /// One look: the rows that are new since the last one (`None`: nothing new, nothing is sent).
+    ///
+    /// The page is read only when a partition's end has moved since the last look that read it: a topic nobody writes
+    /// to costs two requests a look and not the whole Messages page. The ends are those from before the read, so a
+    /// record written while the page was read moves them and is looked for again.
     async fn look<S: Source>(&mut self, s: &Shared<S>) -> Option<(i64, Vec<RecordRow>)> {
+        let ends = s.source.log_ends(&self.topic).await;
+        if self.last.is_some() && ends.is_some() && ends == self.ends {
+            return None;
+        }
+        // Forgotten until a whole page has been read: a read that fails, or comes back short, is made again at the next
+        // look, written to or not.
+        self.ends = None;
         let view = s
             .source
             .messages(&self.topic, self.q.clone(), vec![])
             .await?;
+        let page_ends: Vec<(i32, i64)> = view
+            .head
+            .parts
+            .iter()
+            .map(|p| (p.partition, p.end))
+            .collect();
+        self.ends = ends.filter(|e| whole(&view.notes, &page_ends, e));
         let keys: HashSet<(i32, i64)> = view.rows.iter().map(|r| (r.partition, r.offset)).collect();
         let since = self.since_ms;
         let mut fresh: Vec<RecordRow> = view
@@ -59,6 +79,16 @@ impl Follow {
         self.since_ms = self.since_ms.max(newest);
         Some((self.since_ms, fresh))
     }
+}
+
+/// Whether a page read after the partitions ended at `ends` holds everything up to them: it says nothing went wrong
+/// (a partition's refused read is a note), and it saw each partition end at least where it ended before the read. Only
+/// then may a later look, finding the same ends, skip the read.
+fn whole(notes: &[String], page_ends: &[(i32, i64)], ends: &[(i32, i64)]) -> bool {
+    notes.is_empty()
+        && ends
+            .iter()
+            .all(|(p, end)| page_ends.iter().any(|(q, seen)| q == p && seen >= end))
 }
 
 /// `GET /api/v1/tail/messages?topic=&pace=&since=&partition=&isolation=`: the Messages tail, server-paced
@@ -101,6 +131,7 @@ pub(super) async fn tail_messages<S: Source>(
         q: query,
         since_ms: since,
         last: None,
+        ends: None,
     };
     let ready = stream::once(std::future::ready(Ok::<Event, Infallible>(
         Event::default().event("ready").data("ok"),
@@ -130,4 +161,27 @@ pub(super) async fn tail_messages<S: Source>(
                 .text("keep-alive"),
         )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole;
+
+    /// The ends are remembered, and later looks skipped, only after a page that read everything up to them.
+    #[test]
+    fn a_page_that_failed_or_came_back_short_is_read_again_at_the_next_look() {
+        let ends = [(0, 5), (1, 9)];
+        assert!(whole(&[], &[(0, 5), (1, 9)], &ends));
+        // Written to while it was read: it saw more, which the next look finds by the ends having moved.
+        assert!(whole(&[], &[(0, 6), (1, 9)], &ends));
+        // A partition's read was refused.
+        assert!(!whole(
+            &["The read was refused.".to_owned()],
+            &[(0, 5), (1, 9)],
+            &ends
+        ));
+        // The page's own look at the offsets failed (a partition that did not answer reads 0), or left one out.
+        assert!(!whole(&[], &[(0, 5), (1, 0)], &ends));
+        assert!(!whole(&[], &[(0, 5)], &ends));
+    }
 }

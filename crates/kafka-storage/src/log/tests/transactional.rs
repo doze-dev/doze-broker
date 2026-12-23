@@ -34,3 +34,32 @@ fn a_failed_note_takes_the_log_offline_and_is_not_taken_for_made() {
     assert!(log.note_transactions().is_err());
     assert!(!log.holds_transactions());
 }
+
+#[test]
+fn a_note_that_cannot_be_looked_for_fails_the_open_and_is_never_taken_for_absent() {
+    use crate::log::PartitionLog;
+    use crate::sim::{Failure, Op};
+
+    let (fs, dir, mut log) = fresh(NEVER);
+    log.note_transactions().unwrap();
+    drop(log);
+    let clean = fs.process_restart();
+    let before = clean.count(Op::Read);
+    drop(open(&clean, &dir, NEVER, Trust::Unvouched));
+    let reads = clean.count(Op::Read) - before;
+    assert!(reads >= 1);
+    // Whichever read of the open fails (one of them is the look for the note), the log does not open as holding none.
+    for (nth, failure) in (1..=reads).flat_map(|n| [(n, Failure::Io), (n, Failure::TooManyFiles)]) {
+        let disk = fs.process_restart();
+        disk.fail(Op::Read, nth, failure);
+        let opened = PartitionLog::open(
+            disk.clone(),
+            dir.clone(),
+            super::config(NEVER),
+            Trust::Unvouched,
+        );
+        if let Ok(log) = opened {
+            assert!(log.holds_transactions(), "read {nth} failing {failure:?}");
+        }
+    }
+}

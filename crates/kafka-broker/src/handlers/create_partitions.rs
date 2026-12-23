@@ -26,7 +26,8 @@ impl<F: Fs> Broker<F> {
     /// follow in the order asked, a refusal of one not stopping the others.
     ///
     /// The caller must be allowed to ALTER each topic, asked after the duplicates are set aside and before the topic is
-    /// looked for (an absent topic is 29, not 3, to a caller that may not alter it). The topics refused are answered
+    /// looked for (an absent topic is TOPIC_AUTHORIZATION_FAILED, not UNKNOWN_TOPIC_OR_PARTITION, to a caller that may
+    /// not alter it). The topics refused are answered
     /// after the duplicates and before the rest, with no message (`ControllerApis.createPartitions`).
     ///
     /// The partitions a topic would gain are counted against the caller's controller mutation quota once their number has

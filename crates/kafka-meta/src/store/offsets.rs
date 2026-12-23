@@ -35,7 +35,7 @@ fn past(group: &GroupId) -> Vec<u8> {
 }
 
 /// A key's topic and partition, and its group's text.
-fn split(key: &[u8]) -> Result<(&str, TopicName, PartitionId), MetaError> {
+pub(super) fn split(key: &[u8]) -> Result<(&str, TopicName, PartitionId), MetaError> {
     let corrupt = || MetaError::Corrupt("an offset's key is malformed".into());
     let mut parts = key.splitn(3, |b| *b == 0);
     let (group, topic, rest) = (parts.next(), parts.next(), parts.next());

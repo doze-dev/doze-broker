@@ -13,7 +13,7 @@ startTheme();
 const queries = new QueryClient({
   defaultOptions: {
     queries: {
-      // Snapshots (live-design.md): nothing refetches by itself; the RefreshControl decides.
+      // Snapshots: nothing refetches by itself; the RefreshControl decides.
       staleTime: Infinity,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,

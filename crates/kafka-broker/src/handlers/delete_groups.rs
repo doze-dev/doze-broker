@@ -16,7 +16,7 @@ impl<F: Fs> Broker<F> {
     /// its committed offsets, and one that is neither there nor has offsets is not found.
     ///
     /// A name asked twice is answered once, as Kafka de-duplicates the request first (KA:1431). The caller must be
-    /// allowed to DELETE each group. Those it is not are answered 30, after the rest.
+    /// allowed to DELETE each group. Those it is not are answered GROUP_AUTHORIZATION_FAILED, after the rest.
     pub(crate) async fn delete_groups(
         &self,
         caller: &Caller,
@@ -52,12 +52,38 @@ impl<F: Fs> Broker<F> {
         Outcome::Respond(kafka_wire::api::Response::DeleteGroups(resp))
     }
 
+    /// Whether the group, with no member in memory, is recorded as having had members when the broker last stopped
+    /// and their session has not run out since it started: they are presumed to be coming back, as the offsets
+    /// retention presumes, and Kafka, which keeps its members across a restart, would refuse to delete the group.
+    ///
+    /// # Errors
+    /// The group's record could not be read: whether it has members is not known, and it is not deleted.
+    async fn members_presumed(&self, group: &GroupId) -> Result<bool, kafka_meta::MetaError> {
+        let described = self.groups.describe(group).await;
+        let members = crate::groups::members_of(described.as_ref());
+        let life = blocking::run(|| self.meta.group_life(group))?;
+        Ok(crate::retention::may_have_members(
+            &members,
+            life.as_ref(),
+            kafka_wire::ids::TimestampMs::now().get(),
+            self.started_ms,
+        ))
+    }
+
     pub(crate) async fn delete_group(&self, name: &str) -> Option<ResponseError> {
         // An id no group can have (the empty one, one too long) is not found, as Kafka 4.4.0 answers the empty one: its
         // coordinator looks it up like any other (`tools/wire-tail-oracle`, `delete-groups`).
         let Ok(group) = GroupId::parse(name) else {
             return Some(ResponseError::GroupIdNotFound);
         };
+        match self.members_presumed(&group).await {
+            Ok(false) => {}
+            Ok(true) => return Some(ResponseError::NonEmptyGroup),
+            Err(e) => {
+                tracing::error!(group = %group, error = %e, "a group's record could not be read: it is not deleted");
+                return Some(ResponseError::UnknownServerError);
+            }
+        }
         // Done with the registry held, so that a join cannot make the group again between the deleting and the forgetting.
         // The offsets open transactions staged for the group go first, as Kafka's deletion drops them (its tombstones
         // remove a group's pending transactional offsets, and a later commit marker finds none to apply): a transaction
@@ -91,7 +117,8 @@ impl<F: Fs> Broker<F> {
                 }
                 Some(ResponseError::KafkaStorageError)
             }
-            // Gone from memory, recorded as having had members (the broker has started since), or with offsets: it was there.
+            // Gone from memory, recorded as having had members (the broker has started since), or with offsets: it was
+            // there.
             (outcome, Some(Ok((removed, had_record)))) => {
                 (outcome != Deleted::Gone && !had_record && removed == 0)
                     .then_some(ResponseError::GroupIdNotFound)

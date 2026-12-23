@@ -5,8 +5,7 @@ use kafka_wire::api::Request;
 use kafka_wire::messages::DescribeConfigsRequest;
 use kafka_wire::messages::describe_configs_request::DescribeConfigsResource;
 
-/// The resource type of a topic in the protocol.
-const TOPIC: i8 = 2;
+use kafka_wire::config_resource::TOPIC;
 
 /// The configs the topic pages say something about.
 pub const KEYS: [&str; 4] = [

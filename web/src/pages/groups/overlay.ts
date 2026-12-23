@@ -1,4 +1,4 @@
-// A routed overlay (a Dialog or a Sheet with its own address, live-design.md): opening it pushes an entry, so Back closes
+// A routed overlay (a Dialog or a Sheet with its own address): opening it pushes an entry, so Back closes
 // it; opened by a deep link there is nothing of ours to go back to, so closing replaces the address instead. The focus goes
 // back to what opened it by the shared mechanism of every Dialog and Sheet (lib/opener.ts).
 import { useRouter } from "@tanstack/react-router";

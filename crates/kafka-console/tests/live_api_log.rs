@@ -82,7 +82,7 @@ async fn a_compacted_log_is_drawn_from_what_the_cleaner_left() {
         "nothing is removed before a round: {}",
         due["ruler"]
     );
-    w.broker.check_cleaner().await;
+    w.broker.clean_logs().await;
     w.fill("inventory.levels", 30, 5).await;
     let after = ok(&app, "/api/v1/topics/inventory.levels/log").await;
     let last = &after["view"]["compaction"]["last"];
@@ -141,7 +141,7 @@ async fn a_log_that_is_not_due_says_why_and_the_cleaner_then_leaves_it_alone() {
     )
     .await;
     w.fill("customer.profiles", 80, 40).await;
-    w.broker.check_cleaner().await;
+    w.broker.clean_logs().await;
     w.fill("customer.profiles", 16, 40).await;
     let app = api(&w);
     let before = w.backend.log_facts("customer.profiles", 0).await.unwrap();
@@ -157,7 +157,7 @@ async fn a_log_that_is_not_due_says_why_and_the_cleaner_then_leaves_it_alone() {
         v["rules"]
     );
     assert!(v["would_rewrite"].as_array().unwrap().is_empty());
-    w.broker.check_cleaner().await;
+    w.broker.clean_logs().await;
     let after = w.backend.log_facts("customer.profiles", 0).await.unwrap();
     assert_eq!(
         before
@@ -208,7 +208,7 @@ async fn retention_is_named_before_and_after_a_pass() {
     );
     let new_start = before["expiry"]["new_start"].as_i64().unwrap();
     let start = w.offset("orders", 0, -2).await;
-    w.broker.check_logs().await;
+    w.broker.sweep_logs().await;
     let moved = w.offset("orders", 0, -2).await;
     assert!(moved > start, "the pass deleted segments");
     assert_eq!(

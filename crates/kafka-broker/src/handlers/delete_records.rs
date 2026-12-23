@@ -30,7 +30,8 @@ impl<F: Fs> Broker<F> {
     /// topic that names no partition has no entry in the answer, and a partition named twice is answered once, for the
     /// last offset given.
     ///
-    /// The caller must be allowed to DELETE each topic; a topic it may not is answered 29 on each of its partitions,
+    /// The caller must be allowed to DELETE each topic; a topic it may not is answered TOPIC_AUTHORIZATION_FAILED on each
+    /// of its partitions,
     /// before it is looked for, so one that is not there is hidden (`KafkaApis.handleDeleteRecordsRequest`).
     pub(crate) async fn delete_records(
         &self,

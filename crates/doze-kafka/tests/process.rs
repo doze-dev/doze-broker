@@ -361,3 +361,27 @@ mod sasl;
 mod tls;
 #[path = "process/users.rs"]
 mod users;
+
+#[test]
+fn a_start_that_fails_on_a_taken_address_leaves_the_data_marked_as_cleanly_stopped() {
+    let data = scratch("taken-address");
+    let mut broker = start(&data);
+    assert!(broker.terminate().success());
+    let marker = data.join("clean-shutdown");
+    assert!(marker.exists(), "a clean stop leaves its note");
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = taken.local_addr().unwrap().to_string();
+    let output = Command::new(env!("CARGO_BIN_EXE_doze-kafka"))
+        .args(["--listen", &addr, "--console-addr", "127.0.0.1:0"])
+        .arg("--data-dir")
+        .arg(&data)
+        .output_within(PROCESS_WAIT);
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{said}");
+    assert!(said.contains("listening on"), "{said}");
+    assert!(
+        marker.exists(),
+        "the start opened the data and failed: the note is written again; {said}"
+    );
+    std::fs::remove_dir_all(&data).ok();
+}
