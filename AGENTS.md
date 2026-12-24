@@ -37,6 +37,7 @@ compatible with; `doze-kafka` is the command a person types.
 | `tools/`, `interop/`, `bench/` | oracles and replays against Apache Kafka, client suites, benchmarks: run by hand |
 | `.github/ci`, `.github/workflows` | CI's scripts; `ci.yml` and `modules-release.yml` |
 | `docs/kafka`, `docs/port/weight.md` | user docs; the weight log |
+| `tools/release-mac` | a release's macOS files: built on the owner's Mac, checked and published by the workflow (bun). The same in doze, doze-containers and doze-cloud, apart from `recipe.ts` and its test |
 
 ## Build and check
 
@@ -109,8 +110,11 @@ merge queue, which runs every job, and `all-green` is the one required check. Ne
 
 - A tag `module/kafka/v<version>` pushed here runs `modules-release.yml`: tests and builds per target, then publishes
   the module archives and index to this repository's rolling `kafka` release, and the standalone download to the tag's.
+- The macOS files are built on the owner's Mac: `just release-mac module/kafka/v<version> --upload`. Until they are there,
+  signed by a key `tools/release-mac/allowed-signers` on main lists, the workflow stops at `mac-files` and publishes
+  nothing. An agent never signs or uploads them. `docs/release.md` has the steps.
 - Dry run: `gh workflow run modules-release --ref <branch> -f version=<version> -f dry_run=true`, or the label
-  `modules-release-dry-run` on a pull request. It publishes nothing.
+  `modules-release-dry-run` on a pull request. It publishes nothing and has no macOS files; `just release-mac --dry-run` is that half.
 - doze-registry signs what doze installs; `packaging/kafka/README.md` is the standalone archive's read-me.
 
 ## Where to read more

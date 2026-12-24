@@ -30,6 +30,7 @@ export const INERT: RegExp[] = [
   /^packaging\//, // read by the release workflow only
   /^bench\//, // benchmarks against Apache Kafka, run by hand
   /^interop\//, // the client suites, run by hand
+  /^tools\/release-mac\//, // the macOS release's scripts: check.sh runs their tests on every change
   // Oracles, replays and generators run by hand (Java, Go, bun); the one crates read is in EXTRA below.
   /^tools\/(kafka-oracle|kafka-replay|kip890-oracle|old-profiles-oracle|registry-diff|wire-tail-oracle)\//,
   /^tools\/(gen-crypto-vectors|scram-vector)\.ts$/,

@@ -166,3 +166,7 @@ _clean yes +patterns:
     fi
     rm -rf -- "${found[@]}"
     echo "deleted ${#found[@]}"
+
+# A release's macOS files, built and checked on this Mac: `just release-mac module/kafka/vX.Y.Z [--upload]`, or `--dry-run`.
+release-mac *args:
+    bun tools/release-mac/release-mac.ts {{ args }}
