@@ -7,6 +7,7 @@ run and a run started by hand run everything, and so does a pull request with th
 ```sh
 bun tools/ci-plan/plan.ts                     # what CI will run for this branch (against origin/main)
 bun tools/ci-plan/plan.ts --base A --head B   # between two commits
+bun tools/ci-plan/plan.ts --mac-checks        # what `cargo xtask mac-check` runs for it, in words
 bun tools/ci-plan/replay.ts 200               # what it would have run for the last 200 commits on main
 bun tools/ci-plan/guard.ts                    # the assumptions below, checked against the code
 bun test tools/ci-plan                        # the rules' tests
@@ -38,14 +39,20 @@ bun test tools/ci-plan                        # the rules' tests
 
    | Job | Runs when |
    |---|---|
-   | check, macos-check | any crate is affected; they lint, test and document those crates, and run a crate's own steps (the lean build, TLS, the storage simulation) when that crate is among them. check also runs alone for `tools/check-kafka-trees.ts` |
+   | check; macos-check | any crate is affected; they lint, test and document those crates, and run a crate's own steps (the lean build, TLS, the storage simulation) when that crate is among them. check also runs alone for `tools/check-kafka-trees.ts` |
    | windows | any crate is affected (`cargo check` of the workspace) |
    | windows-kafka | a group's crate is affected; only those groups run (`WINDOWS_GROUPS` in `decide.ts`) |
-   | modules | doze-kafka is affected (every crate but xtask reaches it) |
+   | modules; macos-modules | doze-kafka is affected (every crate but xtask reaches it) |
    | weight-kafka | a crate doze-kafka is *built* from changed: its normal and build dependencies, and only their own files (the console's web sources reach the binary through `web-dist`, which is kafka-console's) |
    | web | `web/**` changed, or kafka-console did (it holds the bundle, and writes the API types `web/` compiles against) |
    | supply-chain | a crate's `Cargo.toml` changed (the root manifest, `Cargo.lock` and `deny.toml` run everything) |
    | fuzz | a fuzzed crate or a crate it is built from changed, or its fuzz folder did; only those crates' targets |
+
+   **The `macos-*` names are not CI jobs.** CI has no macOS job for any event (owner 2026-12-24). They are the parts of
+   `cargo xtask mac-check` (`MAC_CHECKS` in `decide.ts`), planned by the same rules into the plan's `mac`, apart from
+   its `jobs`, so `all-green` never looks for them. `plan.ts --mac-checks` prints them as words, a line each:
+   `macos-modules` is a part whole, `macos-check:<crate>` a part for one crate. mac-check runs those words and stamps the
+   ones that passed, and `.githooks/pre-push` wants every one of them in the stamp.
 
 `all-green`, the check main requires, fails if any job the plan wanted did not pass, or if a job ran that the plan
 skipped.
@@ -56,7 +63,7 @@ skipped.
   when a crate reads a path outside its folder that no rule ties back to it (a change there would skip that crate).
 - **The tests** pin each rule on a made-up workspace with this repository's shape.
 - **The merge queue** runs every job over every crate on main plus the change: nothing reaches main on a plan alone.
-- **The nightly run** runs everything too, fuzzes each target for a minute and checks today's advisories. It finds what
+- **The nightly run** runs everything too (no macOS), fuzzes each target for a minute and checks today's advisories. It finds what
   a plan can miss, opens "Nightly CI is red" when it fails, and is the only run that saves the build caches.
 - **`ci-all`**: the label on a pull request makes every `ci` run a full one.
 

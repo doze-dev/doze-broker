@@ -10,7 +10,7 @@ import { JOBS } from "./decide";
 import { planFor } from "./plan";
 
 const MINUTES: Record<string, number> = {
-  check: 17, "macos-check": 28, windows: 2, "windows-kafka": 3 + 3 + 7 + 5 + 2, modules: 1 + 1 + 2,
+  check: 17, windows: 2, "windows-kafka": 3 + 3 + 7 + 5 + 2, modules: 1 + 1,
   "weight-kafka": 5, web: 1, "supply-chain": 1, fuzz: 14,
 };
 const TODAY = Object.values(MINUTES).reduce((a, b) => a + b, 0);
@@ -52,5 +52,5 @@ console.log(`${replayed} commits on main, each against its first parent. Today e
 console.log(`Planned: ${full} run everything, ${replayed - full - none} run some, ${none} run no job (${none - empty} change only docs or notes; ${empty} change no file: merges the history split left empty).\n`);
 console.log("| Job | Planned runs | Today |\n|---|---|---|");
 for (const [name, k] of ran) console.log(`| ${name} | ${k} | ${replayed} |`);
-console.log(`\ncheck and macos-check: ${scopes.all} runs over every crate, ${scopes.crates} over the affected crates only, ${scopes.none} with no Rust step.`);
+console.log(`\ncheck: ${scopes.all} runs over every crate, ${scopes.crates} over the affected crates only, ${scopes.none} with no Rust step.`);
 console.log(`Runner-minutes per commit: about ${Math.round(total / Math.max(replayed, 1))} planned against ${TODAY} today.`);

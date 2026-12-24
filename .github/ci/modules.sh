@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The kafka module face against a real client (ci.yml `modules`, on Linux x64 and arm64 and on macOS): the module
+# The kafka module face against a real client (ci.yml `modules` on Linux x64 and arm64, `cargo xtask mac-check` on a Mac): the module
 # boots through doze's module SDK (module_boot) and kcat produces and consumes through the address it grants
 # (module_kcat). The module needs no engine build: the broker is this repository's own binary.
 set -euo pipefail

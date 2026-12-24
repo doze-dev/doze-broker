@@ -19,6 +19,13 @@ export type Plan = {
   crates: string[];
   changed: string[];
   jobs: Record<string, JobPlan>;
+  /** The parts of `cargo xtask mac-check` the change reaches. No CI job runs them, so they are not in `jobs`: when any
+   * of them runs, `.githooks/pre-push` asks for a Mac's stamp (`plan.ts --mac-checks`). */
+  mac: Record<MacCheck, JobPlan>;
+  /** Those parts as `cargo xtask mac-check` is asked for them (`plan.ts --mac-checks`), in words: `macos-check` is that part
+   * whole, `macos-check:<crate>` that part for one crate, narrowed as CI's plan narrowed the job. A Mac's stamp holds the
+   * same words, and `.githooks/pre-push` wants every one of them. */
+  macWords: string[];
   /** What check.sh lints and tests: every crate, the affected ones, or no Rust at all (its other steps still run). */
   checkScope: "all" | "crates" | "none";
   /** The windows-kafka groups to run. */
@@ -43,7 +50,13 @@ export const WINDOWS_GROUPS: { group: string; crates: string[] }[] = [
 ];
 
 /** The job names, in ci.yml's order. */
-export const JOBS = ["check", "macos-check", "windows", "windows-kafka", "modules", "weight-kafka", "web", "supply-chain", "fuzz"] as const;
+export const JOBS = ["check", "windows", "windows-kafka", "modules", "weight-kafka", "web", "supply-chain", "fuzz"] as const;
+
+/** What only a Mac can check, by part. CI has no macOS job for any event (owner 2026-12-24: GitHub rarely has a Mac
+ * runner free); these were its `macos-check` and the macOS leg of `modules`. The same rules plan them, apart from the
+ * jobs, and `cargo xtask mac-check` runs both (xtask/src/mac_check.rs, held to this list by its test). */
+export const MAC_CHECKS = ["macos-check", "macos-modules"] as const;
+export type MacCheck = (typeof MAC_CHECKS)[number];
 
 /** Which member's folder holds a file, if any (the longest folder that is a prefix). */
 function owner(ws: Workspace, file: string): string | undefined {
@@ -107,11 +120,11 @@ export function decide(ws: Workspace, fuzzCrates: string[], c: Change): Plan {
   const n = `${crates.length} crate${crates.length === 1 ? "" : "s"} affected`;
 
   j.check = job(rust || named.has("check"), rust ? n : "a tool check.sh runs changed", "no crate or checked tool changed");
-  j["macos-check"] = job(rust, n, "no crate affected");
   j.windows = job(rust, n, "no crate affected");
   const groups = WINDOWS_GROUPS.filter((g) => g.crates.some(has)).map((g) => g.group);
   j["windows-kafka"] = job(groups.length > 0, `groups ${groups.join(", ")}`, "no crate of any group affected");
   j.modules = job(has(BINARY), `${BINARY} affected`, `${BINARY} not affected`);
+  const mac: Plan["mac"] = { "macos-check": job(rust, n, "no crate affected"), "macos-modules": j.modules };
   // What the binary is built from: its normal and build dependencies only, and only a change to a crate's own files (a
   // fuzz folder, the console's web sources or an oracle's goldens never reach a binary; the bundle in web-dist does,
   // and it is one of kafka-console's own files).
@@ -130,6 +143,8 @@ export function decide(ws: Workspace, fuzzCrates: string[], c: Change): Plan {
     crates,
     changed: [...new Set([...direct, ...local])].filter((d) => ws.dirs.has(d)).sort(),
     jobs: j,
+    mac,
+    macWords: MAC_CHECKS.filter((n) => mac[n].run).flatMap((n) => (n === "macos-check" && !isFull ? crates.map((c) => `${n}:${c}`) : [n])),
     checkScope: isFull ? "all" : rust ? "crates" : "none",
     windowsGroups: groups,
     fuzz,
