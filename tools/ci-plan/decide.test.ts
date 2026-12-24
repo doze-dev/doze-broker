@@ -196,6 +196,13 @@ describe("macOS: checked on a Mac, never in CI", () => {
   });
   test("any crate asks for the lint and tests there, doze-kafka for the module too", () => {
     expect(mac(plan(["crates/doze-kafka/src/main.rs"]))).toEqual(["macos-check", "macos-modules"]);
+    // In words: macos-check for each crate the change reaches, macos-modules whole, and both whole when everything runs.
+    const words = plan(["crates/doze-kafka/src/main.rs"]).macWords;
+    expect(words).toContain("macos-check:doze-kafka");
+    expect(words).not.toContain("macos-check");
+    expect(words.at(-1)).toBe("macos-modules");
+    expect(plan(["Cargo.lock"]).macWords).toEqual([...MAC_CHECKS]);
+    expect(plan(["README.md"]).macWords).toEqual([]);
     expect(mac(plan(["crates/kafka-leaf/src/lib.rs"]))).toEqual(["macos-check"]);
     expect(mac(plan([".githooks/pre-push"]))).toEqual(["macos-check"]);
   });
