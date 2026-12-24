@@ -35,7 +35,8 @@ works with every doze of the same protocol major. The repository was cut from do
 
 `just` lists the everyday tasks; `cargo xtask gates` is what to run before pushing. `just hooks` opts in to the
 committed git hooks (`git config core.hooksPath .githooks`): `pre-commit` checks the format, and `pre-push` refuses a
-tree the gates have not passed (`DOZE_SKIP_GATES=1 git push` bypasses it). Pull requests run CI when they get the `ci`
+tree the gates have not passed (`DOZE_SKIP_GATES=1 git push` bypasses it), or one that could reach macOS and `just
+mac-check` has not passed on a Mac (`DOZE_SKIP_MAC=1`): CI has no macOS job. Pull requests run CI when they get the `ci`
 label, only the jobs their changes can reach ([tools/ci-plan](tools/ci-plan/README.md)), and merge through the merge
 queue, which runs every job. [AGENTS.md](AGENTS.md) has the rules a change is held to.
 

@@ -33,7 +33,7 @@ compatible with; `doze-kafka` is the command a person types.
 | `web/` | the console's React app; `bun run build` writes `crates/kafka-console/web-dist` |
 | `vendor/kafka-protocol` | the protocol crate, patched (`PATCHES.md` lists every patch) |
 | `xtask/` | `gates`, `lint-size`, `fuzz-check`, `weight`, and `weight-limits.txt` |
-| `tools/ci-plan` | what CI runs for a change (bun) |
+| `tools/ci-plan` | what CI runs for a change, and what a Mac must check (bun) |
 | `tools/`, `interop/`, `bench/` | oracles and replays against Apache Kafka, client suites, benchmarks: run by hand |
 | `.github/ci`, `.github/workflows` | CI's scripts; `ci.yml` and `modules-release.yml` |
 | `docs/kafka`, `docs/port/weight.md` | user docs; the weight log |
@@ -46,6 +46,8 @@ a nightly toolchain and `cargo-fuzz`. `just` lists every task; each is a name fo
 ```sh
 cargo xtask gates              # fmt --check, clippy -D warnings, lint-size, fuzz-check, cargo test --workspace
 cargo xtask gates --quick      # the same without the tests (stamps nothing)
+cargo xtask mac-check          # on a Mac: what this branch needs of what CI cannot check there (below); stamps the tree
+cargo xtask mac-check --all    # the same, every part whole: for `main` before a release
 .github/ci/check.sh            # CI's check job: the gates plus the lean and TLS builds, the storage simulation, docs
 cargo build --release -p doze-kafka                         # the full build; add --no-default-features for the lean one
 cargo xtask weight doze-kafka  # release size, package count, idle memory against xtask/weight-limits.txt
@@ -58,13 +60,23 @@ just hooks                     # opt in to .githooks (git config core.hooksPath 
 The hooks: `pre-commit` runs `cargo fmt --all --check` and rewrites nothing. `pre-push` refuses a push whose tree has
 not passed the gates: a full `cargo xtask gates` that passes writes the tree's hash to `<git-dir>/doze-gates-ok`, and
 the hook compares the pushed commit's tree with it. `DOZE_SKIP_GATES=1 git push` bypasses it (a docs-only push).
+
+The macOS checks are local. CI has no macOS job for any event, the nightly run included (owner 2026-12-24: GitHub
+rarely has a Mac runner free); only the module release uses macOS runners. `cargo xtask mac-check`
+runs the parts the planner names for the branch against `origin/main` (`bun tools/ci-plan/plan.ts --mac-checks`), the
+lint and tests only for the crates the change reaches, says which it runs and which it leaves out, and writes what
+passed beside the tree's hash in `<git-dir>/doze-mac-ok`. `pre-push` asks the planner again and wants all of it there.
+It needs kcat. Run it after the gates, on the
+tree you push; a second run on one tree runs only what is not stamped. `DOZE_SKIP_MAC=1 git push` bypasses it, from a machine that is not a Mac: then nothing has checked the
+change on macOS, so say so in the pull request. No run looks at `main` on macOS either: run
+`mac-check --all` on `main` before a release.
 The console's browser tests (`web/e2e`, Playwright) run locally, not in CI: see `web/README.md`.
 
 ## Rules that will fail a review or CI
 
 - Push only after `cargo xtask gates` exits 0. Afterwards `git status --short` must show only what you meant to change:
   the gates can rewrite `Cargo.lock`, and they fail, stamping nothing, when the tree changed while they ran.
-- Linux differs from macOS. CI's runners are x86_64 Linux (and macOS, Windows, Linux arm64 for some jobs): run
+- Linux differs from macOS. CI's runners are x86_64 Linux (and Windows, Linux arm64 for some jobs), never macOS: run
   `cargo clippy --workspace --all-targets -- -D warnings` on Linux too when you can, and never let a test assume the
   host's architecture, path separator or line endings.
 - One concept per file, and its name says what that is. Split a file only where it holds two concepts, at the line

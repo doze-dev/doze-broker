@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The workspace check (ci.yml `check` on Linux, `macos-check` on macOS): format, lint, test, the builds the workspace run
+# The workspace check (ci.yml `check` on Linux, `cargo xtask mac-check` on a Mac): format, lint, test, the builds the workspace run
 # leaves out (the lean broker, TLS), the storage simulation, and the docs. Needs bun on PATH.
 #
 # With no settings it checks everything (a person's run, the merge queue, the nightly run). CI's plan narrows a pull

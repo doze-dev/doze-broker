@@ -33,7 +33,7 @@ SIM_SEEDS=200 cargo test -p kafka-storage -p kafka-meta --features kafka-storage
 The last line runs the storage simulation: random workloads on a simulated disk that fails, and loses power, at every
 file operation, checking that what was acknowledged and flushed survives and nothing else is invented.
 
-CI runs these on Linux, macOS and Windows, with `cargo fmt --check`, `cargo clippy -D warnings`, the size and idle-memory
+CI runs these on Linux and Windows, and `cargo xtask mac-check` runs them on a Mac before a push (CI has no macOS job), with `cargo fmt --check`, `cargo clippy -D warnings`, the size and idle-memory
 limits of every build (`cargo xtask weight`), and fuzzing of every parser. The console's browser tests (`web/e2e`,
 Firefox, WebKit and Chromium) run locally before a change to it lands.
 

@@ -4,7 +4,9 @@
 // repository has no such crate today, the rule is still tested); xtask. Fuzzed: wire, auth, storage, registry,
 // console.
 import { describe, expect, test } from "bun:test";
-import { type Change, decide, JOBS, WINDOWS_GROUPS } from "./decide";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Change, decide, JOBS, MAC_CHECKS, WINDOWS_GROUPS } from "./decide";
 import { closure, parseLock, workspace } from "./graph";
 import { DIFF } from "./plan";
 import { EVERYTHING, EXTRA, INERT } from "./rules";
@@ -31,6 +33,8 @@ const ws = workspace(parseLock(LOCK), new Map(Object.keys(GRAPH).map((n) => [n =
 const FUZZ = ["kafka-auth", "kafka-console", "kafka-registry", "kafka-storage", "kafka-wire"];
 const plan = (files: string[], more: Partial<Change> = {}) => decide(ws, FUZZ, { files, ...more });
 const ran = (p: ReturnType<typeof plan>) => Object.entries(p.jobs).filter(([, j]) => j.run).map(([n]) => n);
+/** The parts of `cargo xtask mac-check` the plan asks a Mac for. */
+const mac = (p: ReturnType<typeof plan>) => MAC_CHECKS.filter((n) => p.mac[n].run);
 const ALL = [...JOBS];
 
 describe("the graph", () => {
@@ -98,7 +102,7 @@ describe("a crate's change", () => {
   test("the top crate alone: every job that builds or tests it, nothing that fuzzes", () => {
     const p = plan(["crates/doze-kafka/src/main.rs"]);
     expect(p.crates).toEqual(["doze-kafka"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows", "windows-kafka", "modules", "weight-kafka"]);
+    expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules", "weight-kafka"]);
     expect(p.windowsGroups).toEqual(["module"]);
     expect(p.fuzz).toEqual([]);
     expect(p.checkScope).toBe("crates");
@@ -108,7 +112,7 @@ describe("a crate's change", () => {
     expect(p.crates).toEqual(["doze-kafka", "kafka-console", "kafka-registry"]);
     expect(p.windowsGroups).toEqual(["wire-auth-registry", "server-console", "module"]);
     expect(p.fuzz).toEqual(["kafka-console", "kafka-registry"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows", "windows-kafka", "modules", "weight-kafka", "fuzz"]);
+    expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules", "weight-kafka", "fuzz"]);
   });
   test("the wire crate reaches every crate but auth and xtask, every group and every fuzzer but auth's", () => {
     const p = plan(["crates/kafka-wire/src/frame.rs"]);
@@ -122,7 +126,7 @@ describe("a crate's change", () => {
   });
   test("a crate nothing ships: tested, not weighed, no module run", () => {
     const p = plan(["crates/kafka-leaf/src/lib.rs"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows"]);
+    expect(ran(p)).toEqual(["check", "windows"]);
     expect(p.windowsGroups).toEqual([]);
   });
   test("a crate's manifest also runs supply-chain", () => {
@@ -139,14 +143,14 @@ describe("the console", () => {
   test("web sources: the web job, and kafka-console's tests alone (they hash the sources against the bundle)", () => {
     const p = plan(["web/src/pages/home.tsx"]);
     expect(p.crates).toEqual(["kafka-console"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows", "windows-kafka", "web"]);
+    expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "web"]);
     expect(p.windowsGroups).toEqual(["server-console"]);
     expect(p.fuzz).toEqual([]);
   });
   test("the committed bundle is kafka-console's own file: the binary is rebuilt, weighed and booted, and web checks the bundle", () => {
     const p = plan(["web/src/pages/home.tsx", "crates/kafka-console/web-dist/index.html", "crates/kafka-console/web-dist/source-hash.txt"]);
     expect(p.crates).toEqual(["doze-kafka", "kafka-console"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows", "windows-kafka", "modules", "weight-kafka", "web", "fuzz"]);
+    expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules", "weight-kafka", "web", "fuzz"]);
     expect(p.fuzz).toEqual(["kafka-console"]);
   });
   test("a bundle edited by hand, with no source change, still runs web (which rebuilds and compares it)", () => {
@@ -162,7 +166,7 @@ describe("fuzz folders and files outside the crates", () => {
     const p = plan(["crates/kafka-wire/fuzz/seeds/fuzz_frame/a"]);
     expect(p.crates).toEqual(["kafka-wire"]);
     expect(p.fuzz).toEqual(["kafka-wire"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows", "windows-kafka", "fuzz"]);
+    expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "fuzz"]);
     expect(ran(plan(["crates/kafka-wire/fuzz/Cargo.toml"]))).toContain("supply-chain");
   });
   test("a crate a fuzz manifest names, which the fuzzed crate does not itself use, runs that fuzzer", () => {
@@ -172,7 +176,7 @@ describe("fuzz folders and files outside the crates", () => {
   test("the module oracle's goldens: doze-kafka's tests and the module run, no weight", () => {
     const p = plan(["tools/module-oracle/kafka/golden.jsonl"]);
     expect(p.crates).toEqual(["doze-kafka"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows", "windows-kafka", "modules"]);
+    expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules"]);
   });
   test("the tree check's script: check alone, with no Rust step", () => {
     const p = plan(["tools/check-kafka-trees.ts"]);
@@ -182,7 +186,48 @@ describe("fuzz folders and files outside the crates", () => {
   test("the hooks: xtask's tests (they run the hooks' shell test)", () => {
     const p = plan([".githooks/pre-push"]);
     expect(p.crates).toEqual(["xtask"]);
-    expect(ran(p)).toEqual(["check", "macos-check", "windows"]);
+    expect(ran(p)).toEqual(["check", "windows"]);
+  });
+});
+
+describe("macOS: checked on a Mac, never in CI", () => {
+  test("no macOS part is a job of the plan, whatever changed", () => {
+    for (const p of [plan(["crates/doze-kafka/src/main.rs"]), plan([], { full: "the nightly run" })]) expect(Object.keys(p.jobs)).toEqual(ALL);
+  });
+  test("any crate asks for the lint and tests there, doze-kafka for the module too", () => {
+    expect(mac(plan(["crates/doze-kafka/src/main.rs"]))).toEqual(["macos-check", "macos-modules"]);
+    // In words: macos-check for each crate the change reaches, macos-modules whole, and both whole when everything runs.
+    const words = plan(["crates/doze-kafka/src/main.rs"]).macWords;
+    expect(words).toContain("macos-check:doze-kafka");
+    expect(words).not.toContain("macos-check");
+    expect(words.at(-1)).toBe("macos-modules");
+    expect(plan(["Cargo.lock"]).macWords).toEqual([...MAC_CHECKS]);
+    expect(plan(["README.md"]).macWords).toEqual([]);
+    expect(mac(plan(["crates/kafka-leaf/src/lib.rs"]))).toEqual(["macos-check"]);
+    expect(mac(plan([".githooks/pre-push"]))).toEqual(["macos-check"]);
+  });
+  test("a file that runs everything asks for all of it; docs, and a tool only check runs, for nothing", () => {
+    for (const f of ["Cargo.lock", ".github/ci/modules.sh", "newfolder/thing.txt"]) expect(mac(plan([f]))).toEqual([...MAC_CHECKS]);
+    for (const f of ["README.md", "tools/check-kafka-trees.ts"]) expect(mac(plan([f]))).toEqual([]);
+  });
+});
+
+describe("ci.yml", () => {
+  const yml = Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../.github/workflows/ci.yml"), "utf8")) as { jobs: Record<string, { if?: string; needs?: string | string[]; outputs?: Record<string, string>; "runs-on": string; strategy?: unknown }> };
+  test("no job runs on macOS", () => {
+    for (const [name, j] of Object.entries(yml.jobs)) expect(`${name} ${JSON.stringify([j["runs-on"], j.strategy])}`).not.toMatch(/macos|darwin/i);
+  });
+  test("every planned job is a job that asks the plan, and all-green waits for it", () => {
+    for (const j of ALL) {
+      const key = `run_${j.replaceAll("-", "_")}`;
+      expect(yml.jobs[j]?.if).toBe(`needs.plan.outputs.${key} == 'true'`);
+      expect(yml.jobs[j]?.needs).toBe("plan");
+      expect(Object.keys(yml.jobs.plan.outputs ?? {})).toContain(key);
+    }
+  });
+  test("no job runs outside the plan", () => {
+    expect(Object.keys(yml.jobs).sort()).toEqual([...ALL, "gate", "plan", "all-green", "nightly-report"].sort());
+    expect([...(yml.jobs["all-green"].needs as string[])].sort()).toEqual([...ALL, "gate", "plan"].sort());
   });
 });
 
