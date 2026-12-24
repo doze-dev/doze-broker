@@ -5,8 +5,16 @@
 #   packages it and keeps the result as this run's artifacts. `dry_run` defaults to true.
 # - The label `modules-release-dry-run` on a pull request: a dry run of that pull request's code.
 #
-# Each target (aarch64-apple-darwin, x86_64- and aarch64-unknown-linux-gnu) runs the binary's unit tests and the module's
-# boot test, then builds it; only that job's binary is packaged, with `--accepted`. doze-module-release (from doze's SDK,
+# The macOS programs (the module's and the standalone broker) are built on the owner's Mac (owner 2026-12-24: GitHub
+# rarely has a Mac runner free), by `just release-mac module/kafka/v<version> --upload`, which leaves them on a draft
+# release of the tag. `mac-files` checks them. Until they are there that job fails and says what to type, and nothing is
+# published; then `gh run rerun <run> --failed` goes on from there without building the rest again (within 30 days). A dry
+# run has no macOS programs: `just release-mac --dry-run`, on a Mac, is that half of it. docs/release.md has the steps,
+# and who vouches for what.
+#
+# Each Linux target (x86_64- and aarch64-unknown-linux-gnu) runs the binary's unit tests and the module's
+# boot test, then builds it; only that job's binary is packaged, with `--accepted` (for macOS: by
+# the owner's signed word in mac-build.json that they passed on the Mac, which `mac-files` checked). doze-module-release (from doze's SDK,
 # at the revision Cargo.toml pins) then writes the archives and the merged index.yaml and meta.yaml, starting from the
 # index already published, so older versions stay resolvable for pinned doze.lock files.
 #
@@ -53,6 +61,12 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       dry_run: ${{ steps.plan.outputs.dry_run }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      # The scripts that decide whether this is published, before anything is built.
+      - run: bun test ./tools/release-mac
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
@@ -75,7 +89,7 @@ jobs:
           { echo "module=$module"; echo "crate=$crate"; echo "version=$version"; echo "dry_run=$dry_run"; } >> "$GITHUB_OUTPUT"
           echo "$module $version · dry run: $dry_run"
 
-  # Acceptance, then the build, on each target.
+  # Acceptance, then the build, on each Linux target. (macOS: tools/release-mac/recipe.ts, on the owner's Mac.)
   build:
     needs: plan
     strategy:
@@ -84,7 +98,6 @@ jobs:
         include:
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-latest, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.os }}
     env:
       MODULE: ${{ needs.plan.outputs.module }}
@@ -115,6 +128,7 @@ jobs:
           name: module-${{ matrix.target }}
           path: dist/doze-module-*
           if-no-files-found: error
+          retention-days: 30
       # The lean broker (`--no-default-features`: no console, schema registry, TLS or module face), the
       # standalone download for people who want a Kafka broker without doze. The build CI's `weight-kafka` job holds to
       # its size and idle lines. Built after the module, whose binary is already copied out of target/release.
@@ -147,6 +161,7 @@ jobs:
           name: standalone-${{ matrix.target }}
           path: standalone/doze-kafka-*
           if-no-files-found: error
+          retention-days: 30
 
   # The standalone broker for Windows (x86_64). Windows has no doze module build, so this is a job of its own
   # beside `build`. The smoke test is a Kafka client's (crates/doze-kafka/examples/smoke.rs): it makes a topic and writes
@@ -199,12 +214,60 @@ jobs:
           name: standalone-x86_64-pc-windows-msvc
           path: standalone/doze-kafka-*
           if-no-files-found: error
+          retention-days: 30
 
-  # The registry release directory: the published index.yaml (if any) plus each accepted target.
+  # The macOS programs, built and tested on the owner's Mac, checked here before anything is published
+  # (tools/release-mac/check.ts says what it refuses). It never waits: it comes after the other builds, and without the
+  # Mac's files it fails at once, with what to type. The jobs after it take the files it checked from this run, never from
+  # the draft again. `contents: write` is only because GitHub shows a draft release to no lesser token.
+  mac-files:
+    needs: [plan, build, standalone-windows]
+    if: needs.plan.outputs.dry_run != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      MODULE: ${{ needs.plan.outputs.module }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - name: The owner's signature, the tag, the commit, the checks that passed, and each sha256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun tools/release-mac/check.ts --tag "module/$MODULE/v$VERSION" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-aarch64-apple-darwin
+          path: |
+            dist/doze-module-*
+            dist/mac-build.json*
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-aarch64-apple-darwin
+          path: |
+            dist/doze-kafka-*
+            dist/mac-build.json*
+          if-no-files-found: error
+          retention-days: 30
+
+  # The registry release directory: the published index.yaml (if any) plus each accepted target. A dry run packages the
+  # Linux targets alone, and says so.
   package:
-    needs: [plan, build]
+    needs: [plan, build, mac-files]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.mac-files.result == 'success' || (needs.plan.outputs.dry_run == 'true' && needs.mac-files.result == 'skipped'))
     runs-on: ubuntu-24.04
     env:
+      DRY_RUN: ${{ needs.plan.outputs.dry_run }}
       MODULE: ${{ needs.plan.outputs.module }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -238,7 +301,15 @@ jobs:
           esac
       - name: doze-module-release, once per target
         run: |
-          chmod 0755 bin/*
+          chmod 0755 bin/doze-module-*
+          targets="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu"
+          if [ "$DRY_RUN" = true ]; then
+            echo "::notice::A dry run: no macOS target. That half is \`just release-mac --dry-run\` on a Mac."
+          else
+            targets="$targets aarch64-apple-darwin"
+            # Where the macOS programs were built, and the owner's signature on that, published beside the archive.
+            for f in mac-build.json mac-build.json.sig; do cp "bin/$f" "dist/$MODULE/$MODULE-plugin-$VERSION-aarch64-apple-darwin.$f"; done
+          fi
           # doze-module-release is doze's, at the SDK tag Cargo.toml pins.
           tag=$(grep -m1 -o 'tag = "sdk-v[0-9.]*"' Cargo.toml | cut -d'"' -f2)
           [ -n "$tag" ] || { echo "::error::no SDK tag (tag = \"sdk-vX.Y.Z\") in Cargo.toml"; exit 1; }
@@ -247,7 +318,7 @@ jobs:
           # answer it only under their plugin name (<name>-plugin), as doze starts them.
           describe="bin/doze-module-$MODULE-x86_64-unknown-linux-gnu"
           mkdir -p describe && cp "$describe" "describe/$MODULE-plugin" && describe="describe/$MODULE-plugin"
-          for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin; do
+          for t in $targets; do
             tools-bin/bin/doze-module-release --binary "bin/doze-module-$MODULE-$t" \
               --describe-with "$describe" \
               --target "$t" --version "$VERSION" --out dist --accepted
@@ -259,21 +330,29 @@ jobs:
           name: ${{ env.MODULE }}-${{ env.VERSION }}
           path: dist/${{ env.MODULE }}
           if-no-files-found: error
+          retention-days: 30
 
   # The standalone download, doze-broker. One archive per target (doze-broker_<v>_darwin_arm64.tar.gz; a .zip for
   # Windows, as Windows opens one), each holding the `doze-kafka` executable, and checksums.txt. A real run puts them on the
-  # GitHub release of the tag it was started by (module/kafka/v<v>), never on the bare-name `kafka` release the registry
-  # reads; it is not marked latest. A manual real run has no tag, so it publishes no standalone download.
+  # GitHub release of the tag (module/kafka/v<v>), never on the bare-name `kafka` release the registry reads; it is not
+  # marked latest. mac-build.json and its signature go with them.
   standalone:
-    needs: [plan, build, standalone-windows, package]
-    if: needs.plan.outputs.module == 'kafka'
+    needs: [plan, build, standalone-windows, mac-files, package]
+    if: >-
+      !cancelled() && needs.plan.outputs.module == 'kafka' && needs.build.result == 'success' &&
+      needs.standalone-windows.result == 'success' && needs.package.result == 'success' &&
+      (needs.mac-files.result == 'success' || (needs.plan.outputs.dry_run == 'true' && needs.mac-files.result == 'skipped'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
+      DRY_RUN: ${{ needs.plan.outputs.dry_run }}
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
       - uses: actions/download-artifact@v4
         with:
           pattern: standalone-*
@@ -282,7 +361,12 @@ jobs:
       - name: The archives
         run: |
           mkdir -p dist stage
-          for pair in x86_64-unknown-linux-gnu:linux_amd64 aarch64-unknown-linux-gnu:linux_arm64 aarch64-apple-darwin:darwin_arm64; do
+          pairs="x86_64-unknown-linux-gnu:linux_amd64 aarch64-unknown-linux-gnu:linux_arm64"
+          if [ "$DRY_RUN" != true ]; then
+            pairs="$pairs aarch64-apple-darwin:darwin_arm64"
+            cp bin/mac-build.json bin/mac-build.json.sig dist/
+          fi
+          for pair in $pairs; do
             target=${pair%%:*}; os=${pair#*:}; name="doze-broker_${VERSION}_$os"
             mkdir -p "stage/$name"
             install -m 0755 "bin/doze-kafka-$target" "stage/$name/doze-kafka"
@@ -310,24 +394,20 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           tag="module/kafka/v$VERSION"
-          if ! gh api "repos/$REPO/git/ref/tags/$tag" > /dev/null 2>&1; then
-            echo "::notice::no tag $tag (a manual run): the standalone download is published only from a tag"
-            exit 0
-          fi
-          gh release view "$tag" -R "$REPO" > /dev/null 2>&1 || \
-            gh release create "$tag" -R "$REPO" --verify-tag --latest=false --title "doze-broker $VERSION" \
-              --notes "doze-broker: a Kafka-compatible broker for local development: one binary, a single node, data on disk. This is the standalone build, with no web console, schema registry, TLS or doze module face; doze users get the full build through \`doze\`. Unpack, then run \`./doze-kafka\` (\`.\\doze-kafka.exe\` on Windows; it listens on 127.0.0.1:9092); README.md inside says more. \`checksums.txt\` holds the SHA-256 of each archive."
-          for attempt in 1 2 3; do
-            gh release upload "$tag" -R "$REPO" dist/* --clobber && break
-            [ "$attempt" = 3 ] && exit 1
-            echo "upload failed (attempt $attempt), retrying in 15s"
-            sleep 15
-          done
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          doze-broker: a Kafka-compatible broker for local development: one binary, a single node, data on disk. This is the standalone build, with no web console, schema registry, TLS or doze module face; doze users get the full build through \`doze\`. Unpack, then run \`./doze-kafka\` (\`.\\doze-kafka.exe\` on Windows; it listens on 127.0.0.1:9092); README.md inside says more. \`checksums.txt\` holds the SHA-256 of each archive.
+
+          Where it was built: Linux and Windows by GitHub Actions, macOS on the maintainer's Mac. \`mac-build.json\` says with which tools and which checks passed, and \`mac-build.json.sig\` is the maintainer's signature on it.
+          NOTES
+          # The tag's draft, where the Mac left its programs, gets the archives instead, is read back, and only then is
+          # published; a published release is never changed (tools/release-mac/publish.ts).
+          bun tools/release-mac/publish.ts release --tag "$tag" --dir dist --title "doze-broker $VERSION" --notes "$RUNNER_TEMP/notes.md" --latest false
           echo "::notice::doze-broker $VERSION standalone: https://github.com/$REPO/releases/tag/$tag"
 
   # The module's rolling release in this repository (tag = its name). Real runs only.
   publish:
-    needs: [plan, package]
+    # Last, so that doze-registry finds a version only once the standalone download is out too.
+    needs: [plan, package, standalone]
     if: needs.plan.outputs.dry_run != 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -336,24 +416,22 @@ jobs:
       MODULE: ${{ needs.plan.outputs.module }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
       - uses: actions/download-artifact@v4
         with:
           name: ${{ env.MODULE }}-${{ env.VERSION }}
           path: release
+      # The archives first and index.yaml last; a version already in the published index is refused
+      # (tools/release-mac/publish.ts). The tag's draft is the `standalone` job's, which publishes it.
       - name: Upload to ${{ github.repository }} release ${{ env.MODULE }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          gh release view "$MODULE" -R "$REPO" > /dev/null 2>&1 || \
-            gh release create "$MODULE" -R "$REPO" --title "$MODULE module" \
-              --notes "The doze $MODULE module (protocol 2): index.yaml, meta.yaml and an archive per target. doze-registry signs from here."
-          for attempt in 1 2 3; do
-            gh release upload "$MODULE" -R "$REPO" release/* --clobber && break
-            [ "$attempt" = 3 ] && exit 1
-            echo "upload failed (attempt $attempt), retrying in 15s"
-            sleep 15
-          done
+          bun tools/release-mac/publish.ts rolling --tag "module/$MODULE/v$VERSION" --module "$MODULE" --version "$VERSION" --dir release
           echo "::notice::$MODULE $VERSION is on $REPO's '$MODULE' release. doze-registry signs it only when its publishing is turned on (RELEASE.md, 'Modules')."
       # The registry hook goes here, once doze-registry's publish.yml is turned back on (its hourly schedule is commented
       # out on purpose). It needs REGISTRY_DISPATCH_TOKEN (contents:write on doze-registry) and tells the signer which
