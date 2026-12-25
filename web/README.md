@@ -62,4 +62,5 @@ the lock first (`mkdir .../chrome.lock`, `rmdir` after).
   the test). Drive with the mouse and the keyboard, assert outcomes (the value chosen, the URL, the data), never only that
   something rendered. Run it in all three browsers.
 - **Components**: shadcn's in `src/components/ui` (added with `bunx --bun shadcn@4.23.0 add <name>`; check the files land in
-  `src/`), ours in `src/components/app`. Every component is shown, working, on `/gallery`.
+  `src/`), ours in `src/components/app`. Every component is shown, working, on `/gallery`,
+  which only the dev server has (`bun run dev`); the e2e suite starts one for it.

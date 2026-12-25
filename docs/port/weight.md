@@ -330,7 +330,7 @@ idiomorph.
 | | Raw | Embedded (gzip) |
 |---|---|---|
 | main chunk (React, Radix, TanStack Router and Query, the shell, Home, Connect) | 595,914 B | 183,580 B |
-| gallery chunk (loaded only on `/gallery`: TanStack Table, react-hook-form, zod) | 271,601 B | 77,483 B |
+| gallery chunk (loaded only on `/gallery`: TanStack Table, react-hook-form, zod; not in the build since 2026-12-26, the dev server's alone) | 271,601 B | 77,483 B |
 | stylesheet (Tailwind v4, the kit's tokens) | 78,503 B | 13,289 B |
 | fonts (Inter, JetBrains Mono 400 and 500; a second copy of the classic console's until R5) | 91,256 B | 91,256 B |
 | index.html, favicon | | 476 B |

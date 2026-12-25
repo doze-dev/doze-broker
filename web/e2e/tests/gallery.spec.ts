@@ -1,7 +1,10 @@
+import { GALLERY } from "../playwright.config";
 import { choose, expect, test } from "./fixtures";
 
+test.skip(!GALLERY, "the gallery is the dev server's: name one in E2E_GALLERY_URL");
+
 test.beforeEach(async ({ page }) => {
-  await page.goto("/gallery");
+  await page.goto(GALLERY + "/gallery");
   await expect(page.getByTestId("gallery")).toBeVisible();
 });
 
@@ -126,7 +129,7 @@ test("ToggleGroup and Tabs put their choice in the address, and Back restores it
   await page.goBack();
   await expect(page).toHaveURL(/tab=partitions/);
   await expect(page.getByRole("tab", { name: "Partitions" })).toHaveAttribute("aria-selected", "true");
-  await page.goto("/gallery?tab=config&density=compact");
+  await page.goto(GALLERY + "/gallery?tab=config&density=compact");
   await expect(page.getByRole("tab", { name: "Config" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("density").getByRole("radio", { name: "Compact" })).toHaveAttribute("aria-checked", "true");
 });
@@ -179,7 +182,7 @@ test("Sheet: a right drawer the full height of the window, with its own address;
   await expect(sheet).toBeHidden();
   await expect(page).not.toHaveURL(/record=/);
   // A deep link opens it; closing it stays on the gallery.
-  await page.goto("/gallery?record=r5");
+  await page.goto(GALLERY + "/gallery?record=r5");
   await expect(sheet).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();

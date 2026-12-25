@@ -96,11 +96,11 @@ test("the palette opens with the keyboard, finds a topic by part of its name, go
 
 test("the palette goes to a page with the arrow keys and Enter, and says when nothing matches", async ({ page }) => {
   await page.getByTestId("palette-trigger").click();
-  await page.getByTestId("palette-input").fill("gallery");
+  await page.getByTestId("palette-input").fill("snippets");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(page).toHaveURL(/\/connect$/);
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByTestId("palette-input").fill("zzz-nothing-is-called-this");
   await expect(page.getByTestId("palette-list")).toContainText("Nothing is called");
@@ -163,7 +163,7 @@ test("Refresh and the r key fetch the page again", async ({ page }) => {
 for (const width of [1024, 1280, 1440, 1920]) {
   test(`nothing scrolls sideways at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ["/", "/connect", "/gallery", "/gallery?rows=1000", "/topics", "/topics/a-very-long-topic-name-that-needs-an-ellipsis.in-every-narrow-place.v2"]) {
+    for (const path of ["/", "/connect", "/topics", "/topics/a-very-long-topic-name-that-needs-an-ellipsis.in-every-narrow-place.v2"]) {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
       await page.waitForLoadState("networkidle");
@@ -176,7 +176,8 @@ for (const width of [1024, 1280, 1440, 1920]) {
 test("a deep link opens the page as it was, and an address with no page is Not here", async ({ page }) => {
   await page.goto("/connect?as=environment");
   await expect(page.getByTestId("copy-as").getByRole("radio", { name: "Environment" })).toHaveAttribute("aria-checked", "true");
-  for (const path of ["/no/such/page", "/topics/orders/no-such-tab/deeper"]) {
+  // The gallery is the dev server's alone.
+  for (const path of ["/gallery", "/no/such/page", "/topics/orders/no-such-tab/deeper"]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     await expect(page.locator("h1")).toHaveText("Not here");

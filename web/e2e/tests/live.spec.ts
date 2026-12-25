@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Kafka, logLevel, type Producer } from "kafkajs";
 import type { Page } from "@playwright/test";
-import { SECOND, SEEDED } from "../playwright.config";
+import { GALLERY, SECOND, SEEDED } from "../playwright.config";
 import { boxes, choose, cutHeaders, expect, overflowX, test } from "./fixtures";
 
 const KAFKA = process.env.E2E_KAFKA ?? SEEDED.kafka;
@@ -399,7 +399,8 @@ test("the first-request page and the docks", async ({ page }, testInfo) => {
     .toContain(`client.id='${hostile}'`);
   const command = await page.getByTestId("first-request").locator("[data-slot=code-value] code").last().textContent();
   expect(command).not.toContain(`client.id=${hostile}`);
-  await page.goto("/gallery");
+  if (!GALLERY) return;
+  await page.goto(GALLERY + "/gallery");
   const dock = page.locator("[data-testid=wire-dock][data-topic=orders]");
   await expect(dock.locator("tbody tr[data-row]").first()).toBeVisible();
   for (const t of await dock.locator("tbody tr[data-row] td:nth-child(4)").allInnerTexts()) expect(t).toContain("orders");
