@@ -37,6 +37,17 @@ use serde_json::Value as Json;
 pub(crate) const CORPUS: &str = include_str!("../../../../tools/module-oracle/kafka/corpus.jsonl");
 pub(crate) const GOLDEN: &str = include_str!("../../../../tools/module-oracle/kafka/golden.jsonl");
 
+/// The published example, booted: it is written as a doze.hcl has it (`module kafka "events" { … }`), and the harness of this
+/// SDK reads a block without the word `module`.
+pub(crate) async fn boot_example() -> Booted {
+    let h = harness();
+    let example = h.module().await.unwrap().manifest.example;
+    let block = example
+        .strip_prefix("module ")
+        .expect("the example is a block a person can copy into doze.hcl");
+    h.boot(block).await.unwrap()
+}
+
 /// The binary under the name a module release gives it (`bin/kafka-plugin`), which is how doze starts the module: a
 /// link to the built `doze-kafka`, made once per test process next to the other build outputs.
 pub(crate) fn plugin() -> PathBuf {

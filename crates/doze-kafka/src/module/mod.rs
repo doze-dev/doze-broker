@@ -48,7 +48,7 @@ use doze_module::{About, Cx, Module, Result, Spec, help, serve};
 const PLUGIN_SUFFIX: &str = "-plugin";
 
 /// The published example.
-const EXAMPLE: &str = r#"kafka "events" {
+const EXAMPLE: &str = r#"module kafka "events" {
   version = 4
   port    = 9092
 

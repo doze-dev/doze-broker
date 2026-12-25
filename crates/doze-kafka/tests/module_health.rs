@@ -28,7 +28,7 @@ use kafka_protocol::messages::{
     ProduceResponse, ProducerId, TopicName, TransactionalId,
 };
 use kafka_wire::batch::build::BatchBuilder;
-use module_support::{backend, graceful, harness, kafka_call, name};
+use module_support::{backend, boot_example, graceful, kafka_call, name};
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -97,7 +97,7 @@ fn can_write_in(dir: &Path) -> bool {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_partition_that_goes_offline_is_one_condition_and_its_deleted_topic_clears_it() {
-    let b = harness().boot_example().await.unwrap();
+    let b = boot_example().await;
     let addr = backend(&b);
     // Well: the channel is there and nothing is said.
     assert!(b.health().now().is_empty());
