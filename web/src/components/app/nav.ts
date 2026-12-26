@@ -20,7 +20,7 @@ export const NAV: NavItem[] = [
 export const PAGES: NavItem[] = [
   ...NAV,
   { label: "Connect an app", to: "/connect", icon: PlugIcon, keywords: "snippets client bootstrap" },
-  { label: "Component gallery", to: "/gallery", icon: SwatchBookIcon, keywords: "components ui" },
+  ...(import.meta.env?.DEV ? [{ label: "Component gallery", to: "/gallery", icon: SwatchBookIcon, keywords: "components ui" }] : []),
 ];
 
 export const RESOURCE_ICON: LucideIcon = BoxesIcon;

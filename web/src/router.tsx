@@ -65,8 +65,14 @@ const connect = createRoute({
   validateSearch: connectSearch,
   component: ConnectPage,
 });
-// The gallery (and react-hook-form and zod with it) is its own chunk: fetched only when someone opens it.
-const gallery = createRoute({ getParentRoute: () => root, path: "/gallery", validateSearch: gallerySearch, component: lazyRouteComponent(() => import("@/pages/gallery"), "GalleryPage") });
+// The gallery is for who works on the console: the dev server (`bun run dev`) has it. The console people run answers its address
+// as any address with no page, and its chunk (react-hook-form and zod with it) is not in the build.
+const gallery = createRoute({
+  getParentRoute: () => root,
+  path: "/gallery",
+  validateSearch: gallerySearch,
+  component: import.meta.env.DEV ? lazyRouteComponent(() => import("@/pages/gallery"), "GalleryPage") : NotFoundPage,
+});
 
 // Live: the tape, its tail and its Sheets; the page a new client lands on. Their own chunk, fetched when opened.
 const live = createRoute({ getParentRoute: () => root, path: "/live", validateSearch: liveSearch, component: lazyRouteComponent(() => import("@/pages/live/live"), "LivePage") });

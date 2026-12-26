@@ -13,6 +13,9 @@ const base = Number(process.env.E2E_PORT_BASE ?? 0);
 const at = (port: number, moved: number) => `127.0.0.1:${base > 0 ? base + moved : port}`;
 export const SEEDED = { kafka: at(39092, 0), console: `http://${at(39094, 2)}`, registry: at(39093, 1) };
 export const SECOND = { kafka: at(39192, 10), console: at(39194, 12), registry: at(39193, 11) };
+/** The dev server, for the component gallery alone: the console people run has none. With E2E_URL, start one (`bun run dev`) and
+ * name it here. */
+export const GALLERY = process.env.E2E_GALLERY_URL ?? (process.env.E2E_URL ? undefined : `http://${at(39095, 3)}`);
 const baseURL = process.env.E2E_URL ?? SEEDED.console;
 
 export default defineConfig({

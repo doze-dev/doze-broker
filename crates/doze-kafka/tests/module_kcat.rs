@@ -19,7 +19,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use doze_module_proto::msg::instance::Address;
-use module_support::harness;
+use module_support::{boot_example, harness};
 
 fn kcat() -> Option<&'static str> {
     let found = ["kcat", "kafkacat"].into_iter().find(|p| {
@@ -81,7 +81,7 @@ fn run(program: &str, args: &[&str], stdin: Option<&str>) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn kcat_lists_produces_and_consumes_through_the_granted_address() {
     let Some(kcat) = kcat() else { return };
-    let b = harness().boot_example().await.unwrap();
+    let b = boot_example().await;
     let main = &b.instance.listeners["main"];
     let Address::Tcp(backend) = &main.backend else {
         panic!("a TCP backend")

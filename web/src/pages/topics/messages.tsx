@@ -3,7 +3,7 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { CalendarClockIcon, CircleAlertIcon, InboxIcon, SearchIcon, SendIcon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShell } from "@/api/queries";
 import { liveKeys } from "@/api/live";
 import { topicKeys, useTopicFrame, useMessages } from "@/api/topics";
@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { bytes, number } from "@/lib/format";
+import { useMinWidth } from "@/lib/hooks";
 import { clockMs } from "@/lib/kafka";
 import { type MessagesSearch, messagesQuery, partitionParam, partitionsOf, recordAt, timeMs } from "@/lib/topic-search";
 import { useTailOwnsRefresh } from "@/lib/refresh";
@@ -72,21 +73,12 @@ function cellOf(s: Shown, what: "key" | "value") {
   return s.preview;
 }
 
-/** Whether the window is wide (1280 px and more): under it the table drops Value size and narrows, so Value keeps room. */
-const WIDE = "(min-width: 1280px)";
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (l) => {
-      const m = window.matchMedia(WIDE);
-      m.addEventListener("change", l);
-      return () => m.removeEventListener("change", l);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => true,
-  );
-}
+/** The least a value keeps, about 45 letters of it: people read this column. */
+const VALUE_MIN = 360;
 
-function columns(open: (r: RecordRow) => void, wide: boolean): DataColumn<RecordRow>[] {
+/** `wide`: 1280 px and more; under it the columns are narrower. `roomy`: 1600 px and more, where the value's size, which the
+ * record's own page also says, is shown beside it. */
+export function columns(open: (r: RecordRow) => void, wide: boolean, roomy: boolean): DataColumn<RecordRow>[] {
   const all: DataColumn<RecordRow>[] = [
     { accessorKey: "partition", header: "Partition", size: wide ? 96 : 86, meta: { mono: true } },
     {
@@ -109,12 +101,13 @@ function columns(open: (r: RecordRow) => void, wide: boolean): DataColumn<Record
       ),
     },
     { id: "ts", accessorKey: "timestamp_ms", header: "Timestamp", size: wide ? 132 : 112, meta: { mono: true }, cell: (c) => <span className="text-muted-foreground">{clockMs(c.getValue<number>())}</span> },
-    { id: "key", accessorFn: (r) => r.key.preview, header: "Key", size: wide ? 170 : 104, meta: { mono: true }, cell: ({ row: { original: r } }) => cellOf(r.key, "key") },
+    { id: "key", accessorFn: (r) => r.key.preview, header: "Key", size: roomy ? 170 : wide ? 132 : 104, meta: { mono: true }, cell: ({ row: { original: r } }) => cellOf(r.key, "key") },
     {
       id: "value",
       // The hover is the value as far as the table read it; one cut short says so and where the whole of it is.
       accessorFn: (r) => r.value.schema?.preview ?? (r.value.kind === "binary" || !r.value.text ? r.value.preview : r.value.text + (r.value.clipped ? ` … (${bytes(r.value.bytes)} in all: open the record for the whole value)` : "")),
       header: "Value",
+      min: VALUE_MIN,
       meta: { mono: true },
       cell: ({ row: { original: r } }) => <span className={r.value.kind === "binary" ? "text-muted-foreground" : "text-foreground"}>{cellOf(r.value, "value")}</span>,
     },
@@ -122,13 +115,16 @@ function columns(open: (r: RecordRow) => void, wide: boolean): DataColumn<Record
     {
       id: "standing",
       accessorFn: (r) => r.standing,
-      // The narrow header is one short word: a header is never cut (the tooltip of each cell says what it means).
-      header: wide ? "For read_committed" : "Status",
-      size: wide ? 168 : 124,
-      cell: ({ row: { original: r } }) => <StatusDot tone={STANDING[r.standing].tone}>{STANDING[r.standing].word}</StatusDot>,
+      header: "Status",
+      size: 124,
+      cell: ({ row: { original: r } }) => (
+        <span title="For a read_committed consumer">
+          <StatusDot tone={STANDING[r.standing].tone}>{STANDING[r.standing].word}</StatusDot>
+        </span>
+      ),
     },
   ];
-  return wide ? all : all.filter((c) => c.id !== "size");
+  return roomy ? all : all.filter((c) => c.id !== "size");
 }
 
 /** The one box: digits are an offset, anything else a key. */
@@ -437,8 +433,9 @@ function Records({ topic, r, frame, tail, tailable, search, set, open, children 
   useEffect(() => {
     if (newest) void qc.invalidateQueries({ queryKey: topicKeys.frame(topic), exact: true });
   }, [newest, qc, topic]);
-  const wide = useWide();
-  const cols = useMemo(() => columns(open, wide), [open, wide]);
+  const wide = useMinWidth(1280);
+  const roomy = useMinWidth(1600);
+  const cols = useMemo(() => columns(open, wide, roomy), [open, wide, roomy]);
   const filtered = r.view.query.partitions.length > 0 || r.view.query.offset !== null || r.view.query.time !== null || r.view.query.key !== null;
   const show = () => {
     const sc = box.current?.querySelector<HTMLElement>("[data-slot=data-table]");

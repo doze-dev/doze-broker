@@ -22,6 +22,8 @@ export function headerWidth(header: unknown, sortable: boolean): number {
 export type DataColumn<T> = ColumnDef<T> & {
   /** Fixed width in px; one column may leave it out and take the rest. */
   size?: number;
+  /** For the column that takes the rest: the least it keeps (px). In a narrower window the table scrolls in its box. */
+  min?: number;
   meta?: { numeric?: boolean; mono?: boolean };
 };
 
@@ -81,7 +83,7 @@ export function DataTable<T>({ data, columns, rowId, empty, maxHeight = 560, cla
   });
   // The column that takes the rest never collapses below its header (or FILL_MIN): past that the table scrolls in its box.
   const fill = cols.findIndex((_, i) => widths[i] === undefined);
-  const minWidth = fill >= 0 ? widths.reduce<number>((a, w) => a + (w ?? 0), 0) + Math.max(FILL_MIN, headerWidth(cols[fill]!.columnDef.header, cols[fill]!.getCanSort())) : undefined;
+  const minWidth = fill >= 0 ? widths.reduce<number>((a, w) => a + (w ?? 0), 0) + Math.max((cols[fill]!.columnDef as DataColumn<T>).min ?? FILL_MIN, headerWidth(cols[fill]!.columnDef.header, cols[fill]!.getCanSort())) : undefined;
   return (
     <div ref={scroller} className={cn("relative overflow-auto rounded-xl border bg-card", className)} style={reserve ? { height: maxHeight } : { maxHeight }} data-slot="data-table" data-virtual={virtual || undefined}>
       <table className="w-full table-fixed border-separate border-spacing-0 text-[13.5px]" style={{ minWidth }} aria-label={ariaLabel} aria-rowcount={virtual ? rows.length + 1 : undefined}>

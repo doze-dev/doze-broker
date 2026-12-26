@@ -8,7 +8,11 @@ export const test = base.extend<{ errors: string[] }>({
       page.on("console", (m) => {
         // A font download that the next navigation cut short (Firefox: NS_BINDING_ABORTED, 0x804b0002) is the test moving
         // faster than a person, not a fault of the page.
-        if (m.type() === "error" && !/downloadable font: download failed.*status=2152398850/.test(m.text())) errors.push(`console: ${m.text()}`);
+        if (/downloadable font: download failed.*status=2152398850/.test(m.text())) return;
+        // Said by React's development build alone, which the gallery's dev server has, of the list and toast libraries' own
+        // flushSync: the console people run never says it.
+        if (m.text().startsWith("flushSync was called from inside a lifecycle method")) return;
+        if (m.type() === "error") errors.push(`console: ${m.text()}`);
       });
       page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
       await use(errors);

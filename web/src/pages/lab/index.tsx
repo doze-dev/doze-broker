@@ -81,6 +81,7 @@ function Rehearsals({ guide, onStart }: { guide: LabGuide | undefined; onStart: 
 
 function ActiveTable({ rules, onOpen, onSwitch, onRemove }: { rules: LabRule[]; onOpen: (id: number, from: HTMLElement) => void; onSwitch: (id: number, on: boolean) => void; onRemove: (id: number, from: HTMLElement) => void }) {
   const [open, flip, drop] = [useStable(onOpen), useStable(onSwitch), useStable(onRemove)];
+  const roomy = useMinWidth(1600);
   const columns = useMemo<DataColumn<LabRule>[]>(
     () => [
       {
@@ -97,9 +98,9 @@ function ActiveTable({ rules, onOpen, onSwitch, onRemove }: { rules: LabRule[]; 
       {
         accessorKey: "name",
         header: "Rule",
-        size: 190,
+        size: roomy ? 340 : 270,
         cell: (c) => (
-          <button type="button" className="max-w-full truncate rounded-sm text-left font-medium text-bright hover:text-link focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" title={c.row.original.sentence} onClick={(ev) => open(c.row.original.id, ev.currentTarget)} data-testid="rule-open">
+          <button type="button" className="max-w-full truncate rounded-sm text-left font-medium text-bright hover:text-link focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" title={`${c.row.original.name}: ${c.row.original.sentence}`} onClick={(ev) => open(c.row.original.id, ev.currentTarget)} data-testid="rule-open">
             {c.row.original.name}
           </button>
         ),
@@ -134,7 +135,7 @@ function ActiveTable({ rules, onOpen, onSwitch, onRemove }: { rules: LabRule[]; 
         ),
       },
     ],
-    [open, flip, drop],
+    [open, flip, drop, roomy],
   );
   const wide = useMinWidth(1280);
   return <DataTable data={rules} columns={narrowed(columns, wide, ["kind", "applies"], "name")} rowId={(r) => String(r.id)} aria-label="Rules in force" maxHeight={480} empty="No rule is in force. Start a rehearsal below." />;
@@ -145,7 +146,7 @@ const endedColumns = (onOpen: (id: number) => void): DataColumn<LabRule>[] => [
     accessorKey: "name",
     header: "Rule",
     cell: (c) => (
-      <button type="button" className="max-w-full truncate rounded-sm text-left font-medium hover:text-link focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" title={c.row.original.sentence} onClick={() => onOpen(c.row.original.id)}>
+      <button type="button" className="max-w-full truncate rounded-sm text-left font-medium hover:text-link focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" title={`${c.row.original.name}: ${c.row.original.sentence}`} onClick={() => onOpen(c.row.original.id)}>
         {c.row.original.name}
       </button>
     ),

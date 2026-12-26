@@ -1,4 +1,4 @@
-// Typed search params without a schema library in the main bundle (zod stays in the lazily loaded gallery): each parser
+// Typed search params without a schema library in the main bundle (zod is the gallery's, which only the dev server has): each parser
 // keeps a value only when it is one of the allowed ones, so a hand-edited address can never put an unknown state on screen.
 
 export function oneOf<const T extends readonly string[]>(allowed: T, raw: unknown): T[number] | undefined {

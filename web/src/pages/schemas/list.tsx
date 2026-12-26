@@ -27,7 +27,7 @@ import { KINDS, KIND_WORD, type Kind } from "./search";
 
 const route = getRouteApi("/schemas");
 
-function columns(wide: boolean): DataColumn<SubjectRow>[] {
+export function columns(wide: boolean): DataColumn<SubjectRow>[] {
   const all: DataColumn<SubjectRow>[] = [
     {
       id: "subject",
@@ -70,7 +70,7 @@ function columns(wide: boolean): DataColumn<SubjectRow>[] {
       cell: ({ row: { original: r } }) => <LevelWord level={r.level} own={r.level_is_own} />,
     },
     { id: "refs", header: "Refs", size: 84, accessorFn: (r) => r.references, meta: { numeric: true, mono: true } },
-    { id: "registered", header: "Registered", size: 168, accessorFn: (r) => r.last_registered ?? "", meta: { mono: true }, cell: ({ row: { original: r } }) => (r.last_registered ? utcDay(r.last_registered) : <span className="text-muted-foreground">not kept</span>) },
+    { id: "registered", header: "Registered", size: 188, accessorFn: (r) => r.last_registered ?? "", meta: { mono: true }, cell: ({ row: { original: r } }) => (r.last_registered ? utcDay(r.last_registered) : <span className="text-muted-foreground">not kept</span>) },
   ];
   return wide ? all : all.filter((c) => c.id !== "refs" && c.id !== "registered");
 }

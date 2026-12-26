@@ -27,13 +27,13 @@ use doze_module_proto::msg::console::{Row, TailArgs};
 use doze_module_proto::msg::instance::Address;
 use doze_module_test::hcl;
 use module_support::{
-    ask_for, backend, broker_configs, case_hcl, commit, find, graceful, harness, node_id,
-    resources, set_broker_configs, set_topic_configs, topic_configs, with,
+    ask_for, backend, boot_example, broker_configs, case_hcl, commit, find, graceful, harness,
+    node_id, resources, set_broker_configs, set_topic_configs, topic_configs, with,
 };
 
 #[tokio::test(flavor = "current_thread")]
 async fn the_published_example_boots_on_the_broker_with_its_topics_and_stops_cleanly() {
-    let b = harness().boot_example().await.unwrap();
+    let b = boot_example().await;
     assert!(b.fresh);
     let rs = resources(&b).await;
     assert_eq!(find(&rs, "topic", "orders").info["partitions"], "3");
@@ -227,7 +227,7 @@ async fn converge_raises_partitions_and_sets_changed_configs_and_never_removes()
 
 #[tokio::test(flavor = "current_thread")]
 async fn the_app_sees_topics_and_lag_produces_tails_and_a_wake_keeps_the_data() {
-    let b = harness().boot_example().await.unwrap();
+    let b = boot_example().await;
     let addr = backend(&b);
     let produce = |value: &str| RunAction {
         instance: b.instance.clone(),
