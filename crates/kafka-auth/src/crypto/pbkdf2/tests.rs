@@ -106,3 +106,17 @@ fn it_agrees_with_the_pbkdf2_crate_on_awkward_inputs() {
         }
     }
 }
+
+#[test]
+fn a_password_longer_than_a_block_gives_what_the_library_gives() {
+    let n = std::num::NonZeroU32::new(3).unwrap();
+    for len in [63, 64, 65, 127, 128, 129, 5000] {
+        let password = vec![b'p'; len];
+        let mut short = [0u8; 32];
+        ::pbkdf2::pbkdf2_hmac::<sha2::Sha256>(&password, b"salt", 3, &mut short);
+        assert_eq!(sha256(&password, b"salt", n), short, "{len}");
+        let mut long = [0u8; 64];
+        ::pbkdf2::pbkdf2_hmac::<sha2::Sha512>(&password, b"salt", 3, &mut long);
+        assert_eq!(sha512(&password, b"salt", n), long, "{len}");
+    }
+}

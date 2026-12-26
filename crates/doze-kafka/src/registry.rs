@@ -6,10 +6,12 @@
 //! registry cannot read leave the broker running without it, and nothing in the database is changed.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::{Context, Result};
+use kafka_auth::PasswordCheck;
 use kafka_broker::Broker;
-use kafka_registry::api::{Api, Auth, Options};
+use kafka_registry::api::{Api, Auth, Options, SignIn};
 use kafka_registry::registry::Registry as Store;
 use kafka_registry::server::Running;
 use kafka_registry::store::MetaStorage;
@@ -112,13 +114,29 @@ pub(crate) async fn bind(r: &Registry) -> Result<Result<Bound, Off>> {
     }
 }
 
-/// The broker's SASL users as the registry's basic credentials: the users configured at start, checked as a PLAIN login is.
-fn auth(server: &ServerConfig) -> Option<Auth> {
-    let sasl = server.sasl.clone()?;
-    Some(Arc::new(move |user: &str, pass: &str| {
-        let token = format!("\0{user}\0{pass}");
-        sasl.plain(token.as_bytes()).is_ok()
-    }))
+/// The broker's SASL users as the registry's basic credentials: whoever can log in to the broker with a password.
+struct SaslUsers(PasswordCheck);
+
+impl SignIn for SaslUsers {
+    fn known(&self, user: &str, password: &str) -> Option<bool> {
+        self.0.known(user, password, Instant::now())
+    }
+
+    fn prove(&self, user: &str, password: &str) -> bool {
+        self.0.prove(user, password, Instant::now())
+    }
+}
+
+/// Who may use the registry; `None` when the broker asks nobody to log in.
+///
+/// # Errors
+/// The system gave no random bytes.
+fn auth(server: &ServerConfig) -> Result<Option<Auth>> {
+    let Some(sasl) = server.sasl.clone() else {
+        return Ok(None);
+    };
+    let check = PasswordCheck::new(sasl).context("starting the schema registry")?;
+    Ok(Some(Arc::new(SaslUsers(check))))
 }
 
 impl Bound {
@@ -142,7 +160,7 @@ impl Bound {
         };
         let store = Arc::new(store);
         let options = Options {
-            auth: auth(server),
+            auth: auth(server)?,
             allowed_hosts: r.allow_hosts.clone(),
         };
         let basic_auth = options.auth.is_some();

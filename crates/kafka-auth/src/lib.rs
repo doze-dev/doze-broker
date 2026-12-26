@@ -11,6 +11,7 @@ pub mod authenticator;
 pub mod authz;
 pub mod credentials;
 pub mod crypto;
+pub mod password;
 pub mod plain;
 pub mod principal;
 pub mod scram;
@@ -19,6 +20,7 @@ pub mod users;
 
 pub use authenticator::{Authenticator, SetupError};
 pub use credentials::{Credentials, CredentialsError, Secret};
+pub use password::PasswordCheck;
 pub use plain::Refusal;
 pub use principal::{CONSOLE_USER, Mechanism, Principal};
 pub use users::{Stored, Users};
