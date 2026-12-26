@@ -82,7 +82,7 @@ async fn without_credentials_the_answer_is_a_challenge() {
     assert!(got.starts_with("HTTP/1.1 401"), "{got}");
     assert!(
         got.to_ascii_lowercase()
-            .contains("www-authenticate: basic realm=\"doze-kafka schema registry\""),
+            .contains("www-authenticate: basic realm=\"doze-broker schema registry\""),
         "{got}"
     );
     running.shutdown().await;

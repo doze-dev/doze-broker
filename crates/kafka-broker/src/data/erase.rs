@@ -5,7 +5,7 @@
 //! Kept: the ACLs, the users made over the API, the broker's dynamic configs, and the producer id counter (an id is never
 //! handed out twice, so a client that remembers one cannot be mistaken for a new one). A group with members connected now
 //! stays a group (its members are there), with nothing committed. The schema registry is not the broker's: whoever holds
-//! both erases it beside this (the console, `doze-kafka data erase`).
+//! both erases it beside this (the console, `doze-broker data erase`).
 
 use std::collections::BTreeSet;
 

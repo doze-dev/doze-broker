@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { type Build, type Recipe } from "./rules";
 
 const MODULE = "doze-module-kafka-aarch64-apple-darwin";
-const STANDALONE = "doze-kafka-aarch64-apple-darwin";
+const STANDALONE = "doze-broker-aarch64-apple-darwin";
 const TESTS = "the module's tests, acceptance included";
 const SAYS = "both programs run, and say their version";
 const SMOKE = "the standalone broker starts, takes a connection, and serves no console or schema registry";
@@ -25,18 +25,18 @@ export const recipe: Recipe = {
   targets: [],
 
   async build(b) {
-    const version = { DOZE_KAFKA_VERSION: b.version };
-    const built = join(b.src, "target/release/doze-kafka");
-    await b.check(TESTS, () => b.run(["cargo", "test", "--locked", "-p", "doze-kafka", "--bins", "--test", "module_boot", "--no-fail-fast", "--", "--nocapture"]));
-    await b.run(["cargo", "build", "--locked", "--profile", "release", "-p", "doze-kafka"], version);
+    const version = { DOZE_BROKER_VERSION: b.version };
+    const built = join(b.src, "target/release/doze-broker");
+    await b.check(TESTS, () => b.run(["cargo", "test", "--locked", "-p", "doze-broker", "--bins", "--test", "module_boot", "--no-fail-fast", "--", "--nocapture"]));
+    await b.run(["cargo", "build", "--locked", "--profile", "release", "-p", "doze-broker"], version);
     copyFileSync(built, join(b.out, MODULE));
-    // The lean build, after the module's is copied away: they share target/release/doze-kafka.
-    await b.run(["cargo", "build", "--locked", "--release", "-p", "doze-kafka", "--no-default-features"], version);
+    // The lean build, after the module's is copied away: they share target/release/doze-broker.
+    await b.run(["cargo", "build", "--locked", "--release", "-p", "doze-broker", "--no-default-features"], version);
     copyFileSync(built, join(b.out, STANDALONE));
     await b.check(SAYS, () => {
       for (const f of [MODULE, STANDALONE]) {
         const said = b.read([join(b.out, f), "--version"]);
-        if (said !== `doze-kafka ${b.version}`) throw new Error(`${f} --version says '${said}', not 'doze-kafka ${b.version}'`);
+        if (said !== `doze-broker ${b.version}`) throw new Error(`${f} --version says '${said}', not 'doze-broker ${b.version}'`);
       }
     });
     await b.check(SMOKE, () => smoke(b, join(b.out, STANDALONE)));

@@ -2,7 +2,7 @@
 
 A Kafka-compatible broker for development and tests: one program, one node, data on disk.
 
-    ./doze-kafka
+    ./doze-broker
 
 It listens on `127.0.0.1:9092` and keeps its data in `./data`. Give a Kafka client that address:
 
@@ -10,7 +10,7 @@ It listens on `127.0.0.1:9092` and keeps its data in `./data`. Give a Kafka clie
 
 Topics are made the first time a client asks for them. Ctrl-C stops the broker, and the data is there at the next start.
 
-`./doze-kafka --help` explains every flag. The guide is at
+`./doze-broker --help` explains every flag. The guide is at
 https://github.com/doze-dev/doze-broker/blob/main/docs/README.md
 
 ## macOS
@@ -18,11 +18,11 @@ https://github.com/doze-dev/doze-broker/blob/main/docs/README.md
 The program is not notarised. If you downloaded the archive with a browser, macOS refuses to open it until you clear the
 quarantine flag:
 
-    xattr -d com.apple.quarantine ./doze-kafka
+    xattr -d com.apple.quarantine ./doze-broker
 
 ## Windows
 
-Run `.\doze-kafka.exe`. It is not code-signed, so SmartScreen may stop it the first time: choose **More info**, then **Run
+Run `.\doze-broker.exe`. It is not code-signed, so SmartScreen may stop it the first time: choose **More info**, then **Run
 anyway**.
 
 ## What is not in this download
@@ -43,5 +43,5 @@ On Windows, compare `Get-FileHash <archive>` with its line in the file.
 
 Apache License 2.0: see `LICENSE` and `NOTICE`. Source: https://github.com/doze-dev/doze-broker
 
-Apache Kafka and Kafka are trademarks of the Apache Software Foundation. doze-broker is not affiliated with or endorsed
-by the Apache Software Foundation.
+Apache Kafka, Kafka and the Kafka logo are trademarks of the Apache Software Foundation. doze-broker is not affiliated
+with, endorsed by or sponsored by the Apache Software Foundation; "Kafka-compatible" means it speaks the Kafka protocol.

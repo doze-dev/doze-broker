@@ -36,7 +36,7 @@ const TWICE: Failure = failure(
 /// UNACCEPTABLE_CREDENTIAL.
 pub(super) const CONFIGURED: Failure = failure(
     ResponseError::UnacceptableCredential,
-    "The user is configured at start (--sasl-user, --sasl-users-file or DOZE_KAFKA_SASL_USERS) and cannot be changed over the API",
+    "The user is configured at start (--sasl-user, --sasl-users-file or DOZE_BROKER_SASL_USERS) and cannot be changed over the API",
 );
 /// The console's user name is reserved: it is a super user of this broker, so a credential for it would be a way in as
 /// the console.

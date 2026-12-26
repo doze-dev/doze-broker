@@ -1,7 +1,7 @@
 // The browser gate of the React console: every control driven with a real
-// mouse and keyboard in Firefox, WebKit and Chromium, against the real doze-kafka binary.
+// mouse and keyboard in Firefox, WebKit and Chromium, against the real doze-broker binary.
 //
-//   bun run test                      starts target/release/doze-kafka on a fresh data dir with a seeded world (global-setup.ts)
+//   bun run test                      starts target/release/doze-broker on a fresh data dir with a seeded world (global-setup.ts)
 //   E2E_URL=http://127.0.0.1:29094 bun run test    runs against a console that is already serving (a broker with traffic)
 //
 // One browser at a time (workers: 1): the machine is shared.

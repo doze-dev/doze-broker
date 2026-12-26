@@ -6,5 +6,5 @@ set -euo pipefail
 step() { echo "::endgroup::"; echo "::group::$*"; "$@"; }
 echo "::group::kcat"
 "$(dirname "$0")/kcat.sh"
-step cargo test -p doze-kafka --test module_boot --test module_kcat --no-fail-fast -- --nocapture
+step cargo test -p doze-broker --test module_boot --test module_kcat --no-fail-fast -- --nocapture
 echo "::endgroup::"

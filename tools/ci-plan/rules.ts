@@ -42,7 +42,7 @@ export const INERT: RegExp[] = [
  * `bun tools/ci-plan/guard.ts` fails when a crate starts reading a path outside its folder that no line here covers. */
 export const EXTRA: { path: RegExp; members: string[]; jobs: string[]; why: string }[] = [
   { path: /^web\//, members: ["kafka-console"], jobs: ["web"], why: "the console's sources: the web job builds them, and kafka-console's tests hash them against the committed bundle" },
-  { path: /^tools\/module-oracle\//, members: ["doze-kafka"], jobs: [], why: "the module oracle's corpus and goldens, which doze-kafka's module tests include" },
+  { path: /^tools\/module-oracle\//, members: ["doze-broker"], jobs: [], why: "the module oracle's corpus and goldens, which doze-broker's module tests include" },
   { path: /^tools\/check-kafka-trees\.ts$/, members: [], jobs: ["check"], why: "check.sh runs it" },
   { path: /^\.githooks\//, members: ["xtask"], jobs: [], why: "xtask's test runs the hooks' shell test" },
 ];

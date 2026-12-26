@@ -17,7 +17,7 @@ flowchart LR
 
 Two crates hold rules and no I/O. `kafka-wire` knows the protocol: how a frame is split, which versions of an API each
 Kafka release offers, what a valid record batch is. `kafka-auth` knows passwords, SCRAM and ACL decisions. The program
-is `crates/doze-kafka`, which reads the flags and starts the rest.
+is `crates/doze-broker`, which reads the flags and starts the rest.
 
 `kafka-broker` has no sockets. It takes a decoded request and returns an answer, or "say nothing", or "close the
 connection". So the console can use the same handlers a client does, by calling them directly, and most tests need no
@@ -136,8 +136,8 @@ all three down.
 
 ## Inside doze
 
-When doze runs the broker, the same program is started as a module: `doze-kafka module`, or under the name
-`kafka-plugin`. That part (`crates/doze-kafka/src/module`) turns the `module kafka` block of a `doze.hcl` into a command
+When doze runs the broker, the same program is started as a module: `doze-broker module`, or under the name
+`kafka-plugin`. That part (`crates/doze-broker/src/module`) turns the `module kafka` block of a `doze.hcl` into a command
 line, which doze runs as a process of its own. Once the broker is up, the module makes the topics match the block, over
 the Kafka protocol like any other client: it creates topics, adds partitions and changes settings. It never deletes a
 topic or a record.

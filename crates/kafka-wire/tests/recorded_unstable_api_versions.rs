@@ -1,4 +1,4 @@
-//! The Kafka 4 profile with the unstable versions on (`Features::unstable`, doze-kafka's `--unstable-api-versions`) against
+//! The Kafka 4 profile with the unstable versions on (`Features::unstable`, doze-broker's `--unstable-api-versions`) against
 //! a real Apache Kafka 4.4.0 started with `unstable.api.versions.enable=true` (`data/api-versions-4.4.0-unstable.json`), and
 //! the profile with them off against the same broker with its defaults (`data/api-versions.json`, major 4).
 #![allow(

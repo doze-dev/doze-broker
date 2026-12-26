@@ -47,7 +47,7 @@ record with its subject and version. When you write a record from the console it
 
 ## Where schemas are kept
 
-In the broker's own database, not in a `_schemas` topic. They survive a restart, and `doze-kafka data erase` removes
+In the broker's own database, not in a `_schemas` topic. They survive a restart, and `doze-broker data erase` removes
 them along with the topics.
 
 ## Logins and TLS

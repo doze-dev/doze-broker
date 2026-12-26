@@ -23,7 +23,7 @@ func init() {
 var (
 	// Apache Kafka 4.3.1 answers COORDINATOR_LOAD_IN_PROGRESS to a TxnOffsetCommit
 	// sent from outside the group (generation -1, no member id), on every try for
-	// thirty seconds and whatever the transaction's state; doze-kafka answers for
+	// thirty seconds and whatever the transaction's state; doze-broker answers for
 	// the transaction's state. Not fixed.
 	knownTxnEmptyID = []Known{{Step: "txn-offset-commit-*", Path: "Topics[0].Partitions[0].ErrorCode", Limitation: txnOffsetCommitLimitation}}
 	knownACLCodes   []Known

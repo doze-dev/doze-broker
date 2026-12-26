@@ -65,7 +65,7 @@ async fn the_create_form_is_taught_from_the_brokers_own_table_and_only_to_who_ma
     assert_eq!(cleanup.default, "delete");
     assert!(cleanup.doc.contains("retention policy"), "{}", cleanup.doc);
     let retention = table.iter().find(|c| c.name == "retention.ms").unwrap();
-    // A bare `Config` keeps records for ever; the flags of `doze-kafka` say 7 days.
+    // A bare `Config` keeps records for ever; the flags of `doze-broker` say 7 days.
     assert_eq!(retention.default, "-1");
     let mut config = Config::new("/data".into());
     config.acl_default_allow = false;

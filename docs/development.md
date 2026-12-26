@@ -15,7 +15,7 @@ How the code is laid out, how to run it while you work, and how it is tested. Fo
 | `crates/kafka-server` | connections, TLS, logins, the Lab's rules |
 | `crates/kafka-console` | the console's API, and its built pages in `web-dist` |
 | `crates/kafka-registry` | the schema registry |
-| `crates/doze-kafka` | the program: flags, the doze module, `doze-kafka data` |
+| `crates/doze-broker` | the program: flags, the doze module, `doze-broker data` |
 | `web/` | the console's pages, in React ([its own README](../web/README.md)) |
 | `vendor/kafka-protocol` | the message encoder, with our patches |
 | `xtask/` | the checks behind `cargo xtask` |
@@ -27,7 +27,7 @@ tag. `doze-fs` is the one to know: all file access goes through it, so tests can
 ## Run what you build
 
 ```sh
-cargo run -p doze-kafka -- --data-dir /tmp/kafka-dev --log-level info,kafka_broker=debug
+cargo run -p doze-broker -- --data-dir /tmp/kafka-dev --log-level info,kafka_broker=debug
 ```
 
 A broker from doze may already be using port 9092 on your machine. Add
@@ -75,7 +75,7 @@ A comment may say that an answer was "recorded". It means one of these files hol
 
 ## Weight
 
-`cargo xtask weight doze-kafka` builds the program and compares its size, its number of packages and its idle memory
+`cargo xtask weight doze-broker` builds the program and compares its size, its number of packages and its idle memory
 with `xtask/weight-limits.txt`. The limits are for Linux on x86_64, where CI measures. A Mac's program is smaller, so
 passing here does not mean passing there. If a change needs a higher limit, raise it in the same commit and write the
 reason beside the line.

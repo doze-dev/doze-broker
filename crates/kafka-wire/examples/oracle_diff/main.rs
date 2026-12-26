@@ -1,4 +1,4 @@
-//! The same requests to real Apache Kafka and to doze-kafka, their answers compared field by field: the oracle for the APIs
+//! The same requests to real Apache Kafka and to doze-broker, their answers compared field by field: the oracle for the APIs
 //! no recording covers (OffsetForLeaderEpoch, DescribeLogDirs, DescribeClientQuotas, AlterClientQuotas and the controller
 //! mutation quota of CreateTopics).
 //!

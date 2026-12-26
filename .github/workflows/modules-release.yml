@@ -84,7 +84,7 @@ jobs:
             module=kafka; version=${INPUT_VERSION#v}; dry_run=$INPUT_DRY_RUN
           fi
           [ "$module" = kafka ] || { echo "::error::this repository releases kafka only"; exit 1; }
-          crate=doze-kafka
+          crate=doze-broker
           echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version '$version' is not X.Y.Z"; exit 1; }
           { echo "module=$module"; echo "crate=$crate"; echo "version=$version"; echo "dry_run=$dry_run"; } >> "$GITHUB_OUTPUT"
           echo "$module $version · dry run: $dry_run"
@@ -116,9 +116,9 @@ jobs:
           cargo test --locked -p "$CRATE" --bins --test module_boot --no-fail-fast -- --nocapture
       - name: The module (release)
         run: |
-          # The profile the weight check measures; DOZE_KAFKA_VERSION names the version `--version` says.
+          # The profile the weight check measures; DOZE_BROKER_VERSION names the version `--version` says.
           profile=release
-          export DOZE_KAFKA_VERSION="$VERSION"
+          export DOZE_BROKER_VERSION="$VERSION"
           cargo build --locked --profile "$profile" -p "$CRATE"
           mkdir -p dist
           cp "target/$profile/$CRATE" "dist/doze-module-$MODULE-$TARGET"
@@ -136,10 +136,10 @@ jobs:
         if: env.MODULE == 'kafka'
         shell: bash
         run: |
-          DOZE_KAFKA_VERSION="$VERSION" cargo build --locked --release -p doze-kafka --no-default-features
-          bin=target/release/doze-kafka
+          DOZE_BROKER_VERSION="$VERSION" cargo build --locked --release -p doze-broker --no-default-features
+          bin=target/release/doze-broker
           said=$("$bin" --version)
-          [ "$said" = "doze-kafka $VERSION" ] || { echo "::error::--version says '$said', not 'doze-kafka $VERSION'"; exit 1; }
+          [ "$said" = "doze-broker $VERSION" ] || { echo "::error::--version says '$said', not 'doze-broker $VERSION'"; exit 1; }
           # It starts on a fresh data directory and takes a connection, and serves no console or schema registry (it
           # accepts their flags, so one command line fits both builds, and says it ignores them).
           data=$(mktemp -d); log=$(mktemp)
@@ -153,18 +153,18 @@ jobs:
             echo "::error::the standalone build serves the console or the schema registry"; exit 1
           fi
           mkdir -p standalone
-          cp "$bin" "standalone/doze-kafka-$TARGET"
+          cp "$bin" "standalone/doze-broker-$TARGET"
           ls -l standalone
       - uses: actions/upload-artifact@v4
         if: env.MODULE == 'kafka'
         with:
           name: standalone-${{ matrix.target }}
-          path: standalone/doze-kafka-*
+          path: standalone/doze-broker-*
           if-no-files-found: error
           retention-days: 30
 
   # The standalone broker for Windows (x86_64). Windows has no doze module build, so this is a job of its own
-  # beside `build`. The smoke test is a Kafka client's (crates/doze-kafka/examples/smoke.rs): it makes a topic and writes
+  # beside `build`. The smoke test is a Kafka client's (crates/doze-broker/examples/smoke.rs): it makes a topic and writes
   # a record, the broker is killed and started again, and the record is still there.
   standalone-windows:
     needs: plan
@@ -181,11 +181,11 @@ jobs:
       - name: The standalone broker (Windows)
         shell: bash
         run: |
-          DOZE_KAFKA_VERSION="$VERSION" cargo build --locked --release -p doze-kafka --no-default-features
-          cargo build --locked -p doze-kafka --example smoke
-          bin=target/release/doze-kafka.exe; smoke=target/debug/examples/smoke.exe
+          DOZE_BROKER_VERSION="$VERSION" cargo build --locked --release -p doze-broker --no-default-features
+          cargo build --locked -p doze-broker --example smoke
+          bin=target/release/doze-broker.exe; smoke=target/debug/examples/smoke.exe
           said=$("$bin" --version | tr -d '\r')
-          [ "$said" = "doze-kafka $VERSION" ] || { echo "::error::--version says '$said', not 'doze-kafka $VERSION'"; exit 1; }
+          [ "$said" = "doze-broker $VERSION" ] || { echo "::error::--version says '$said', not 'doze-broker $VERSION'"; exit 1; }
           data="$RUNNER_TEMP/smoke-data"; log="$RUNNER_TEMP/smoke.log"
           up() {
             "$bin" --listen 127.0.0.1:39092 --data-dir "$data" >> "$log" 2>&1 & pid=$!
@@ -207,12 +207,12 @@ jobs:
             echo "::error::the standalone build serves the console or the schema registry"; exit 1
           fi
           mkdir -p standalone
-          cp "$bin" "standalone/doze-kafka-$TARGET.exe"
+          cp "$bin" "standalone/doze-broker-$TARGET.exe"
           ls -l standalone
       - uses: actions/upload-artifact@v4
         with:
           name: standalone-x86_64-pc-windows-msvc
-          path: standalone/doze-kafka-*
+          path: standalone/doze-broker-*
           if-no-files-found: error
           retention-days: 30
 
@@ -253,7 +253,7 @@ jobs:
         with:
           name: standalone-aarch64-apple-darwin
           path: |
-            dist/doze-kafka-*
+            dist/doze-broker-*
             dist/mac-build.json*
           if-no-files-found: error
           retention-days: 30
@@ -333,7 +333,7 @@ jobs:
           retention-days: 30
 
   # The standalone download, doze-broker. One archive per target (doze-broker_<v>_darwin_arm64.tar.gz; a .zip for
-  # Windows, as Windows opens one), each holding the `doze-kafka` executable, and checksums.txt. A real run puts them on the
+  # Windows, as Windows opens one), each holding the `doze-broker` executable, and checksums.txt. A real run puts them on the
   # GitHub release of the tag (module/kafka/v<v>), never on the bare-name `kafka` release the registry reads; it is not
   # marked latest. mac-build.json and its signature go with them.
   standalone:
@@ -369,14 +369,14 @@ jobs:
           for pair in $pairs; do
             target=${pair%%:*}; os=${pair#*:}; name="doze-broker_${VERSION}_$os"
             mkdir -p "stage/$name"
-            install -m 0755 "bin/doze-kafka-$target" "stage/$name/doze-kafka"
+            install -m 0755 "bin/doze-broker-$target" "stage/$name/doze-broker"
             cp LICENSE NOTICE "stage/$name/"
             cp packaging/kafka/README.md "stage/$name/README.md"
             tar -C stage -czf "dist/$name.tar.gz" "$name"
           done
           name="doze-broker_${VERSION}_windows_amd64"
           mkdir -p "stage/$name"
-          cp "bin/doze-kafka-x86_64-pc-windows-msvc.exe" "stage/$name/doze-kafka.exe"
+          cp "bin/doze-broker-x86_64-pc-windows-msvc.exe" "stage/$name/doze-broker.exe"
           cp LICENSE NOTICE "stage/$name/"
           cp packaging/kafka/README.md "stage/$name/README.md"
           (cd stage && zip -qr "../dist/$name.zip" "$name")
@@ -395,7 +395,7 @@ jobs:
         run: |
           tag="module/kafka/v$VERSION"
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          doze-broker: a Kafka-compatible broker for local development: one binary, a single node, data on disk. This is the standalone build, with no web console, schema registry, TLS or doze module face; doze users get the full build through \`doze\`. Unpack, then run \`./doze-kafka\` (\`.\\doze-kafka.exe\` on Windows; it listens on 127.0.0.1:9092); README.md inside says more. \`checksums.txt\` holds the SHA-256 of each archive.
+          doze-broker: a Kafka-compatible broker for local development: one binary, a single node, data on disk. This is the standalone build, with no web console, schema registry, TLS or doze module face; doze users get the full build through \`doze\`. Unpack, then run \`./doze-broker\` (\`.\\doze-broker.exe\` on Windows; it listens on 127.0.0.1:9092); README.md inside says more. \`checksums.txt\` holds the SHA-256 of each archive.
 
           Where it was built: Linux and Windows by GitHub Actions, macOS on the maintainer's Mac. \`mac-build.json\` says with which tools and which checks passed, and \`mac-build.json.sig\` is the maintainer's signature on it.
           NOTES

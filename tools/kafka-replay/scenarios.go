@@ -11,7 +11,7 @@ import (
 // into the next, and each is deterministic: the same script against the same
 // behaviour gives the same normalised steps.
 //
-// The versions are the highest that both Apache Kafka and doze-kafka offer
+// The versions are the highest that both Apache Kafka and doze-broker offer
 // for the API, so one script runs against both (internal/protocol/versions.go).
 var Scenarios = []Scenario{
 	{Name: "createtopics-validation", Run: createTopicsValidation, Known: knownCreateTopics},
@@ -40,7 +40,7 @@ var (
 const (
 	limReplication        = "A replication factor above 1 is accepted."
 	limCase               = "Topic names that differ only in letter case are refused."
-	limMessages           = "Validation messages are doze-kafka's own words."
+	limMessages           = "Validation messages are doze-broker's own words."
 	limDuplicatePartition = "A partition named twice in one ListOffsets request is answered twice."
 	limMembership         = "Group membership is not kept across a restart."
 )

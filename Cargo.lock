@@ -391,6 +391,38 @@ version = "0.0.0"
 source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
 
 [[package]]
+name = "doze-broker"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "clap",
+ "doze-bolt",
+ "doze-module",
+ "doze-module-host",
+ "doze-module-proto",
+ "doze-module-test",
+ "doze-os",
+ "doze-runtime",
+ "kafka-auth",
+ "kafka-broker",
+ "kafka-console",
+ "kafka-meta",
+ "kafka-protocol",
+ "kafka-registry",
+ "kafka-server",
+ "kafka-storage",
+ "kafka-wire",
+ "rlimit",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "doze-engine"
 version = "0.0.0"
 source = "git+https://github.com/doze-dev/doze?tag=sdk-v0.18.1#46da68c6118906f4e28203da575f836fb2b82ad0"
@@ -441,38 +473,6 @@ dependencies = [
  "serde_json",
  "time",
  "tokio",
-]
-
-[[package]]
-name = "doze-kafka"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "bytes",
- "clap",
- "doze-bolt",
- "doze-module",
- "doze-module-host",
- "doze-module-proto",
- "doze-module-test",
- "doze-os",
- "doze-runtime",
- "kafka-auth",
- "kafka-broker",
- "kafka-console",
- "kafka-meta",
- "kafka-protocol",
- "kafka-registry",
- "kafka-server",
- "kafka-storage",
- "kafka-wire",
- "rlimit",
- "rustls",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

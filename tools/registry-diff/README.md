@@ -4,30 +4,30 @@ This starts Confluent's `cp-schema-registry` in Docker, 7.7.1 and 8.x, on a real
 sends all three the same requests and compares the answers byte for byte. No expected answer is written down here: what
 Confluent says at that moment is what is expected. You need Docker and bun.
 
-Ports are 40000-40099 only: Kafka 40001, Confluent 7.7.1 40081, Confluent 8.x 40082, doze-kafka's broker 40010, its
-registry 40011, its console 40012. Containers are named `regdiff-*` and removed by name; doze-kafka is stopped by its
+Ports are 40000-40099 only: Kafka 40001, Confluent 7.7.1 40081, Confluent 8.x 40082, doze-broker's broker 40010, its
+registry 40011, its console 40012. Containers are named `regdiff-*` and removed by name; doze-broker is stopped by its
 pid file.
 
 ## Run
 
 ```sh
-cargo build --release -p doze-kafka                      # or a debug build; pass its path to `up`
-tools/registry-diff/stack.sh up [path/to/doze-kafka]     # fresh state for all four; waits until they answer
+cargo build --release -p doze-broker                      # or a debug build; pass its path to `up`
+tools/registry-diff/stack.sh up [path/to/doze-broker]     # fresh state for all four; waits until they answer
 bun tools/registry-diff/diff.ts                          # the route scenarios (scenarios.ts)
 bun tools/registry-diff/diff.ts --only corpus --corpus 100   # the generated corpus: 100 chains per format
-bun tools/registry-diff/persist.ts                       # doze-kafka across a restart (TERM) and a kill (KILL)
+bun tools/registry-diff/persist.ts                       # doze-broker across a restart (TERM) and a kill (KILL)
 tools/registry-diff/clients/run.sh                       # Confluent's serializers and console tools, both stacks
 tools/registry-diff/stack.sh down
 ```
 
 Run the scenarios on a fresh stack (`up`): Confluent's own answers change once a context subject has been registered,
 and each registry has its own leader group (with one, 8.x forwarded its writes to 7.7.1). `REGDIFF_WORK` (default
-`/tmp/doze-registry-diff`) holds doze-kafka's data and log; `CONFLUENT_8` picks the 8.x tag (default 8.3.2);
+`/tmp/doze-registry-diff`) holds doze-broker's data and log; `CONFLUENT_8` picks the 8.x tag (default 8.3.2);
 `REGDIFF_REF`, `REGDIFF_REF8` (empty: skip 8.x) and `REGDIFF_DOZE` point the comparison elsewhere.
 
 ## What each part does
 
-- `stack.sh`: the four servers. `doze-restart [binary]` and `doze-kill` restart doze-kafka on the same data.
+- `stack.sh`: the four servers. `doze-restart [binary]` and `doze-kill` restart doze-broker on the same data.
 - `lib.ts`: one request to every target; the answer kept as status, `Content-Type`, `WWW-Authenticate`, `Allow` and the
   body's bytes. Ids are made symbolic before comparing (`"id":n`, `maxId`, `/referencedby` arrays, `Schema n not found`,
   `id=n` in an invalid-schema message), each target's in the order it gave them, so a registry that reuses an id where

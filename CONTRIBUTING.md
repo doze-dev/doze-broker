@@ -12,8 +12,8 @@ You need Rust, which `rustup` fetches at the version in `rust-toolchain.toml`, a
 
 ```sh
 git clone https://github.com/doze-dev/doze-broker && cd doze-broker
-cargo build -p doze-kafka
-./target/debug/doze-kafka
+cargo build -p doze-broker
+./target/debug/doze-broker
 ```
 
 The console's pages are already built and committed, so you need JavaScript tools only to change them. For that you want

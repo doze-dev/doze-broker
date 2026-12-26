@@ -34,8 +34,8 @@ type Config struct {
 	KafkaVersion               int               // --kafka-version; 0 leaves the binary's default (4)
 
 	// Test knobs: environment variables, no flag.
-	OffsetsRetentionCheckInterval time.Duration // DOZE_KAFKA_TEST_OFFSETS_CHECK_INTERVAL
-	ConsumerAssignmentInterval    time.Duration // DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL
+	OffsetsRetentionCheckInterval time.Duration // DOZE_BROKER_TEST_OFFSETS_CHECK_INTERVAL
+	ConsumerAssignmentInterval    time.Duration // DOZE_BROKER_TEST_ASSIGNMENT_INTERVAL
 }
 
 // Default is the configuration a scenario starts from.

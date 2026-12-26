@@ -25,7 +25,7 @@ func init() {
 		Scenario{Name: "endtxn-decisions", Run: endTxnDecisions, KafkaEnv: brokerReachesItself},
 		Scenario{Name: "endtxn-while-preparing", Run: endTxnWhilePreparing, KafkaEnv: brokerReachesItself,
 			Frozen:   "min.insync.replicas=2 on one broker does not keep the markers from being written (Apache Kafka 4.3.1 accepts acks=all there), so a transaction is in Prepare for the milliseconds the markers take and a recording catches that on some runs and not on others",
-			NoReplay: "doze-kafka writes a transaction's markers before it answers EndTxn, so a client never finds it in PrepareCommit or PrepareAbort unless a write failed; what it answers then is held by TestEndTxnAnswersTheOppositeDecisionAsKafkaDoes"},
+			NoReplay: "doze-broker writes a transaction's markers before it answers EndTxn, so a client never finds it in PrepareCommit or PrepareAbort unless a write failed; what it answers then is held by TestEndTxnAnswersTheOppositeDecisionAsKafkaDoes"},
 	)
 	for _, s := range diskFullScenarios {
 		env := append(append([]string(nil), brokerReachesItself...), metadataLogElsewhere)
@@ -34,7 +34,7 @@ func init() {
 	}
 }
 
-// The sentences that explain how doze-kafka on a full
+// The sentences that explain how doze-broker on a full
 // volume differs from the recordings.
 const (
 	staysUp        = "this one stays up, which is kinder to a"
@@ -322,14 +322,14 @@ type Execer interface {
 }
 
 // armDiskFull, when the fault seam is compiled in (fault_on.go), makes every
-// write of the doze-kafka in this process fail with "no space left on device".
+// write of the doze-broker in this process fail with "no space left on device".
 var armDiskFull func()
 
 const kafkaLogDir = "/var/lib/kafka/data"
 
 // fillDisk leaves the broker's data volume with no room at all. Against Apache
 // Kafka it writes filler files beside the logs until the volume refuses; against
-// doze-kafka, which shares this process, the fault seam stands in for the volume.
+// doze-broker, which shares this process, the fault seam stands in for the volume.
 func (e *Env) fillDisk(label string) {
 	e.fail2(label)
 	switch t := e.target.(type) {
@@ -352,7 +352,7 @@ func (e *Env) fillDisk(label string) {
 		}
 	default:
 		if armDiskFull == nil {
-			e.fail("%s: filling doze-kafka's disk needs the fault seam (go test -tags faultinject)", label)
+			e.fail("%s: filling doze-broker's disk needs the fault seam (go test -tags faultinject)", label)
 			return
 		}
 		armDiskFull()

@@ -1,4 +1,4 @@
-// What each doze-kafka build carries, read from `cargo tree`:
+// What each doze-broker build carries, read from `cargo tree`:
 //
 //   bun tools/check-kafka-trees.ts        (from anywhere; the root is found from this file)
 //
@@ -15,7 +15,7 @@ const root = resolve(import.meta.dir, "..");
 const problems: string[] = [];
 
 function tree(lean: boolean): Set<string> {
-  const args = ["cargo", "tree", "-p", "doze-kafka", "-e", "normal", "--prefix", "none"];
+  const args = ["cargo", "tree", "-p", "doze-broker", "-e", "normal", "--prefix", "none"];
   if (lean) args.push("--no-default-features");
   const r = Bun.spawnSync(args, { cwd: root });
   if (r.exitCode !== 0) {

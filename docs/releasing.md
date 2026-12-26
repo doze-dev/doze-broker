@@ -36,8 +36,8 @@ That works for 30 days. Later, start the workflow by hand:
 gh workflow run modules-release --ref module/kafka/vX.Y.Z -f version=X.Y.Z -f dry_run=false
 ```
 
-[doze-registry](https://github.com/doze-dev/doze-registry) signs the new version within the hour, and then doze can
-install it. To have it at once: `gh workflow run publish.yml -R doze-dev/doze-registry -f modules="kafka"`.
+[doze-registry](https://github.com/doze-dev/doze-registry) signs the new version by itself within some hours, up to ten,
+and then doze can install it. To have it at once: `gh workflow run publish.yml -R doze-dev/doze-registry -f modules="kafka"`.
 
 ## Trying it without publishing
 

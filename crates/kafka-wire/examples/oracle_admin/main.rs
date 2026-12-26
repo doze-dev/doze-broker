@@ -1,4 +1,4 @@
-//! The admin APIs sent to real Apache Kafka and to doze-kafka, their answers compared field by field:
+//! The admin APIs sent to real Apache Kafka and to doze-broker, their answers compared field by field:
 //! DescribeTopicPartitions, ElectLeaders, AlterPartitionReassignments, ListPartitionReassignments, AlterReplicaLogDirs,
 //! ListConfigResources, UpdateFeatures and the four delegation-token APIs, and who may use each.
 //!

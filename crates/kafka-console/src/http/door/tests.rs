@@ -47,7 +47,7 @@ fn the_refusal_says_what_happened_why_and_both_ways_forward() {
         "This broker now has ACLs, so the console no longer answers other machines",
         "acts as a super user, so it would get round them",
         "use it on the machine doze-broker runs on, at http://127.0.0.1:9093/",
-        "restart doze-kafka with --console-unprotected to accept that",
+        "restart doze-broker with --console-unprotected to accept that",
     ] {
         assert!(with.contains(part), "{with}");
     }

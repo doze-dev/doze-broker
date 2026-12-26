@@ -8,7 +8,7 @@ issue or a pull request for it.
 
 Tell us:
 
-- the version (`doze-kafka --version`) or commit, and the operating system;
+- the version (`doze-broker --version`) or commit, and the operating system;
 - the flags the broker was started with, and the steps that show the problem;
 - what somebody could do with it.
 

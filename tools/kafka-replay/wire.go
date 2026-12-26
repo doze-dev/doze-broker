@@ -1,6 +1,6 @@
 // Package conformance is the real-broker oracle: short scripts of Kafka
 // requests, recorded once against Apache Kafka in Docker and replayed against
-// doze-kafka in CI, with no Docker, so "what Kafka answers" is a committed file
+// doze-broker in CI, with no Docker, so "what Kafka answers" is a committed file
 // and not somebody's memory.
 //
 // A scenario (scenarios.go) is a Go function that sends raw protocol requests
@@ -8,7 +8,7 @@
 // apache/kafka, normalises the parts that are different every run (broker ids,
 // hosts and ports, topic ids, member ids, producer ids) and writes
 // recordings/<scenario>.json. The replay test (replay_test.go) runs the
-// same script against a doze-kafka binary and compares step by step. A
+// same script against a doze-broker binary and compares step by step. A
 // difference is a failure unless the scenario lists it as Known, with the
 // sentence that explains it.
 // README.md has the commands.

@@ -213,10 +213,10 @@ jobs:
         with:
           shared-key: linux-release-kafka
           save-if: ${{ github.event_name == 'schedule' }}
-      - run: cargo xtask weight doze-kafka
+      - run: cargo xtask weight doze-broker
       - name: The default build contains the console
         run: |
-          tree=$(cargo tree -p doze-kafka --prefix none --edges normal)
+          tree=$(cargo tree -p doze-broker --prefix none --edges normal)
           for name in axum hyper kafka-console; do
             echo "$tree" | grep -q "^$name " || { echo "the default build lacks $name: the console is not in it"; exit 1; }
           done
@@ -230,7 +230,7 @@ jobs:
           # Idle memory is the median of three fresh starts: one sample moves by hundreds of KB.
           samples=""
           for i in 1 2 3; do
-            target/release/doze-kafka --listen 127.0.0.1:19092 --data-dir "$dir/data$i" --tls-cert "$dir/cert.pem" --tls-key "$dir/key.pem" &
+            target/release/doze-broker --listen 127.0.0.1:19092 --data-dir "$dir/data$i" --tls-cert "$dir/cert.pem" --tls-key "$dir/key.pem" &
             pid=$!
             sleep 3
             samples="$samples $(awk '/VmRSS/ {print $2}' /proc/$pid/status)"
@@ -242,15 +242,15 @@ jobs:
           # CI measured a median of 11,516 KB. Line: that plus 5%.
           [ "$rss" -le 12092 ] || { echo "idle resident memory over 12,092 KB with TLS configured"; exit 1; }
       # The broker without the console: the lean line. This build replaces the default binary above, so it comes last.
-      - run: cargo build --release -p doze-kafka --no-default-features
+      - run: cargo build --release -p doze-broker --no-default-features
       - name: Binary size, crates, idle memory (no console)
         run: |
-          size=$(stat -c %s target/release/doze-kafka)
-          crates=$(cargo tree -p doze-kafka --no-default-features --prefix none --edges normal | sort -u | wc -l)
+          size=$(stat -c %s target/release/doze-broker)
+          crates=$(cargo tree -p doze-broker --no-default-features --prefix none --edges normal | sort -u | wc -l)
           dir=$(mktemp -d)
           samples=""
           for i in 1 2 3; do
-            target/release/doze-kafka --listen 127.0.0.1:19092 --data-dir "$dir/$i" &
+            target/release/doze-broker --listen 127.0.0.1:19092 --data-dir "$dir/$i" &
             pid=$!
             sleep 3
             samples="$samples $(awk '/VmRSS/ {print $2}' /proc/$pid/status)"
@@ -264,7 +264,7 @@ jobs:
           [ "$size" -le 7451128 ] || { echo "lean binary over 7,451,128 B"; exit 1; }
           [ "$crates" -le 130 ] || { echo "more than 130 packages in the lean build"; exit 1; }
           [ "$rss" -le 8502 ] || { echo "idle resident memory over 8,502 KB in the lean build"; exit 1; }
-          ! cargo tree -p doze-kafka --no-default-features --prefix none --edges normal | grep -E "^(axum|hyper|tower|kafka-console) " || { echo "the lean build contains the console"; exit 1; }
+          ! cargo tree -p doze-broker --no-default-features --prefix none --edges normal | grep -E "^(axum|hyper|tower|kafka-console) " || { echo "the lean build contains the console"; exit 1; }
 
   # The web console (web/): its built bundle is committed in crates/kafka-console/web-dist so that `cargo build` needs no
   # bun; this rebuilds it and fails if it differs, then type-checks, lints and unit-tests.

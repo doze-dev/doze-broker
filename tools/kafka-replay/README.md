@@ -1,14 +1,14 @@
 # Replaying Kafka's answers
 
 Each scenario here is a script of raw Kafka requests. Its recording in `recordings/` is what Apache Kafka answered. The
-replay sends the same requests to a `doze-kafka` you built and compares every answer, step by step.
+replay sends the same requests to a `doze-broker` you built and compares every answer, step by step.
 
 It takes under five minutes and is run by hand, not in CI. You need Go.
 
 ```sh
-cargo build --release -p doze-kafka
+cargo build --release -p doze-broker
 cd tools/kafka-replay
-CONFORMANCE_BIN=$PWD/../../target/release/doze-kafka GOWORK=off \
+CONFORMANCE_BIN=$PWD/../../target/release/doze-broker GOWORK=off \
   go test . -run 'TestReplay$' -count=1 -v -timeout 30m
 ```
 
@@ -55,5 +55,5 @@ To add a scenario, write a `Scenario` in the `scenarios*.go` file for its area, 
 | `recorder.go` | Kafka in Docker |
 | `config/` | the settings a scenario may change |
 
-The program reads two variables only for these tests: `DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL`, and
-`DOZE_KAFKA_TEST_CONTROL`, a socket that applies the offset retention now instead of later.
+The program reads two variables only for these tests: `DOZE_BROKER_TEST_ASSIGNMENT_INTERVAL`, and
+`DOZE_BROKER_TEST_CONTROL`, a socket that applies the offset retention now instead of later.

@@ -30,7 +30,7 @@ doze-hostguard = { workspace = true }
 # The Observer trait the recorder implements: the dependency points from the console to the server, never back.
 kafka-server = { path = "../kafka-server" }
 # The schema registry the Schemas pages read and the record codec: called in this process, never over
-# HTTP. First party, and already in the default doze-kafka build: no package.
+# HTTP. First party, and already in the default doze-broker build: no package.
 kafka-registry = { path = "../kafka-registry" }
 # The HTTP server and router: no default features (no macros, no json, no tracing, no HTTP/2, no websockets), only
 # what the console needs.

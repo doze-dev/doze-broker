@@ -297,7 +297,7 @@ test.describe("a broker that goes away and comes back", () => {
   const ports = SECOND;
   let child: ChildProcess | undefined;
   let data = "";
-  const bin = process.env.DOZE_KAFKA_BIN ?? resolve(import.meta.dir, "../../../target/release/doze-kafka");
+  const bin = process.env.DOZE_BROKER_BIN ?? resolve(import.meta.dir, "../../../target/release/doze-broker");
   const start = async () => {
     child = spawn(bin, ["--listen", ports.kafka, "--data-dir", data, "--console-addr", ports.console, "--schema-registry-addr", ports.registry], { stdio: "ignore" });
     const end = Date.now() + 15_000;

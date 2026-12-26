@@ -16,7 +16,7 @@
 //   kafka-4.4.0-unstable.txt    unstable.api.versions.enable=true (v6 offered; transaction.two.phase.commit.enable false)
 //   kafka-4.4.0-unstable-2pc.txt  both true
 //   kafka-4.4.0-2pc.txt         transaction.two.phase.commit.enable=true alone (the same as the defaults: v6 is still not offered)
-// doze-kafka run with the same settings (--unstable-api-versions, --transaction-two-phase-commit) answers the same lines but two
+// doze-broker run with the same settings (--unstable-api-versions, --transaction-two-phase-commit) answers the same lines but two
 // kinds, both decided elsewhere: Produce is offered from v3, not v0 (the log stores record batch format v2 only; kafka-wire
 // api.rs), and the all-apis lines list what the Kafka 4 profile offers, which is narrower than 4.4.0 in other APIs
 // (tests/data/api-versions.json, recorded_api_versions.rs). No other line differs.

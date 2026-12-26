@@ -1,7 +1,7 @@
 # The console's pages
 
 React 19, shadcn/ui (Radix), Tailwind v4, TanStack Router, Query, Table and Virtual, cmdk, sonner, react-hook-form +
-zod, built by Vite under bun. The build is embedded in the `doze-kafka` program, so nothing of this is needed to run it.
+zod, built by Vite under bun. The build is embedded in the `doze-broker` program, so nothing of this is needed to run it.
 
 ## Build
 
@@ -36,7 +36,7 @@ bun run typecheck && bun run lint && bun test     # types, eslint (React hooks r
 CI does not run these. Run them before you send a change to the console.
 
 ```sh
-cargo build --release -p doze-kafka             # the binary the gate runs (it embeds web-dist: rebuild after bun run build)
+cargo build --release -p doze-broker             # the binary the gate runs (it embeds web-dist: rebuild after bun run build)
 cd web/e2e && bun install && bun run install-browsers   # once: Firefox, WebKit, Chromium (not committed)
 bun run test                                    # starts the binary on 127.0.0.1:39092/39094 with a seeded world
 E2E_URL=http://127.0.0.1:29094 bun run test     # or against a console already serving a broker with traffic

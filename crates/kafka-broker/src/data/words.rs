@@ -1,4 +1,4 @@
-//! "Why is it this big": what a topic's configs keep, in a sentence, for the console's Data page and `doze-kafka data`.
+//! "Why is it this big": what a topic's configs keep, in a sentence, for the console's Data page and `doze-broker data`.
 
 use super::usage::Keeps;
 use crate::amounts::{bytes, count};

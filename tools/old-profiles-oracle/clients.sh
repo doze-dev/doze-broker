@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Old clients end to end against doze-kafka at --kafka-version 1, 2 and 3:
-#   tools/old-profiles-oracle/clients.sh <doze-kafka binary> <first port> <out dir>
+# Old clients end to end against doze-broker at --kafka-version 1, 2 and 3:
+#   tools/old-profiles-oracle/clients.sh <doze-broker binary> <first port> <out dir>
 #
 # - librdkafka (kcat) with api.version.request=false and broker.version.fallback 0.8.2.2 (Produce v0, Fetch v0, ListOffsets
 #   v0, message format v0), 0.9.0.1 (Produce v1, Fetch v1, the group APIs, a balanced consumer) and 0.10.0.1 (Produce v2,
@@ -25,7 +25,7 @@ start() { # start <major> <listen> <advertised host> <port>
     --kafka-version "$1" --console=false --schema-registry=false --group-initial-rebalance-delay 0s > "$data/broker.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 100); do nc -z 127.0.0.1 "$4" 2>/dev/null && return 0; sleep 0.1; done
-  echo "doze-kafka did not start ($data/broker.log)"; return 1
+  echo "doze-broker did not start ($data/broker.log)"; return 1
 }
 cell() { # cell <name> <want> <got>
   if [[ "$2" == "$3" ]]; then echo "pass $1"; else echo "FAIL $1: want [$2] got [$3]"; failed=1; fi

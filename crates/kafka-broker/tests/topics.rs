@@ -21,7 +21,7 @@ async fn metadata_describes_this_broker_and_every_partition_of_every_topic() {
     assert_eq!((me.node_id.0, &*me.host, me.port), (1, "127.0.0.1", 4242));
     assert_eq!(
         (m.controller_id.0, m.cluster_id.as_deref()),
-        (1, Some("doze-kafka"))
+        (1, Some("doze-broker"))
     );
     let names: Vec<_> = m
         .topics

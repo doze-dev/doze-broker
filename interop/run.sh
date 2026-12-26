@@ -85,7 +85,7 @@ if [ -n "$go" ] && [ -z "$sasl" ] && [ -z "$tls" ]; then
 fi
 
 features=()
-cargo build --release -p doze-kafka ${features[@]+"${features[@]}"} --manifest-path "$root/Cargo.toml"
+cargo build --release -p doze-broker ${features[@]+"${features[@]}"} --manifest-path "$root/Cargo.toml"
 # INTEROP_PORT picks the port (the SSL broker of -tls takes the next one), for a machine where the free ports are shared out.
 port="${INTEROP_PORT:-$(( (RANDOM % 20000) + 30000 ))}"
 # -sasl: every mechanism on, one user; the clients log in with PLAIN and both SCRAM hashes (interop/go/sasl.go).
@@ -94,7 +94,7 @@ if [ -n "$sasl" ]; then
   security=(--sasl-mechanisms PLAIN,SCRAM-SHA-512,SCRAM-SHA-256 --sasl-user "alice:${SASL_PASSWORD:-alice-secret-pw}")
   set -- -sasl "$@"
 fi
-bin="${CARGO_TARGET_DIR:-$root/target}/release/doze-kafka"
+bin="${CARGO_TARGET_DIR:-$root/target}/release/doze-broker"
 common=(--kafka-version "$major" --default-partitions 3 --consumer-session-timeout 6s --log-cleaner-interval 500ms)
 # -tls: a throwaway CA and a server certificate for localhost and 127.0.0.1 (two steps for the key: LibreSSL, which macOS ships, writes
 # a key the broker cannot read from the one-line `req -newkey ec`; -sha256 because LibreSSL signs with SHA-1 otherwise). Two brokers:

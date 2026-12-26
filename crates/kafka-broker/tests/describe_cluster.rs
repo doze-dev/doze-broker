@@ -74,7 +74,7 @@ async fn the_default_request_is_answered_as_the_recorded_kafka_does_at_every_ver
             (0, None),
             "v{version}"
         );
-        assert_eq!(&*r.cluster_id, "doze-kafka", "v{version}");
+        assert_eq!(&*r.cluster_id, "doze-broker", "v{version}");
         assert_eq!(
             (r.controller_id.0, r.endpoint_type),
             (1, BROKER),

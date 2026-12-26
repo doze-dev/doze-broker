@@ -18,7 +18,7 @@ func init() {
 			KafkaEnv: []string{"KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=3000"},
 			Doze:     func(c *config.Config) { c.GroupInitialRebalanceDelay = 3 * time.Second }},
 		Scenario{Name: "group-coordinator-defaults", Run: groupCoordinatorDefaults,
-			NoReplay: "Kafka's own settings and their defaults, which doze-kafka does not list among a broker's configs"},
+			NoReplay: "Kafka's own settings and their defaults, which doze-broker does not list among a broker's configs"},
 	)
 }
 

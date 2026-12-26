@@ -4,10 +4,10 @@
 #
 # package   max_bytes  max_packages  max_rss_kb  server args ({port} and {data} are filled in)
 #
-# doze-kafka is the full build. Bytes: CI measured 14,082,936, after share-partition starts were stored and a group was
+# doze-broker is the full build. Bytes: CI measured 14,082,936, after share-partition starts were stored and a group was
 # made to remember over a restart that it had members; the limit is that plus about 1%. The ceiling is 15 MB, which no
 # reason passes. Packages: 143 different ones, each counted once however often `cargo tree` prints it. Idle memory: CI has
 # measured 10,700 to 11,300 KB, and one start differs from the next by hundreds.
 #
 # The download's limits (no console, registry or TLS) are in .github/workflows/ci.yml, job `weight-kafka`.
-doze-kafka 14224000 143 11880 --listen 127.0.0.1:{port} --data-dir {data}
+doze-broker 14224000 143 11880 --listen 127.0.0.1:{port} --data-dir {data}

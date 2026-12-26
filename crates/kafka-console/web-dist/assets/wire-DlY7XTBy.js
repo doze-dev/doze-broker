@@ -1,1 +1,0 @@
-import{ln as e}from"./index-TWIVwS9-.js";import{t}from"./wire-dock-B2oefGsX.js";import{ht as n}from"./dist-B3Vncl7W.js";var r=n(),i=e(`/groups/$group/wire`);function a(){let{group:e}=i.useParams();return(0,r.jsx)(`div`,{"data-testid":`group-wire`,children:(0,r.jsx)(t,{group:e})})}export{a as GroupWirePage};

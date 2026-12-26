@@ -114,7 +114,7 @@ mod tests {
         );
         let skip = "pub(crate) fn skip(why: &str) {}";
         assert_eq!(
-            copies_in(Path::new("crates/doze-kafka/tests/skip/mod.rs"), skip).len(),
+            copies_in(Path::new("crates/doze-broker/tests/skip/mod.rs"), skip).len(),
             1
         );
         assert!(copies_in(Path::new("crates/kafka-wire/src/testing.rs"), skip).is_empty());
