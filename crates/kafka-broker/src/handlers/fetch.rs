@@ -241,8 +241,8 @@ const READ_HERE: u64 = 256 << 10;
 /// need no conversion to an old message format.
 ///
 /// Handing the worker over (`block_in_place`) for every round cost two thread switches a fetch, and the blocking thread it
-/// left behind lingered: one quiet consumer group took an idle broker from 3 threads to 7 for good (weight.md, "A quiet
-/// consumer"), and a consumer that keeps up paid it on every batch it read ("Hand-offs on the hot path").
+/// left behind lingered: one quiet consumer group took an idle broker from 3 threads to 7 for good, and a
+/// consumer that keeps up paid it on every batch it read.
 fn in_memory<F: Fs>(wanted: &[Wanted<'_, F>], version: i16) -> bool {
     let mut bytes = 0u64;
     for w in wanted {

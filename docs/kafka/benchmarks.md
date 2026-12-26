@@ -1,8 +1,8 @@
 # Benchmarks
 
-doze-broker 0.2.5 (the standalone download) against Apache Kafka 4.4.0 (its quickstart config: KRaft, one combined node,
-on OpenJDK 21), on an Apple M5 Max (18 cores, 36 GB), with the same Go client (franz-go) for both, over loopback. Each
-number is the median of three rounds, run alternately on a quiet machine. MB are 10⁶ bytes.
+doze-broker 0.2.5 (the download) and Apache Kafka 4.4.0 with its quickstart settings, on OpenJDK 21. Both ran on an
+Apple M5 Max with 18 cores and 36 GB, over loopback, with the same client written in Go. Each number is the median of
+three rounds, taken in turn on a quiet machine. MB are 10⁶ bytes.
 
 ## At rest
 
@@ -37,13 +37,13 @@ number is the median of three rounds, run alternately on a quiet machine. MB are
 | A new consumer group's first record | **205 ms** | 3,012 ms |
 | Restart with 3,000 partitions, to ready | **36 ms** | 12,981 ms |
 
-A new group's first record is mostly the first rebalance's wait: Kafka's quickstart waits 3 s
-(`group.initial.rebalance.delay.ms`), doze-broker 0.2 s. Both brokers answer `acks=all` once the write is in the page
-cache, as a single Kafka broker does.
+Most of a new group's wait is a setting: Kafka's quickstart holds the first rebalance for 3 s
+(`group.initial.rebalance.delay.ms`), and doze-broker for 0.2 s. Both answer `acks=all` when the write is in the page
+cache, not when it is on the disk.
 
 Not everything favours doze-broker: creating 3,000 partitions took 232 ms against Kafka's 80 ms.
 
 ## Run it yourself
 
-The benchmark is in [`bench/kafka`](../../bench/kafka): `run.sh`, its Go client `kbench`, and the raw results of this
-run (`results-0.2.5.tsv`). It needs macOS, Go, an Apache Kafka 4.4.0 download and a JDK, and takes under an hour.
+[`bench/kafka`](../../bench/kafka/README.md) has the script, its client and the raw results of this run
+(`results-0.2.5.tsv`). It needs a Mac, Go, a JDK and a Kafka 4.4.0 download, and takes just under an hour.

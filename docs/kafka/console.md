@@ -1,66 +1,62 @@
 # The console
 
-The full build serves a web console beside the broker, in the same process: open
-[http://127.0.0.1:9093](http://127.0.0.1:9093) while the broker runs. It asks the broker as a Kafka client would, but in
-the same process rather than over the network, and it also reads what the broker keeps for itself, so it sees what no
-client can: why a group rebalanced, what a producer was given, which log segment holds what, and every
-request on the wire.
+With the full build running, open [http://127.0.0.1:9093](http://127.0.0.1:9093). The console runs inside the broker, so
+it can answer questions a Kafka client cannot ask: why a group rebalanced, which segment holds a record, what your app
+sent just before it got an error.
 
-Kafka tells you what happened. The console tells you why.
-
-## Pages
-
-| Page | What it shows and does |
+| To find out | Go to |
 |---|---|
-| **Home** | the broker at a glance, and what needs someone now: a transaction near its timeout, a partition offline, a disk running out of room |
-| **Live** | every request on the wire as it happens: which client, which API, how long it took, what it answered |
-| **Live tail** | the records written to one or more topics, as they arrive (up to 32 topics in one stream) |
-| **Topics** | every topic, and a three-step page to create one |
-| a topic | **Messages** (read from an offset or a time, search by key, produce one), **Log** (its segments, and what retention and the cleaner will do), **Config** (edit or reset each setting, with what it does), **Consumers**, **Producers** (the idempotent and transactional producers that wrote to it, and their transactions), **Schema**; and its partitions, from the command palette |
-| **Groups** | every consumer, share and streams group; a group's **Members**, **Lag**, **Story** (its rebalances, newest first, and why each began) and **Wire** (its own requests) |
-| **Schemas** | the [schema registry](schema-registry.md)'s subjects: versions, a diff between two, compatibility checks, registering |
-| **Data** | what is using the disk, and giving it back |
-| **Access** | ACLs (create, delete), users and their mechanisms, client quotas (set, remove), and how clients log in |
-| **Lab** | [rehearse failures](lab.md) |
-| **Settings** | the broker's flags and dynamic settings, editable where Kafka allows |
+| whether something needs attention: a transaction close to its timeout, a partition offline, a full disk | **Home** |
+| what your app is sending, request by request, and what it was told | **Live** |
+| what is being written to a topic right now | **Live tail** |
+| what is in a topic. Read from an offset or a time, search by key, write a record | **Topics**, then **Messages** |
+| who is behind, and by how much | **Groups**, then **Lag** |
+| why a group rebalanced | **Groups**, then **Story** |
+| which segments a partition has, and when they will go | a topic's **Log** tab |
+| what a setting does, and when a change to it counts | a topic's **Config** tab, or **Settings** |
+| versions of a schema and what changed between them | **Schemas** |
+| what is using the disk, and how to get it back | **Data** |
+| ACLs, users and quotas | **Access** |
 
-The command palette (⌘K or Ctrl-K) jumps to any page, topic or group, and to **Connect an app**: the snippets that point
-a client in each language at this broker.
+⌘K (Ctrl-K elsewhere) jumps to any page, topic or group. It also finds **Connect an app**, which has the settings for
+common clients with this broker's address filled in.
 
-## Writing from the console
-
-Every change goes through the broker as a Kafka client's would, answered in Kafka's words, and the ones that cannot be
-undone ask first:
-
-- **Topics:** create, produce a record (key, value, headers, acks; encoded with a schema when the topic has one), add
-  partitions, delete records up to an offset, empty, delete; edit or reset a config.
-- **Groups:** reset offsets (with a preview of where each partition moves), delete committed offsets, delete a group.
-- **Access:** create and delete ACLs, set and remove client quotas.
-- **Settings:** change a dynamic broker setting.
-
-## Data
-
-The Data page lists what uses the disk, largest first, and three actions: **Empty topic**, **Empty all topics** and
-**Erase everything** (the last two ask you to type what they do). Emptying keeps the topics, their configs and committed
-offsets; erasing deletes every topic, group, transactional id and schema, and keeps ACLs, users and settings. The same
-actions work from the command line with the broker stopped: see [Data and durability](data.md#giving-the-disk-back).
+You can change things here as well: create and delete topics, add partitions, delete records, reset a group's offsets
+(you see where each partition would move before you say yes), and edit ACLs, quotas and settings. A change is made the
+way a client's would be, and refused in the same words.
 
 ## Live
 
-The Live page keeps the last 2,000 requests (within 1 MiB), folding repeats into one row: heartbeats and fetches that
-find nothing within ten minutes; produces, fetches, offset commits and fetches, metadata and the other everyday reads
-within two seconds. A request that failed, or that a Lab rule touched, is never folded. It keeps a short summary of each request and its answer, never record
-contents, config values, passwords, SASL tokens or SCRAM salts.
+Live keeps the last 2,000 requests, or the last 1 MiB of them. Heartbeats and polls that found nothing are folded into
+one row, or you would see little else. A request that failed always has its own row.
 
-## Reaching it
+It keeps a summary of each request. Record contents, config values, passwords and login tokens are never kept.
 
-| Flag | Default | |
-|---|---|---|
-| `--console BOOL` | `true` | |
-| `--console-addr HOST:PORT` | `127.0.0.1:9093` | it does not follow `--listen`: give it for a second broker on the same machine. If the default is busy the broker runs without a console and says so |
-| `--console-prefix PATH` | `/` | for a proxy that forwards a path as it is |
-| `--console-allow-host HOST` | none | host names it answers to besides `localhost` and IP addresses (repeatable or comma separated; `*` turns the check off) |
-| `--console-unprotected` | off | serve it beyond loopback in front of a protected broker |
+## The Lab
 
-The console has no login and acts as a super user. Read [Security](security.md#the-console) before serving it beyond
-this machine.
+The Lab makes the broker misbehave on purpose, so you can see what your app does about it before production asks the
+same question. Start something in the Lab, use your app, and watch Live.
+
+A **rule** changes the answer to some requests:
+
+- **Slow** answers after a delay, from 1 ms to 60 s.
+- **Fail** answers with `REQUEST_TIMED_OUT`, `NOT_LEADER_OR_FOLLOWER` or `UNKNOWN_TOPIC_OR_PARTITION`, and does not do
+  what was asked.
+
+You choose which requests it hits, by API, topic, partition, client or group, and how many of them: all, one in five, a
+random half. Every rule ends by itself, after at most an hour.
+
+There are also things you do once: drop an app's connections, expire a group member's session, force a rebalance, or run
+compaction on a partition now. The Lab has ready-made recipes for the usual ones. Each says what it stands for in
+production, what a well-behaved client does, and which client settings decide it.
+
+Rules are kept in memory, so a restart clears them, and **Stop all** ends them at once. They never change a record on
+disk, and they leave logins and the console alone. `--lab=false` turns the Lab off.
+
+## Who can open it
+
+The console has no login, and it can do anything. That is fine on `127.0.0.1`, where it listens by default. Read
+[Security](security.md#the-console-and-the-registry) before you let another machine reach it, and turn it off with
+`--console=false` on a machine you share.
+
+Behind a proxy, `--console-prefix /kafka` serves it under a path and `--console-allow-host` names the host people type.

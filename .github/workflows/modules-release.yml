@@ -1,20 +1,20 @@
-# Release the kafka module and the standalone broker (doze RELEASE.md, "Modules").
+# Release the kafka module and the standalone broker (docs/releasing.md).
 #
 # - A tag `module/kafka/v<version>` (module/kafka/v0.2.7) pushed here releases that version.
 # - A manual run (`gh workflow run modules-release --ref <branch> -f version=0.2.7 -f dry_run=true`) builds and
 #   packages it and keeps the result as this run's artifacts. `dry_run` defaults to true.
 # - The label `modules-release-dry-run` on a pull request: a dry run of that pull request's code.
 #
-# The macOS programs (the module's and the standalone broker) are built on the owner's Mac (owner 2026-12-24: GitHub
-# rarely has a Mac runner free), by `just release-mac module/kafka/v<version> --upload`, which leaves them on a draft
+# The macOS programs (the module's and the standalone broker) are built on a maintainer's Mac (GitHub rarely has a
+# Mac runner free), by `just release-mac module/kafka/v<version> --upload`, which leaves them on a draft
 # release of the tag. `mac-files` checks them. Until they are there that job fails and says what to type, and nothing is
 # published; then `gh run rerun <run> --failed` goes on from there without building the rest again (within 30 days). A dry
-# run has no macOS programs: `just release-mac --dry-run`, on a Mac, is that half of it. docs/release.md has the steps,
+# run has no macOS programs: `just release-mac --dry-run`, on a Mac, is that half of it. docs/releasing.md has the steps,
 # and who vouches for what.
 #
 # Each Linux target (x86_64- and aarch64-unknown-linux-gnu) runs the binary's unit tests and the module's
 # boot test, then builds it; only that job's binary is packaged, with `--accepted` (for macOS: by
-# the owner's signed word in mac-build.json that they passed on the Mac, which `mac-files` checked). doze-module-release (from doze's SDK,
+# the maintainer's signed word in mac-build.json that they passed on the Mac, which `mac-files` checked). doze-module-release (from doze's SDK,
 # at the revision Cargo.toml pins) then writes the archives and the merged index.yaml and meta.yaml, starting from the
 # index already published, so older versions stay resolvable for pinned doze.lock files.
 #
@@ -89,7 +89,7 @@ jobs:
           { echo "module=$module"; echo "crate=$crate"; echo "version=$version"; echo "dry_run=$dry_run"; } >> "$GITHUB_OUTPUT"
           echo "$module $version · dry run: $dry_run"
 
-  # Acceptance, then the build, on each Linux target. (macOS: tools/release-mac/recipe.ts, on the owner's Mac.)
+  # Acceptance, then the build, on each Linux target. (macOS: tools/release-mac/recipe.ts, on a maintainer's Mac.)
   build:
     needs: plan
     strategy:
@@ -216,7 +216,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The macOS programs, built and tested on the owner's Mac, checked here before anything is published
+  # The macOS programs, built and tested on a maintainer's Mac, checked here before anything is published
   # (tools/release-mac/check.ts says what it refuses). It never waits: it comes after the other builds, and without the
   # Mac's files it fails at once, with what to type. The jobs after it take the files it checked from this run, never from
   # the draft again. `contents: write` is only because GitHub shows a draft release to no lesser token.
@@ -307,7 +307,7 @@ jobs:
             echo "::notice::A dry run: no macOS target. That half is \`just release-mac --dry-run\` on a Mac."
           else
             targets="$targets aarch64-apple-darwin"
-            # Where the macOS programs were built, and the owner's signature on that, published beside the archive.
+            # Where the macOS programs were built, and the maintainer's signature on that, published beside the archive.
             for f in mac-build.json mac-build.json.sig; do cp "bin/$f" "dist/$MODULE/$MODULE-plugin-$VERSION-aarch64-apple-darwin.$f"; done
           fi
           # doze-module-release is doze's, at the SDK tag Cargo.toml pins.

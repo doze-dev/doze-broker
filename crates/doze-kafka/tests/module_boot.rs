@@ -1,9 +1,9 @@
 //! The module face of doze-kafka, driven as doze drives it: the binary started as
 //! `kafka-plugin` by the host, over module protocol 2, and the core's boot sequence from `doze-module-test`.
 //!
-//! - against the Go kafka module's recorded answers (`tools/module-oracle/kafka`): every case differs only as listed;
+//! - against the recorded answers of the module written in Go that came before (`tools/module-oracle/kafka`): every case differs only as listed;
 //! - the published example and the Market example's block boot on the broker and converge;
-//! - better than Go, each on the running broker: converge raises partitions and sets changed configs, and never
+//! - on the running broker: converge raises partitions and sets changed configs, and never
 //!   removes; the console's numbers, produce and tail; a sleep and a wake keep the data.
 //!
 //! The default build (module and console) is the one doze ships as its kafka module, and the one these run on.

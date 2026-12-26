@@ -1,100 +1,59 @@
-# kafka-replay: the doze-kafka replay oracle
+# Replaying Kafka's answers
 
-Replays scenarios recorded against real Apache Kafka 4.3.1 against a doze-kafka binary, and compares every answer
-step by step. It was moved here from the Go doze-kafka repository's
-`conformance/` (branch `rust-oracle`, commit `0dfb284`) so it does not depend on that repository.
+Each scenario here is a script of raw Kafka requests. Its recording in `recordings/` is what Apache Kafka answered. The
+replay sends the same requests to a `doze-kafka` you built and compares every answer, step by step.
 
-A local gate. It is not in CI.
-
-## Run it
+It takes under five minutes and is run by hand, not in CI. You need Go.
 
 ```sh
-export CARGO_TARGET_DIR=...                       # your own
 cargo build --release -p doze-kafka
 cd tools/kafka-replay
-CONFORMANCE_BIN=$CARGO_TARGET_DIR/release/doze-kafka GOWORK=off \
+CONFORMANCE_BIN=$PWD/../../target/release/doze-kafka GOWORK=off \
   go test . -run 'TestReplay$' -count=1 -v -timeout 30m
 ```
 
-The full replay takes about four and a half minutes and passes 64 of 64 scenarios (2026-11-19). Narrow it with:
+To run less:
 
-- `CONFORMANCE_ONLY=<prefix>,<prefix>`: only the scenarios whose names start with one of the prefixes.
-- `-args -only <name>`: one scenario by exact name.
-- `KAFKA_REPLAY_PORTS=<lo>-<hi>` (say `39900-39999`): every port the replay and the recorder hand out (the binary's listener, the Docker
-  broker's published port) is the first free one in that range, for a machine where the free ports are shared out.
+- `CONFORMANCE_ONLY=<prefix>,<prefix>` picks the scenarios whose names start so.
+- `-args -only <name>` picks one.
+- `KAFKA_REPLAY_PORTS=39900-39999` keeps to those ports.
 
-To read a run as a list: `grep -E '^    --- (PASS|FAIL|SKIP)'` over the `-v` output.
+`grep -E '^ --- (PASS|FAIL|SKIP)'` over the output gives a list. A scenario that fails leaves the broker's output in
+`broker.log`, in its own folder.
 
-## What it does
+## How answers are compared
 
-Each scenario (`scenarios*.go`) is a script of raw Kafka requests (franz-go's `kmsg`). Its recording
-(`recordings/<name>.json`) is what Apache Kafka answered, normalised (`normalize.go`: ids, timestamps and other
-values a broker makes up are replaced by placeholders). The replay starts the binary, runs the same script, normalises
-the answers the same way and compares. A difference fails unless the scenario lists it under `Known` (a written-down
-difference); a `Known` entry that matches nothing is not reported, since that list is the Go edition's.
+Ids, timestamps and whatever else a broker makes up are replaced by placeholders, on both sides (`normalize.go`). Any
+other difference fails, unless the scenario lists it under `Known` with the reason.
 
-Of the 87 recordings, 64 are replayed. The others are skipped by `TestReplay` without a subtest:
+Of the 87 recordings, 64 are replayed. The others are evidence only (`NoReplay`), or were recorded on a disk that was
+full (`DiskMiB`); the crate tests cover that case on the simulated disk.
 
-- `DiskMiB` scenarios (`full-disk-*`): recorded on a size-limited volume; the broker's side is its own `SimFs` tests.
-- `NoReplay` scenarios: evidence only, recorded from Kafka and never replayed.
+## Recording
 
-## The binary
-
-Each scenario gets a fresh data directory and a free loopback port (never 29181, 29192, 29194 or 39092-39699). The
-broker is started as:
-
-```
-doze-kafka --listen 127.0.0.1:<port> --data-dir <dir>/data --meta-db <dir>/meta.db \
-  --group-initial-rebalance-delay <d> --consumer-session-timeout <d> --offsets-retention <d> --acl-default <allow|deny> \
-  [--sasl-mechanisms M,...] [--sasl-user user:password ...] [--acl-super-user User:x ...] [--console --console-addr 127.0.0.1:0]
-```
-
-with `DOZE_ZONE=off` and the test knobs `DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL`, `DOZE_KAFKA_TEST_OFFSETS_CHECK_INTERVAL`
-and `DOZE_KAFKA_TEST_CONTROL` (a unix socket; `sweep-offsets` applies the offsets retention now). The Rust binary reads
-`DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL` and `DOZE_KAFKA_TEST_CONTROL` in every build and derives its check interval from
-`--offsets-retention`, so it ignores `DOZE_KAFKA_TEST_OFFSETS_CHECK_INTERVAL`. Its output goes to `broker.log` in the
-scenario's directory. SIGTERM must stop it within ten seconds.
-
-What a scenario may change is `config.Config`: only the fields above, so a scenario cannot ask for a broker the replay
-has no way to start.
-
-## Files
-
-- `replay_test.go`: `TestReplay`, `CONFORMANCE_ONLY`, `TestRecord`, `TestRecordingsAreCurrent`.
-- `recorder.go`: Apache Kafka in Docker (the recorder's target).
-- `harness.go`: `Scenario`, `Env` (what a script calls), `Run`, `Compare`, recordings.
-- `process_target.go`, `targets.go`: start and stop the binary; flags and knobs; port choice.
-- `config/`: the configuration a scenario can set, with the Go edition's defaults.
-- `wire.go`, `normalize.go`, `produce_batches.go`: raw connection, normalisation, record batches.
-- `scenarios*.go`: the scripts. `version-matrix` uses a fixed API table (`matrixAPIs`), copied from the Go edition's
-  Kafka 4 profile, because that is what its recording was made from.
-- `recordings/`: the 87 recordings.
-
-## Record
-
-The recorder runs every scenario against `apache/kafka:4.3.1` (`KafkaImage`) in Docker and rewrites `recordings/`. It
-needs a running Docker daemon (here: `colima start`); without one it skips and records nothing.
+This needs Docker. It asks a real Kafka and rewrites the files:
 
 ```sh
-GOWORK=off go test . -run 'TestRecord$' -count=1 -v -args -record              # every scenario not Frozen
-GOWORK=off go test . -run 'TestRecord$' -count=1 -v -args -record -only <name> # one
+GOWORK=off go test . -run 'TestRecord$' -count=1 -v -args -record -only <name>
 ```
 
-A scenario is recorded against `KafkaImage` unless it names another `Image` (`acl-v0`, `old-formats-produce`, `old-formats-fetch` and `old-offsets` are recorded against `apache/kafka:3.9.1`, the
-last release that serves the ACL APIs at v0, and replayed with `KafkaVersion: 3`, that is `--kafka-version 3`); the two `apiversions-*` scenarios are recorded against `apache/kafka:4.4.0`, which serves ApiVersions to v5 (KIP-1242), as the
-Kafka 4 profile does). Two step kinds go past
-the Kafka framing: `Env.Raw` (a raw SASL token after a SaslHandshake v0, `sasl-handshake-v0`) and `Env.DoOrSilence` (a request Kafka may
-leave unanswered, recorded as `no answer`).
+Leave out `-only` to record every scenario that is not marked `Frozen`. The image is `apache/kafka:4.3.1` unless the
+scenario names another: some old formats come from 3.9.1, and `apiversions-*` from 4.4.0. Two recordings, `api-versions`
+and `client-telemetry`, came from another program and cannot be made again this way.
 
-Against Kafka a step that answers a coordinator-loading code is asked again until it settles (`Env.settles`); against
-doze-kafka never. A new scenario is a `Scenario` in a `scenarios*.go` file, recorded, then replayed.
-`TestRecordingsAreCurrent` (no broker, no binary) checks that every scenario has a non-empty recording made against
-`KafkaImage`.
+To add a scenario, write a `Scenario` in the `scenarios*.go` file for its area, record it, then replay it.
+`TestRecordingsAreCurrent` fails if a scenario has no recording.
 
-The `api-versions` and `client-telemetry` recordings were made by two other recorders of the Go repository
-(`TestRecordApiVersions`, `TestRecordClientTelemetry`); they are not scenarios of `TestRecord` and did not come over.
+## The files
 
-## What did not come over
+| | |
+|---|---|
+| `scenarios*.go` | the scripts |
+| `harness.go` | what a script can call, and the comparison |
+| `wire.go`, `normalize.go`, `produce_batches.go` | the raw connection, the placeholders, record batches |
+| `process_target.go`, `targets.go` | starting and stopping the program |
+| `recorder.go` | Kafka in Docker |
+| `config/` | the settings a scenario may change |
 
-The Go in-process broker target, the two recorders above, and the Go repository's own checks of its claims, comments
-and `docs/limitations.md`.
+The program reads two variables only for these tests: `DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL`, and
+`DOZE_KAFKA_TEST_CONTROL`, a socket that applies the offset retention now instead of later.

@@ -186,7 +186,7 @@ async fn answer(
     }
     // A read with no password to check is answered from memory (every schema is loaded at start) and runs here. A write
     // (compatibility checks, parsing, the store) and a sign-in (a password hash is slow on purpose) go to the blocking
-    // pool, so a request never holds up the runtime's few workers (weight.md, "Hand-offs on the hot path").
+    // pool, so a request never holds up the runtime's few workers (docs/decisions.md).
     let reads = matches!(r.method.as_str(), "GET" | "HEAD") && r.authorization.is_none();
     let resp = if reads {
         api.serve(&r)

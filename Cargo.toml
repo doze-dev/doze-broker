@@ -1,5 +1,5 @@
-# doze-broker: a Kafka-compatible broker, the doze `kafka` module and a standalone download. Cut from doze-dev/doze
-# (2026-12): it uses doze's module SDK by git, pinned below.
+# doze-broker: a Kafka-compatible broker, the doze `kafka` module and a standalone download.
+# It uses doze's module SDK by git, pinned below.
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]

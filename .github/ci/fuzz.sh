@@ -22,7 +22,7 @@ if [ "${crates[*]:-}" = "all" ] || [ "${#crates[@]}" -eq 0 ]; then
   for d in "$root"/crates/*/fuzz; do [ -f "$d/Cargo.toml" ] && crates+=("$(basename "$(dirname "$d")")"); done
 fi
 
-# The flags each target had in the hand-written list this replaced (ci.yml before 2026-12-05), by <crate>/<target>.
+# The flags a target needs, by <crate>/<target>.
 flags() {
   case "$1" in
     kafka-wire/*) echo "-max_len=1048576" ;;

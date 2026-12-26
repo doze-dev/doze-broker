@@ -5,8 +5,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kmsg"
 )
 
-// Scenarios of requests a broker refuses for their shape (conformance/claims/api.md,
-// rows V4 and V5): a transactional API with an empty transactional id, and an ACL
+// Scenarios of requests a broker refuses for their shape: a transactional API with an empty transactional id, and an ACL
 // API with a code that names nothing.
 
 func init() {
@@ -25,7 +24,7 @@ var (
 	// Apache Kafka 4.3.1 answers COORDINATOR_LOAD_IN_PROGRESS to a TxnOffsetCommit
 	// sent from outside the group (generation -1, no member id), on every try for
 	// thirty seconds and whatever the transaction's state; doze-kafka answers for
-	// the transaction's state. Open: see docs/limitations.md.
+	// the transaction's state. Not fixed.
 	knownTxnEmptyID = []Known{{Step: "txn-offset-commit-*", Path: "Topics[0].Partitions[0].ErrorCode", Limitation: txnOffsetCommitLimitation}}
 	knownACLCodes   []Known
 )

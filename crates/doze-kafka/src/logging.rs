@@ -2,7 +2,7 @@
 //!
 //! The filter is tracing-subscriber's `Targets`: a default level and a level per target (a module path prefix), and no
 //! regex engine. `EnvFilter`'s span and field directives (`target[span{field=value}]=level`) need one (`regex`,
-//! `regex-automata`, `regex-syntax`, `matchers`: about 230 KB of the binary, docs/port/weight.md) and are refused by name at
+//! `regex-automata`, `regex-syntax`, `matchers`: about 230 KB of the binary) and are refused by name at
 //! start rather than read as something else.
 
 use std::str::FromStr;

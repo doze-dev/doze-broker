@@ -21,8 +21,8 @@ mod served;
 pub use served::Served;
 
 /// The APIs this broker has a handler for. ApiVersions advertises exactly these (and only those the Kafka
-/// version being stood for offers), and a request for any other is not accepted. A phase adds the APIs it
-/// serves here and a handler for each in [`Broker::handle`]; the `match` there has no wildcard, so a new API
+/// version being stood for offers), and a request for any other is not accepted. A new API goes
+/// here, and gets a handler in [`Broker::handle`]; the `match` there has no wildcard, so a new API
 /// that is neither handled nor listed as unserved does not compile.
 const SERVED: &[ApiKey] = &[
     ApiKey::ApiVersions,

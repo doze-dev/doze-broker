@@ -6,7 +6,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kmsg"
 )
 
-// Scenarios of the API table (conformance/claims/api.md): what a real Apache Kafka
+// Scenarios of the API table: what a real Apache Kafka
 // answers to a default request of every API doze-kafka offers, at every version
 // it offers it, and what it does with a version it does not serve.
 
@@ -18,20 +18,18 @@ func init() {
 }
 
 // knownVersionMatrix is what doze-kafka answers differently to a default request,
-// each with its reason (docs/limitations.md).
+// each with its reason.
 var knownVersionMatrix = func() []Known {
 	var k []Known
 	// Group APIs with an empty group id: Kafka answers INVALID_GROUP_ID (24) or
 	// NOT_COORDINATOR (16). JoinGroup, Heartbeat, LeaveGroup and OffsetDelete now answer
-	// as Kafka does (recorded: group-requests-refused, claims groups R21a); these two
+	// as Kafka does (recorded: group-requests-refused); these two
 	// still answer for the group, and the replay holds the rest.
 	for _, s := range []string{"OffsetFetch v*", "SyncGroup v*"} {
 		k = append(k, Known{Step: s, Path: "ErrorCode", Limitation: limEmptyGroupID})
 	}
 	return append(k,
-		// The list of APIs is the table's (claims api V1); ApiVersions v3 with no
-		// client software name (Kafka: INVALID_REQUEST) is open, owned by the
-		// work on apiversions.go.
+		// The list of APIs is the API table's, which kafka-wire's tests compare.
 		Known{Step: "ApiVersions v*", Path: "ApiKeys", Limitation: "ApiVersions lists the APIs and versions this broker serves, not Kafka's."},
 		Known{Step: "ConsumerGroupHeartbeat v*", Path: "ErrorMessage", Limitation: limMessages},
 		Known{Step: "GetTelemetrySubscriptions v*", Path: "PushIntervalMillis", Limitation: limSubscription},
@@ -62,12 +60,9 @@ func MatrixRequest(key, version int16) kmsg.Request {
 	return req
 }
 
-// matrixAPIs is every API the Go edition's Kafka 4 profile offered with nothing but
-// client telemetry configured, with its lowest and highest version, in key order: the
-// table recordings/version-matrix.json was recorded from. It was read from that
-// profile (protocol.ProfileFor(DefaultKafkaMajor).Advertised(false, true)) at
-// doze-kafka rust-oracle 0dfb284, when this harness left the Go repository; the
-// replay fails on a step the recording does not have, so a change here needs a new
+// matrixAPIs is the table recordings/version-matrix.json was recorded from: each API
+// with its lowest and highest version, in key order. It is narrower than what the
+// broker offers today. The replay fails on a step the recording does not have, so a change here needs a new
 // recording.
 var matrixAPIs = [][3]int16{
 	{0, 3, 9}, {1, 4, 13}, {2, 1, 7}, {3, 0, 12}, {8, 2, 9}, {9, 1, 9}, {10, 0, 4},

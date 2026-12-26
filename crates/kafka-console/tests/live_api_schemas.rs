@@ -1,4 +1,4 @@
-//! Slice 10d: the Schemas pages' JSON API over a real broker and a registry in the same process: no registry, then register,
+//! The Schemas pages' JSON API over a real broker and a registry in the same process: no registry, then register,
 //! check, list, a subject, diff, levels and deletes.
 #![allow(
     clippy::too_many_lines,

@@ -52,7 +52,7 @@ type Scenario struct {
 	Replay func(cfg *config.Config)
 	Speed  float64
 	// Known are the differences doze-kafka has from Apache Kafka that are
-	// written down (docs/limitations.md) and not fixed. A replay fails on a
+	// written down beside the scenario and not fixed. A replay fails on a
 	// difference that is not here, and fails on an entry here that no longer
 	// differs, so the list cannot go stale.
 	Known []Known
@@ -97,8 +97,7 @@ func (s Scenario) RecordedImage() string {
 type Known struct {
 	Step string // the step's label; one ending in * is a prefix.
 	Path string // the dotted path of the response field; "" is any in the step.
-	// Limitation is a sentence of docs/limitations.md that explains it (a
-	// substring; a test checks it is there).
+	// Limitation is a sentence that explains it.
 	Limitation string
 }
 

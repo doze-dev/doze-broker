@@ -64,7 +64,7 @@ describe("everything", () => {
     expect(p.fuzz).toEqual(FUZZ);
   });
   test("a file no rule places runs everything, and is named", () => {
-    const p = plan(["docs/kafka/README.md", "newfolder/thing.txt"]);
+    const p = plan(["docs/README.md", "newfolder/thing.txt"]);
     expect(p.full).toBe(true);
     expect(p.unplaced).toEqual(["newfolder/thing.txt"]);
     expect(p.why).toContain("newfolder/thing.txt");
@@ -79,12 +79,12 @@ describe("everything", () => {
     expect(p.why).toBe("the merge queue");
   });
   test("one everything-file among selective ones still runs everything", () => {
-    expect(ran(plan(["docs/kafka/README.md", "crates/kafka-leaf/src/lib.rs", "deny.toml"]))).toEqual(ALL);
+    expect(ran(plan(["docs/README.md", "crates/kafka-leaf/src/lib.rs", "deny.toml"]))).toEqual(ALL);
   });
 });
 
 describe("docs and notes", () => {
-  test.each(["README.md", "AGENTS.md", "CLAUDE.md", "SECURITY.md", "docs/kafka/clients.md", "docs/port/weight.md", "LICENSE", "NOTICE", "justfile", ".gitignore", ".prototools", "packaging/kafka/README.md", "bench/kafka/run.sh", "interop/go/main.go", "tools/kafka-replay/wire.go", "tools/scram-vector.ts", "web/README.md"])("%s runs no job", (f) => {
+  test.each(["README.md", "AGENTS.md", "CLAUDE.md", "SECURITY.md", "CONTRIBUTING.md", "docs/kafka/running.md", "docs/architecture.md", "LICENSE", "NOTICE", "justfile", ".gitignore", ".prototools", "packaging/kafka/README.md", "bench/kafka/run.sh", "interop/go/main.go", "tools/kafka-replay/wire.go", "tools/scram-vector.ts", "web/README.md"])("%s runs no job", (f) => {
     const p = plan([f]);
     expect(p.full).toBe(false);
     expect(ran(p)).toEqual([]);

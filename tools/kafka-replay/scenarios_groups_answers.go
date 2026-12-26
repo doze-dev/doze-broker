@@ -21,7 +21,7 @@ func groupRequestsAnswers(e *Env) {
 	e.findCoordinators("ga-del", "ga-off", "ga-j0", "ga-j1", "ga-j2", "ga-j3", "ga-j4", "ga-park")
 	sub := consumerSubscription("ga")
 
-	// --- G1: DeleteGroups of a group that has a member and of one never used.
+	// --- DeleteGroups of a group that has a member and of one never used.
 	m := e.join("del-join-needs-id", joinSpec{group: "ga-del", metadata: sub}).MemberID
 	e.join("del-join", joinSpec{group: "ga-del", member: m, metadata: sub})
 	for _, v := range []int16{0, 1, 2} {
@@ -30,7 +30,7 @@ func groupRequestsAnswers(e *Env) {
 		e.Do("del-groups-v"+string(rune('0'+v)), r, v)
 	}
 
-	// --- G2: an offset of a topic that is deleted.
+	// --- An offset of a topic that is deleted.
 	e.commitOne("off-commit", "ga-off", "", -1, "ga-gone", 5)
 	e.commitOne("off-commit-kept", "ga-off", "", -1, "ga", 6) // the group outlives the topic.
 	e.fetchTopics("off-fetch", "ga-off", "ga-gone")
@@ -61,7 +61,7 @@ func groupRequestsAnswers(e *Env) {
 	e.fetchTopics("off-fetch-after", "ga-off", "ga-gone")
 	e.Do("off-describe", describeGroupsRequest("ga-off"), 5)
 
-	// --- G3: a first JoinGroup with no member id, at each version.
+	// --- A first JoinGroup with no member id, at each version.
 	for v := int16(0); v <= 4; v++ {
 		g := "ga-j" + string(rune('0'+v))
 		e.Do("join-v"+string(rune('0'+v)), classicJoinRequest(joinSpec{group: g, metadata: sub}), v)
@@ -70,7 +70,7 @@ func groupRequestsAnswers(e *Env) {
 		}
 	}
 
-	// --- G4: a member's JoinGroup sent again while its first is parked.
+	// --- A member's JoinGroup sent again while its first is parked.
 	e.Open("b", "", "")
 	e.Open("c", "", "")
 	a := e.join("park-a-join-needs-id", joinSpec{group: "ga-park", metadata: sub}).MemberID

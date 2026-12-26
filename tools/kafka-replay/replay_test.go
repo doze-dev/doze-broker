@@ -51,8 +51,7 @@ func TestRecord(t *testing.T) {
 }
 
 // Every scenario has a recording, made against the image the recorder uses, with
-// steps in it. (The Go repository's half of this test, that every Known
-// difference cites a sentence of its docs/limitations.md, did not come over.)
+// steps in it.
 func TestRecordingsAreCurrent(t *testing.T) {
 	for _, s := range Scenarios {
 		rec, err := Load(recordingsDir, s.Name)

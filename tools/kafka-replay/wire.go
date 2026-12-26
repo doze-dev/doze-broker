@@ -4,17 +4,14 @@
 // and not somebody's memory.
 //
 // A scenario (scenarios.go) is a Go function that sends raw protocol requests
-// at an exact version through Env. The recorder (docker.go) runs it against
+// at an exact version through Env. The recorder (recorder.go) runs it against
 // apache/kafka, normalises the parts that are different every run (broker ids,
 // hosts and ports, topic ids, member ids, producer ids) and writes
-// recordings/<scenario>.json. The replay test (conformance_test.go) runs the
-// same script against an in-process doze-kafka and compares step by step. A
+// recordings/<scenario>.json. The replay test (replay_test.go) runs the
+// same script against a doze-kafka binary and compares step by step. A
 // difference is a failure unless the scenario lists it as Known, with the
-// sentence in docs/limitations.md that explains it.
-//
-//	go tool task conformance:record                 # needs Docker; rewrites recordings/
-//	go tool task conformance:record -- -only=listoffsets
-//	go test ./conformance                           # replay; no Docker
+// sentence that explains it.
+// README.md has the commands.
 package replay
 
 import (

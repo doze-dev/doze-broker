@@ -1,100 +1,132 @@
-# Run it
+# Running it
 
 ```sh
 ./doze-kafka
 ```
 
-That is the whole setup. The broker listens on `127.0.0.1:9092`, keeps its data in `./data`, and is ready in tens of
-milliseconds. Point any Kafka client at `127.0.0.1:9092` ([Connect clients](clients.md)). The full build also serves
-the [console](console.md) on `127.0.0.1:9093` and a [schema registry](schema-registry.md) on `127.0.0.1:8081`.
+The broker listens on `127.0.0.1:9092` and keeps everything in `./data`. Give any Kafka client that address:
 
-Ctrl-C (or SIGTERM) stops it cleanly: every partition is flushed and closed, and the next start trusts the logs as they
-are. On Windows, Ctrl-C and Ctrl-Break both stop it. A broker that is killed instead loses nothing it acknowledged; its
-next start checks the logs it cannot vouch for ([Data and durability](data.md)).
+```properties
+bootstrap.servers=127.0.0.1:9092
+```
 
-`doze-kafka --help` lists every flag; `doze-kafka --version` says which release this is. Durations take a unit:
-`500ms`, `15s`, `5m`, `168h`.
+A topic is made, with one partition, the first time a client asks for it. If you would rather have a missing topic be an
+error, as it is on most shared clusters, start with `--auto-create-topics=false`.
 
-## Where it listens
+Ctrl-C or SIGTERM stops the broker. `kill -9` is safe too: nothing it had acknowledged is lost ([Data and
+durability](data.md)).
+
+## Two builds
+
+| | Download | Full build |
+|---|---|---|
+| Topics, groups, transactions, compaction, SASL, ACLs | yes | yes |
+| [Web console and Lab](console.md) | no | `127.0.0.1:9093` |
+| [Schema registry](schema-registry.md) | no | `127.0.0.1:8081` |
+| [TLS](security.md#tls) | no | yes |
+| Size of the program, on a Mac | 5 MB | 10 MB |
+
+The download accepts the console and registry flags, warns, and carries on without them, so one command line works with
+both builds. It refuses the TLS flags: a broker you asked to encrypt should not start in the clear.
+
+You get the full build through [doze](https://github.com/doze-dev/doze), or by compiling it. For that you need Rust
+(`rustup` picks the version in `rust-toolchain.toml`) and a C compiler:
+
+```sh
+git clone https://github.com/doze-dev/doze-broker && cd doze-broker
+cargo build --release -p doze-kafka
+./target/release/doze-kafka
+```
+
+Add `--no-default-features` for the same broker as the download. A program you compile yourself reports its version as
+`0.0.0`.
+
+## The download on each system
+
+**macOS.** The program is not notarised. If you fetched the archive with a browser, macOS refuses to open it until you
+clear the quarantine flag: `xattr -d com.apple.quarantine ./doze-kafka`. An archive fetched with `curl` has no such
+flag.
+
+**Windows.** Unzip and run `.\doze-kafka.exe`. It is not code-signed, so SmartScreen may stop it the first time: choose
+**More info**, then **Run anyway**.
+
+**Checking the archive.** `checksums.txt` sits beside the archives on the release page. With both in one folder:
+
+```console
+$ shasum -a 256 -c checksums.txt --ignore-missing
+doze-broker_0.2.10_darwin_arm64.tar.gz: OK
+```
+
+In PowerShell, compare `Get-FileHash <archive>` with its line in the file.
+
+## From a container or another machine
+
+A Kafka client uses the bootstrap address once. The broker then tells it which address to use from there on, and that is
+where most connection problems come from: the first connection works and the next one goes to a `127.0.0.1` that means
+something else inside the container.
+
+So tell the broker what its clients should call it. For clients in Docker on the same Mac or Windows machine:
+
+```sh
+doze-kafka --listen 0.0.0.0:9092 --advertised-host host.docker.internal
+```
+
+`kcat -L` shows what clients are told:
+
+```console
+$ kcat -b 127.0.0.1:9092 -L
+Metadata for all topics (from broker -1: 127.0.0.1:9092/bootstrap):
+ 1 brokers:
+  broker 1 at host.docker.internal:9092 (controller)
+ 0 topics:
+```
+
+Every client gets the same address, so with this setting a program on the machine itself must be able to resolve
+`host.docker.internal` too.
+
+`0.0.0.0` also lets other machines on your network connect. Read [Security](security.md) first.
+
+## As an older Kafka
+
+`--kafka-version` makes the broker answer as an earlier release does, which helps when production is not on Kafka 4 or
+when a client is old:
+
+| `--kafka-version` | Answers as |
+|---|---|
+| `4` (default) | Kafka 4.4 |
+| `3` | Kafka 3.9 |
+| `2` | Kafka 2.8 |
+| `1` | Kafka 1.1 |
+
+[Compatibility](compatibility.md#which-kafka-it-stands-for) says what each one changes. Clients from before Kafka 0.11
+write an older message format, and need `3` or lower.
+
+## Flags people change
+
+`doze-kafka --help` explains every flag, and the [settings page](https://doze-dev.com/docs/kafka/settings/) lists them
+as a table. These come up most:
 
 | Flag | Default | |
 |---|---|---|
-| `--listen HOST:PORT` | `127.0.0.1:9092` | where clients connect. Port `0` takes a free one |
-| `--advertised-host HOST` | the listen address, or `localhost` for a wildcard | the host clients are told to reconnect to, in Metadata |
-| `--advertised-port PORT` | the port actually bound | the port clients are told to reconnect to |
+| `--listen HOST:PORT` | `127.0.0.1:9092` | port `0` takes a free one, which is handy in tests: the log says which |
+| `--data-dir DIR` | `./data` | one broker per folder |
+| `--default-partitions N` | `1` | for topics made on first use |
+| `--retention-ms N`, `--retention-bytes N` | `0`, keep everything | the default for topics that set none of their own; bytes are per partition |
+| `--message-max-bytes N` | `1048588` | the largest batch a topic takes, unless the topic says otherwise |
+| `--group-initial-rebalance-delay D` | `200ms` | how long a new group waits for more members. Kafka waits 3 s |
+| `--fsync-on-ack` | off | flush to disk before answering `acks=all` |
+| `--console-addr`, `--schema-registry-addr` | ports `9093`, `8081` | they do not follow `--listen`, so a second broker needs its own |
+| `--log-level LEVEL` | `info` | also per part, as in `warn,kafka_broker=debug` |
 
-Set the advertised address when clients reach the broker by another address than it listens on: from a container, or
-through a proxy. A client connects to the bootstrap address once, then to whatever the broker advertises.
+Durations take a unit: `500ms`, `15s`, `5m`, `168h`. The log goes to standard error.
 
-## Data
+A flag the broker cannot act on stops it before it opens anything, with exit code 2. Any other failed start exits with
+1, such as a data folder that is already in use:
 
-| Flag | Default | |
-|---|---|---|
-| `--data-dir DIR` | `./data` | the metadata database and the partition logs |
-| `--segment-bytes N` | `134217728` (128 MiB) | a partition's active segment rolls past this size |
-| `--retention-bytes N` | `0` (unbounded) | a topic's default size limit per partition; older segments go first |
-| `--retention-ms N` | `0` (unbounded) | a topic's default age limit, in milliseconds |
-| `--log-retention-check-interval D` | `5m` | how often retention is applied |
-| `--log-cleaner-enable BOOL` | `true` | clean topics whose `cleanup.policy` says `compact` |
-| `--log-cleaner-interval D` | `15s` | how often compacted topics are looked at |
-| `--fsync-interval D` | `500ms` | how soon after a write it is flushed to disk (`0` = at once) |
-| `--fsync-on-ack BOOL` | `false` | answer an `acks=all` produce only once it is flushed |
-| `--index-interval-bytes N` | `4096` | one sparse index entry per this many bytes of log |
-| `--max-open-partitions N` | `512` | partitions kept open at once; past it the least recently used close, and open again when asked for (`0` = never closed). Lowered at start, with a note in the log, to fit the system's limit on open files |
+```console
+$ doze-kafka
+Error: another doze-kafka is using the data directory ./data
+```
 
-Only one broker may use a data directory at a time: a second start on the same one stops with an error.
-`doze-kafka data` frees disk without the console ([Data and durability](data.md#giving-the-disk-back)).
-
-## Topics and groups
-
-| Flag | Default | |
-|---|---|---|
-| `--auto-create-topics BOOL` | `true` | make an unknown topic when a client asks about it |
-| `--default-partitions N` | `1` | partitions of an auto-created topic |
-| `--max-partitions N` | `1000` | the most partitions one topic may have |
-| `--message-max-bytes N` | `1048588` | the largest record batch a topic takes unless it sets `max.message.bytes` |
-| `--group-initial-rebalance-delay D` | `200ms` | how long a new classic group's first rebalance waits for more members (Kafka's default is 3 s) |
-| `--consumer-session-timeout D` | `45s` | how long a member of a new-protocol (KIP-848) group may be silent |
-| `--offsets-retention D` | `168h` | how long committed offsets stay once their group is empty (`0` = for ever) |
-
-## Which Kafka it stands for
-
-| Flag | Default | |
-|---|---|---|
-| `--kafka-version 1-4` | `4` | the Kafka release to behave as: `1` is 1.1, `2` is 2.8, `3` is 3.9, `4` is 4.4 |
-| `--client-telemetry BOOL` | `true` | accept the metrics clients push about themselves (KIP-714) |
-| `--unstable-api-versions BOOL` | `false` | also offer the versions Kafka marks unstable (in 4.4: InitProducerId v6) |
-| `--transaction-two-phase-commit BOOL` | `false` | let producers take part in a two-phase commit (KIP-939); needs the flag above |
-
-See [Compatibility](compatibility.md) for what each version serves.
-
-## Security
-
-`--sasl-mechanisms`, `--sasl-user`, `--sasl-users-file`, `--sasl-failed-login-delay`, `--acl-default`,
-`--acl-super-user`, the `--delegation-token-*` flags, `--tls-cert` and `--tls-key`: see [Security](security.md).
-
-## The console, the Lab and the registry (full build)
-
-| Flag | Default | |
-|---|---|---|
-| `--console BOOL` | `true` | the web console, beside the broker in the same process |
-| `--console-addr HOST:PORT` | `127.0.0.1:9093` | where it listens. If the default port is busy the broker runs without a console and says so |
-| `--console-prefix PATH` | `/` | the path it is served under, for a proxy that forwards it as it is |
-| `--console-allow-host HOST` | none | host names it answers to besides `localhost` and IP addresses (repeatable or comma separated; `*` turns the check off) |
-| `--console-unprotected` | off | accept serving it beyond loopback in front of a protected broker |
-| `--lab BOOL` | `true` | the [Lab](lab.md) |
-| `--schema-registry BOOL` | `true` | the [schema registry](schema-registry.md) |
-| `--schema-registry-addr HOST:PORT` | `127.0.0.1:8081` | where it listens |
-| `--schema-registry-tls BOOL` | `true` | serve it over TLS when the broker has a certificate |
-
-## Logs and threads
-
-| Flag | Default | |
-|---|---|---|
-| `--log-level LEVEL` | `info` | `error`, `warn`, `info`, `debug` or `trace`, or per target as in `warn,kafka_broker=debug`. `RUST_LOG`, if set, wins |
-| `--log-format text\|json` | `text` | |
-| `--worker-threads N` | `2` | threads running the broker's work; each idle one costs memory |
-
-Logs go to standard error. A start that cannot be honoured (a bad flag, a console or registry address you gave that
-cannot be bound) stops before anything is opened, with exit code 2; any other failure to start, such as a data
-directory another broker holds, exits 1.
+If port 9093 or 8081 is taken and you did not ask for it by name, the broker starts without the console or the registry
+and says so in the log.

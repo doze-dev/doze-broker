@@ -13,7 +13,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kmsg"
 )
 
-// Scenarios of who a connection is (conformance/claims/auth.md): what a real
+// Scenarios of who a connection is: what a real
 // Apache Kafka answers to every SASL/PLAIN and SASL/SCRAM exchange a client can
 // send, right or wrong, in order or out of it, and who the authorizer then takes
 // the connection to be.
@@ -42,10 +42,10 @@ func init() {
 
 var saslUsers = map[string]string{"admin": "admin-secret", "alice": "alice-secret", "bob": "bob-secret"}
 
-// What differs from Apache Kafka in the two scenarios, each the stricter answer
-// (docs/limitations.md, "SASL details"), and the list of APIs in an ApiVersions
-// answer, which is the API table's business and held to Kafka's elsewhere
-// (internal/protocol: the profile test).
+// What differs from Apache Kafka in the two scenarios, each the stricter answer,
+// and the list of APIs in an ApiVersions
+// answer, which is the API table's business and held to Kafka's by
+// kafka-wire's tests.
 const (
 	limSASLMidLogin = "A request sent in the middle of a login closes the connection without an answer."
 	limSASLBinding  = "A SCRAM client-final message whose channel binding is not the header the exchange opened with is refused."

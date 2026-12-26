@@ -5,14 +5,14 @@
 //! retention and offsets sweeps) uses [`in_background`]: the work goes to the blocking pool and the chore waits for it.
 //!
 //! Why two. `block_in_place` hands the worker's core to a thread it starts for the purpose, and the thread it leaves becomes
-//! an idle blocking thread that lingers for the pool's keep-alive (10 s): measured on an idle broker, each sweep took the
-//! process from 3 threads to 5 and back ten seconds later. A request pays that once under load, when the threads are reused;
+//! an idle blocking thread that lingers for the pool's keep-alive: measured on an idle broker, each sweep took the
+//! process from 3 threads to 5 for as long as that. A request pays that once under load, when the threads are reused;
 //! a chore paid it on every pass. `spawn_blocking` starts at most one pool thread, reuses it for every step of the pass, and
 //! the runtime's own workers are never swapped.
 //!
 //! A task that owns its state (a partition's writer) uses [`with_moved`]: the state goes to the pool and comes back. And the
 //! cheapest way of all is not to hand off: work that only touches memory or the page cache (a small append, a read of recent
-//! records, a Metadata answer) runs where it is (weight.md, "Hand-offs on the hot path").
+//! records, a Metadata answer) runs where it is (docs/decisions.md).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 

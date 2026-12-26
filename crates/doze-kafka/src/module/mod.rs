@@ -5,15 +5,13 @@
 //! with no arguments or only `--describe`), or as `doze-kafka module`. Anything else is the broker, as before; the plan
 //! starts the binary with the broker's own flags, so a `kafka-plugin` with arguments is the broker too.
 //!
-//! What it does, against the Go module it replaces (`doze-kafka/module`, the oracle: `tools/module-oracle/kafka`):
-//! the same block (`auto_create_topics`, `default_partitions`, `retention`, `retention_bytes`, `topic "name"
-//! { partitions, config }`), the same variable (`KAFKA_BROKERS`, the broker's address), the same console panels and
-//! produce action, the same listeners but the registry's (only once this broker has one). Better than Go, each tested:
+//! The block takes `version`, `auto_create_topics`, `default_partitions`, `retention`, `retention_bytes` and
+//! `topic "name" { partitions, config }`; an app is given the broker's address as `KAFKA_BROKERS`. What it does with them:
 //! - what the broker would refuse is refused before boot at its line ([`check`]): topic names, partition counts, topic
 //!   configs (by the broker's own table, with a "did you mean"), a version that is not 1 to 4, a negative retention;
 //!   retention also takes days (`7d`);
-//! - converge keeps topics as declared: it raises partitions and sets changed configs on topics that exist, where Go
-//!   only created missing ones (and never deletes: a topic left out of the block keeps its data, and Kafka cannot
+//! - converge keeps topics as declared: it raises partitions and sets changed configs on topics that exist, and
+//!   makes missing ones (and never deletes: a topic left out of the block keeps its data, and Kafka cannot
 //!   remove partitions, which is said, not done);
 //! - the topics are the instance's objects, so `doze plan` shows them;
 //! - the console answers on the instance's name (`--console-allow-host`) and the app can open it (`web_url`).

@@ -1,7 +1,8 @@
 # Compatibility
 
-doze-broker speaks the Kafka protocol itself. It is not a wrapper around Apache Kafka and shares no code with it. Clients
-cannot tell the difference for what local development uses: the APIs, the versions, the error codes and their order.
+Your client should not notice that it is not talking to Apache Kafka: doze-broker offers the same APIs at the same
+versions, with the same error codes. It shares no code with Kafka. This page lists what it serves, and every difference
+we know of.
 
 ## Which Kafka it stands for
 
@@ -14,19 +15,17 @@ cannot tell the difference for what local development uses: the APIs, the versio
 | `2` | Kafka 2.8 | Confluent Platform 6.2.15 (Kafka 2.8) |
 | `1` | Kafka 1.1 | Confluent Platform 4.1.4 (Kafka 1.1.1) |
 
-At each version the broker offers the API versions the recorded broker of that release offers, and a test holds it to
-that list. Two exceptions: the SASL APIs are offered only with SASL on, and at `4` the client telemetry APIs are offered
-unless `--client-telemetry=false`. What the version changes:
+At each version the broker offers what a real broker of that release offered when we recorded it, and a test compares
+the two lists. The SASL APIs appear only when logins are on. What else changes with the version:
 
-- **Consumer groups of the new protocol (KIP-848)** run at `4` only. At `3` ConsumerGroupHeartbeat is listed and answered
-  UNSUPPORTED_VERSION, as Kafka 3.9 does by default.
-- **Transactions** use protocol v2 (KIP-890) at `4` and the classic protocol below it.
+- **The new consumer group protocol (KIP-848)** works at `4` only. At `3` its heartbeat is listed and answered
+  UNSUPPORTED_VERSION, as Kafka 3.9 does unless told otherwise.
+- **Transactions** use the newer protocol (KIP-890) at `4` and the classic one below it.
 - **Share groups (KIP-932)** and **streams groups (KIP-1071)** exist at `4` only.
-- **Feature levels (KIP-584)** are listed at `4` and `3`.
-
-The log stores record batches of format v2. Older clients that write or read message formats v0 and v1 (Produce v0 to
-v2, Fetch v0 to v3) are converted in and out. At `4`, Produce v0 to v2 are listed, as Kafka 4.4 lists them, but closed,
-as Kafka 4.4 closes them.
+- **Feature levels (KIP-584)** are listed at `3` and `4`.
+- **Old message formats.** Clients from before Kafka 0.11 write formats v0 and v1. At `1`, `2` and `3` the broker
+  converts them, both ways. At `4` it lists Produce 0–2 and closes the connection of a client that uses them, as Kafka 4
+  does.
 
 ## What it serves
 
@@ -47,48 +46,36 @@ At `--kafka-version 4`:
 | Quotas | DescribeClientQuotas 0–1, AlterClientQuotas 0–1 |
 | Client telemetry (KIP-714) | GetTelemetrySubscriptions 0, PushTelemetry 0 (unless `--client-telemetry=false`) |
 
-`--unstable-api-versions` also offers InitProducerId v6, the two-phase commit of KIP-939, which needs
-`--transaction-two-phase-commit` to be used.
+Two-phase commit (KIP-939) is there to try: `--unstable-api-versions` offers InitProducerId v6, and
+`--transaction-two-phase-commit` lets producers use it.
 
 ## Where it differs from Apache Kafka
 
-- **One node.** A topic asked for with a replication factor above 1 (Kafka Connect's internal topics ask for 3) is made
-  with 1, where a single Apache Kafka broker would refuse it. ElectLeaders answers ELECTION_NOT_NEEDED; partition
-  reassignments finish at once and none is ever listed. There is one log directory, the data directory.
-- **No inter-broker or controller APIs.** Kafka lists WriteTxnMarkers, DescribeQuorum, UnregisterBroker,
-  UnregisterController, AddRaftVoter, RemoveRaftVoter and the share-group state APIs on its client listener (and, at 1.1
-  and 2.8, LeaderAndIsr, StopReplica, UpdateMetadata, ControlledShutdown and AlterPartition). Clients never send them
-  and one node has no other broker to talk to, so they are not offered.
-- **Internal state is not in topics.** Committed offsets, transactions, ACLs, users, quotas, tokens and schemas live in
-  the metadata database (`meta.redb`), not in `__consumer_offsets`, `__transaction_state` or `_schemas` logs.
-- **Feature levels never move.** UpdateFeatures checks a request as Kafka does, and refuses one that would change a
-  level (INVALID_UPDATE_VERSION): the levels stay as the chosen `--kafka-version` sets them.
-- **Faster to start a group.** A new classic group's first rebalance waits 200 ms (`--group-initial-rebalance-delay`),
-  not Kafka's 3 s.
-- **Open by default.** With no ACLs, everything is allowed (`--acl-default allow`); Kafka's own default is to deny.
-  `--acl-default deny` behaves as Kafka does. See [Security](security.md).
-- **A group's members are not kept across a stop.** The group, its epochs and its committed offsets are; a member of
-  the last run is answered UNKNOWN_MEMBER_ID and joins again, as it would after a Kafka
-  coordinator lost its session. doze stops the broker when you sleep or restart the instance, so
-  a consumer left running across that sees one rebalance.
-- **A producer's sequence numbers are remembered from the end of the log.** When a partition is opened again (after a
-  restart, or after it was closed for being idle), producer state is rebuilt from the last 16 MiB of its log, rounded
-  up to whole segments; a log that has held a transaction is read from its start. An idempotent producer whose last
-  batch lies further back than that is taken for a new one: a retry of that batch would be written twice, and a
-  transactional producer could be answered OUT_OF_ORDER_SEQUENCE_NUMBER. Kafka keeps producer snapshots and has no
-  such window. A producer retries within its delivery timeout (two minutes by default), so this needs more than
-  16 MiB written to one partition between a batch and its retry.
-- **`segment.ms` counts from the broker's clock.** A segment's age runs from when its first batch was written, not
-  from that batch's timestamp as in Kafka. After a partition is opened again the age runs from the segment's last
-  write, so a topic written to rarely, and closed for being idle in between, rolls on `segment.bytes` and not on
-  `segment.ms`; its retention and compaction wait for that roll.
-- **Topics are created on first use** (`--auto-create-topics`, on by default, with 1 partition), as Kafka's broker
-  default is.
+- **One node.** A topic you ask for with three replicas is made with one. A single Kafka broker would refuse it, and
+  Kafka Connect asks for three. ElectLeaders answers ELECTION_NOT_NEEDED, and partition reassignments finish at once.
+- **No APIs between brokers.** WriteTxnMarkers, DescribeQuorum, the Raft voter calls, the share-group state calls and
+  the like are not offered. Clients do not send them.
+- **No internal topics.** Committed offsets, transactions and schemas are in the broker's own database, not in
+  `__consumer_offsets`, `__transaction_state` or `_schemas`. A tool that reads those topics finds nothing.
+- **Open by default.** What no ACL covers is allowed. Kafka denies it, and so does `--acl-default deny`.
+- **A new consumer group starts sooner.** Its first rebalance waits 200 ms for more members, where Kafka waits 3 s
+  (`--group-initial-rebalance-delay`).
+- **Group members do not survive a restart.** The group and its offsets do. A consumer that was running gets
+  UNKNOWN_MEMBER_ID and joins again, so you see one rebalance.
+- **Feature levels are fixed** by `--kafka-version`. UpdateFeatures checks a request as Kafka does and refuses any
+  change with INVALID_UPDATE_VERSION.
+- **An idempotent producer is remembered for at least the last 16 MiB of a partition.** That matters after a restart, or
+  after a partition was closed for being idle, because the broker then learns its producers again from the end of the
+  log. A retry of a batch further back would be written twice, or answered OUT_OF_ORDER_SEQUENCE_NUMBER in a
+  transaction. A producer gives up on a batch after two minutes by default, so it takes more than 16 MiB written to one
+  partition in that time. Kafka keeps snapshots and has no such limit.
+- **`segment.ms` runs on the broker's clock**, from when a segment got its first batch, where Kafka uses the batch's
+  timestamp. When a partition is opened again the count starts from its last write. A topic written to now and then may
+  therefore start new segments only when `segment.bytes` is reached, and retention and compaction wait for that.
 
 ## Topic configs
 
-Every topic config Kafka has is accepted, with Kafka's checks and Kafka's words for a value it refuses. These are acted
-on:
+The broker accepts every topic config Kafka has, and refuses a bad value in Kafka's words. These do something:
 
 | Config | Takes effect |
 |---|---|
@@ -97,35 +84,34 @@ on:
 | `min.cleanable.dirty.ratio`, `min.compaction.lag.ms`, `max.compaction.lag.ms`, `delete.retention.ms` | at the cleaner's next look |
 | `retention.ms`, `retention.bytes` | at the next retention pass |
 
-These are kept and shown, and do nothing:
+These are stored and shown, and change nothing:
 
 - **About replicas, with one broker:** `min.insync.replicas`, `unclean.leader.election.enable`, and the replication
   throttles.
 - **About tiered storage, which it does not have:** `local.retention.ms`, `local.retention.bytes`,
   `remote.storage.enable`, `remote.log.copy.disable`, `remote.log.delete.on.disable`.
-- **Not acted on:** `compression.gzip.level`, `compression.lz4.level`, `compression.zstd.level`, `segment.jitter.ms`,
-  `segment.index.bytes`, `file.delete.delay.ms`, `preallocate`, `flush.messages`, `flush.ms`. Flushing is the broker's
-  own (`--fsync-interval`, `--fsync-on-ack`).
+- **Tuning this broker does not have:** `compression.gzip.level`, `compression.lz4.level`, `compression.zstd.level`,
+  `segment.jitter.ms`, `segment.index.bytes`, `file.delete.delay.ms`, `preallocate`, `flush.messages`, `flush.ms`.
+  Flushing is set for the whole broker (`--fsync-interval`, `--fsync-on-ack`).
 
 The console's Config tab says the same for each key.
 
 ## Not supported
 
-- Client certificates and mutual TLS (`ssl.client.auth`): the listener never asks for a certificate.
-- Re-authentication of a connection (KIP-368): a logged-in connection stays logged in, and a changed credential applies
-  to new logins.
-- More than one broker, replication, and rack-aware placement (members' rack ids are kept and shown, and place nothing).
-- The broker-logger and client-metrics config resources (BROKER_LOGGER, CLIENT_METRICS).
+- More than one broker, replication and rack-aware placement. Rack ids are kept and shown.
+- Client certificates (mutual TLS). The broker never asks for one.
+- Logging in again on an open connection (KIP-368). A changed password counts for new connections.
+- The BROKER_LOGGER and CLIENT_METRICS config resources.
 
 ## Clients it is tested with
 
-These run against the broker at every `--kafka-version` they speak, with SASL; TLS is tried at `4`:
+These run at every `--kafka-version` they can speak. The current ones also run with a login, and over TLS at `4`:
 
 - **Java:** kafka-clients 4.4.0, kafka-clients 2.8.2 (at `1` and `2`), and Kafka Streams 4.4.0 (at `4`).
 - **Go:** franz-go (with kadm), sarama, kafka-go.
 - **C:** librdkafka, through kcat and a transactional producer.
-- **Old clients:** librdkafka in its 0.8, 0.9 and 0.10 compatibility modes, and Kafka 1.1's console tools (at `1`, `2` and
-  `3`).
+- **Old clients:** librdkafka in its 0.8, 0.9 and 0.10 compatibility modes, and Kafka 1.1's console tools (at `1`, `2`
+  and `3`).
 
-Beyond the clients, the broker's answers are recorded from real Kafka brokers (Apache Kafka 4.4.0, 4.3.1 and 3.9, and
-Confluent Platform's Kafka 2.8 and 1.1) and replayed against doze-broker. See [Development](development.md).
+The broker is also compared with Kafka directly. We record the answers of real brokers (Kafka 4.4.0, 4.3.1, 3.9, 2.8 and
+1.1) and check that doze-broker gives the same ones.

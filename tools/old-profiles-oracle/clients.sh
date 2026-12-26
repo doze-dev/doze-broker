@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Old clients end to end against doze-kafka at --kafka-version 1, 2 and 3 (debt K2):
+# Old clients end to end against doze-kafka at --kafka-version 1, 2 and 3:
 #   tools/old-profiles-oracle/clients.sh <doze-kafka binary> <first port> <out dir>
 #
 # - librdkafka (kcat) with api.version.request=false and broker.version.fallback 0.8.2.2 (Produce v0, Fetch v0, ListOffsets

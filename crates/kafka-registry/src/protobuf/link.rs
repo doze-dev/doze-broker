@@ -1,7 +1,7 @@
 //! From `.proto` files to the descriptors the comparison reads: imports followed (registry references, and the
 //! well-known types Confluent knows without one), names declared and resolved by Protobuf's scoping rules, maps and
-//! groups made into their messages, and the rules of the language checked, as `protoc` (and the compiler the Go
-//! edition used, `protocompile`) check them.
+//! groups made into their messages, and the rules of the language checked, as `protoc` checks
+//! them.
 
 use std::collections::BTreeMap;
 

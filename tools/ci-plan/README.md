@@ -48,7 +48,7 @@ bun test tools/ci-plan                        # the rules' tests
    | supply-chain | a crate's `Cargo.toml` changed (the root manifest, `Cargo.lock` and `deny.toml` run everything) |
    | fuzz | a fuzzed crate or a crate it is built from changed, or its fuzz folder did; only those crates' targets |
 
-   **The `macos-*` names are not CI jobs.** CI has no macOS job for any event (owner 2026-12-24). They are the parts of
+   **The `macos-*` names are not CI jobs.** CI has no macOS job, because GitHub rarely has a Mac free. They are the parts of
    `cargo xtask mac-check` (`MAC_CHECKS` in `decide.ts`), planned by the same rules into the plan's `mac`, apart from
    its `jobs`, so `all-green` never looks for them. `plan.ts --mac-checks` prints them as words, a line each:
    `macos-modules` is a part whole, `macos-check:<crate>` a part for one crate. mac-check runs those words and stamps the

@@ -1,4 +1,4 @@
-// Test vectors for crates/kafka-wire/src/batch/legacy (debt K2): message sets of format v0 and v1 as Kafka's own
+// Test vectors for crates/kafka-wire/src/batch/legacy: message sets of format v0 and v1 as Kafka's own
 // MemoryRecordsBuilder writes them, and v2 batches down-converted by Kafka's own RecordsUtil (MemoryRecords.downConvert).
 //   cd interop && java -cp "$(bun java/fetch.ts 3.9)" ../tools/old-profiles-oracle/Vectors.java > ../crates/kafka-wire/tests/data/legacy-vectors.txt
 import org.apache.kafka.common.compress.Compression;

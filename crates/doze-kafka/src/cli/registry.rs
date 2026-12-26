@@ -1,5 +1,5 @@
-//! The schema registry's flags: `--schema-registry`, `--schema-registry-addr` and `--schema-registry-tls`, as the Go
-//! edition has them. The registry is on by default; it listens on 127.0.0.1:8081 (Confluent's port), or on a port the
+//! The schema registry's flags: `--schema-registry`, `--schema-registry-addr` and `--schema-registry-tls`.
+//! The registry is on by default; it listens on 127.0.0.1:8081 (Confluent's port), or on a port the
 //! system chooses when `--listen` asks for port 0, so that a test's broker cannot collide with another. It asks for the
 //! broker's SASL users as HTTP basic credentials, answers to the names the console answers to and to the advertised host,
 //! and is served over TLS with the broker's certificate when the broker has one (`--schema-registry-tls=false` keeps

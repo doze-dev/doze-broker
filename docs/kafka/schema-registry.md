@@ -1,49 +1,52 @@
 # Schema registry
 
-The full build serves a schema registry beside the broker that speaks Confluent's Schema Registry API, so Confluent's
-serializers and tools work against it unchanged. Point them at `http://127.0.0.1:8081`.
+The full build serves a schema registry on `http://127.0.0.1:8081`. It speaks Confluent's Schema Registry API, so
+Confluent's serialisers and console tools work against it as they are: set `schema.registry.url` and nothing else.
 
-## Formats and rules
+Register a schema:
 
-- **Formats:** Avro (also what a schema with no `schemaType` is), Protobuf, and JSON Schema.
-- **Compatibility:** `NONE`, `BACKWARD` (the default), `BACKWARD_TRANSITIVE`, `FORWARD`, `FORWARD_TRANSITIVE`, `FULL`,
-  `FULL_TRANSITIVE`; set globally or per subject.
-- **Modes:** `READWRITE` (the default), `READONLY`, `READONLY_OVERRIDE`, `IMPORT`.
-- Schemas can reference other schemas.
+```console
+$ curl -s -X POST http://127.0.0.1:8081/subjects/orders-value/versions \
+    -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
+    -d '{"schema":"{\"type\":\"record\",\"name\":\"Order\",\"fields\":[{\"name\":\"id\",\"type\":\"string\"}]}"}'
+{"id":1}
+```
 
-## Endpoints
+Then ask whether a new version would break anybody. This one adds a field with no default, which old records cannot fill
+in:
 
-| Path | |
-|---|---|
-| `GET /` | |
-| `/subjects` | list; a subject's versions, a version's schema, metadata, `referencedby`; register; delete |
-| `/schemas`, `/schemas/types`, `/schemas/ids/{id}` | a schema by id, and the subjects and versions that use it |
-| `/compatibility/subjects/{subject}/versions[/{version}]` | test a schema against a subject |
-| `/config`, `/config/{subject}` | read, set and delete the compatibility level |
-| `/mode`, `/mode/{subject}` | read, set and delete the mode |
-| `GET /contexts` | the default context only |
+```console
+$ curl -s -X POST http://127.0.0.1:8081/compatibility/subjects/orders-value/versions/latest \
+    -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
+    -d '{"schema":"{\"type\":\"record\",\"name\":\"Order\",\"fields\":[{\"name\":\"id\",\"type\":\"string\"},{\"name\":\"total\",\"type\":\"double\"}]}"}'
+{"is_compatible":false}
+```
 
-Paths it does not serve, such as Confluent's `/exporters`, answer 404.
+## What it supports
 
-## Where schemas live
+- Avro, Protobuf and JSON Schema, with references between schemas. A schema with no `schemaType` is Avro.
+- Every compatibility level, for one subject or for all. New subjects are `BACKWARD`.
+- The modes `READWRITE`, `READONLY`, `READONLY_OVERRIDE` and `IMPORT`.
+- These paths, with their Confluent answers and error codes: `/subjects`, `/schemas`, `/compatibility`, `/config`,
+  `/mode` and `/contexts`. Only the default context exists.
 
-In the broker's metadata database, not in a `_schemas` topic: they survive restarts, and
-[`doze-kafka data erase`](data.md#giving-the-disk-back) removes them with everything else.
+Anything else answers 404, `/exporters` for example.
 
 ## In the console
 
-The console reads the registry in the broker's process. A record whose key or value is in Confluent's wire format
-(a magic byte and a schema id) is decoded on the Messages tab, with its subject, version and schema; producing to a
-topic can encode the value with a subject's schema, `<topic>-value` suggested when it exists. The Schemas page lists
-subjects, diffs versions and checks compatibility.
+A record written with a Confluent serialiser starts with a schema id. The console looks it up and shows the decoded
+record with its subject and version. When you write a record from the console it can encode the value for you. The
+**Schemas** page lists subjects, compares versions and checks compatibility.
 
-## Flags
+## Where schemas are kept
 
-| Flag | Default | |
-|---|---|---|
-| `--schema-registry BOOL` | `true` | |
-| `--schema-registry-addr HOST:PORT` | `127.0.0.1:8081` | Confluent's port. If the default is busy the broker runs without a registry and says so |
-| `--schema-registry-tls BOOL` | `true` | serve it over TLS with the broker's certificate, when it has one |
+In the broker's own database, not in a `_schemas` topic. They survive a restart, and `doze-kafka data erase` removes
+them along with the topics.
 
-With SASL on, the registry asks for HTTP Basic authentication, checked against the users given at start
-(`--sasl-user`, `--sasl-users-file`, `DOZE_KAFKA_SASL_USERS`); users made over the Kafka API cannot log in to it.
+## Logins and TLS
+
+When the broker asks for a login, so does the registry, over HTTP Basic. It knows only the users you gave at start, and
+only if `PLAIN` is among the broker's mechanisms. With a TLS certificate it serves `https` with the same one;
+`--schema-registry-tls=false` keeps it on `http`.
+
+If port 8081 is taken, pick another with `--schema-registry-addr`. `--schema-registry=false` turns it off.

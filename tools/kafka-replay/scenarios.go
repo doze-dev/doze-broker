@@ -22,7 +22,7 @@ var Scenarios = []Scenario{
 }
 
 // Differences each scenario found and did not fix. Every entry is explained by a
-// sentence in docs/limitations.md (a test checks the sentence is there).
+// sentence.
 var (
 	knownCreateTopics    = createTopicsKnown()
 	knownMetadata        = []Known{{Step: "set-num-partitions", Path: "Resources[0].ErrorMessage", Limitation: limMessages}}
@@ -36,7 +36,7 @@ var (
 	}
 )
 
-// The sentences of docs/limitations.md the known differences stand on.
+// The sentences that explain the known differences.
 const (
 	limReplication        = "A replication factor above 1 is accepted."
 	limCase               = "Topic names that differ only in letter case are refused."
