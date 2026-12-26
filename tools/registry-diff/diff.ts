@@ -1,4 +1,4 @@
-// Sends the same requests to Confluent's registry and to doze-kafka's and compares the answers byte for byte (status,
+// Sends the same requests to Confluent's registry and to doze-broker's and compares the answers byte for byte (status,
 // Content-Type, WWW-Authenticate, Allow, body; ids made symbolic). See README.md.
 //
 //   bun tools/registry-diff/diff.ts [--only <scenario,...>] [--corpus <chains per format>] [--seed n] [--out <dir>]

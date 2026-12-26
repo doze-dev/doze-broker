@@ -10,7 +10,7 @@
 // brokers answered is in `kafka-1.1.txt` (confluentinc/cp-kafka:4.1.4 with ZooKeeper), `kafka-2.8.txt` (cp-kafka:6.2.15 with
 // ZooKeeper) and `kafka-3.9.txt` (apache/kafka:3.9.1, KRaft combined mode): the images `crates/kafka-wire/tests/data/api-versions.json`
 // was recorded from, run by `brokers.sh` with nothing configured but single-node replication factors and no initial rebalance
-// delay. `compare.sh` runs doze-kafka at each profile and diffs.
+// delay. `compare.sh` runs doze-broker at each profile and diffs.
 import org.apache.kafka.common.Uuid;
 import org.apache.kafka.common.compress.Compression;
 import org.apache.kafka.common.message.*;

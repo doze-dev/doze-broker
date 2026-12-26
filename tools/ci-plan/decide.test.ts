@@ -1,5 +1,5 @@
 // The planner's rules, on a made-up workspace with this repository's shape: kafka-wire under everything; kafka-auth
-// beside it; kafka-storage <- kafka-meta <- kafka-broker <- kafka-server <- kafka-console <- doze-kafka; kafka-registry on
+// beside it; kafka-storage <- kafka-meta <- kafka-broker <- kafka-server <- kafka-console <- doze-broker; kafka-registry on
 // auth and meta, used by the console; kafka-leaf, which nothing uses (made up: the
 // repository has no such crate today, the rule is still tested); xtask. Fuzzed: wire, auth, storage, registry,
 // console.
@@ -20,7 +20,7 @@ const GRAPH: Record<string, { deps: string[]; dev?: string[] }> = {
   "kafka-server": { deps: ["kafka-auth", "kafka-broker", "kafka-storage", "kafka-wire"] },
   "kafka-registry": { deps: ["kafka-auth", "kafka-meta"], dev: ["kafka-storage"] },
   "kafka-console": { deps: ["kafka-auth", "kafka-broker", "kafka-registry", "kafka-server", "kafka-storage", "kafka-wire"] },
-  "doze-kafka": { deps: ["kafka-auth", "kafka-broker", "kafka-console", "kafka-meta", "kafka-registry", "kafka-server", "kafka-storage", "kafka-wire"] },
+  "doze-broker": { deps: ["kafka-auth", "kafka-broker", "kafka-console", "kafka-meta", "kafka-registry", "kafka-server", "kafka-storage", "kafka-wire"] },
   "kafka-leaf": { deps: ["kafka-storage", "kafka-wire"] },
   xtask: { deps: [] },
 };
@@ -39,13 +39,13 @@ const ALL = [...JOBS];
 
 describe("the graph", () => {
   test("every crate that depends on a crate, directly or not", () => {
-    expect([...(ws.rdeps.get("kafka-registry") ?? [])].sort()).toEqual(["doze-kafka", "kafka-console"]);
+    expect([...(ws.rdeps.get("kafka-registry") ?? [])].sort()).toEqual(["doze-broker", "kafka-console"]);
     expect([...(ws.rdeps.get("kafka-wire") ?? [])].sort()).toEqual(Object.keys(GRAPH).filter((n) => !["kafka-wire", "kafka-auth", "xtask"].includes(n)).sort());
   });
   test("a dev-dependency is an edge for tests and not for the binary", () => {
     expect(ws.deps.get("kafka-registry")?.has("kafka-storage")).toBe(true);
     expect(ws.builds.get("kafka-registry")?.has("kafka-storage")).toBe(false);
-    expect(closure(ws, "doze-kafka", "builds").has("kafka-leaf")).toBe(false);
+    expect(closure(ws, "doze-broker", "builds").has("kafka-leaf")).toBe(false);
   });
 });
 
@@ -100,8 +100,8 @@ describe("docs and notes", () => {
 
 describe("a crate's change", () => {
   test("the top crate alone: every job that builds or tests it, nothing that fuzzes", () => {
-    const p = plan(["crates/doze-kafka/src/main.rs"]);
-    expect(p.crates).toEqual(["doze-kafka"]);
+    const p = plan(["crates/doze-broker/src/main.rs"]);
+    expect(p.crates).toEqual(["doze-broker"]);
     expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules", "weight-kafka"]);
     expect(p.windowsGroups).toEqual(["module"]);
     expect(p.fuzz).toEqual([]);
@@ -109,7 +109,7 @@ describe("a crate's change", () => {
   });
   test("the registry reaches the console and the binary, and its own fuzzers and the console's", () => {
     const p = plan(["crates/kafka-registry/src/lib.rs"]);
-    expect(p.crates).toEqual(["doze-kafka", "kafka-console", "kafka-registry"]);
+    expect(p.crates).toEqual(["doze-broker", "kafka-console", "kafka-registry"]);
     expect(p.windowsGroups).toEqual(["wire-auth-registry", "server-console", "module"]);
     expect(p.fuzz).toEqual(["kafka-console", "kafka-registry"]);
     expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules", "weight-kafka", "fuzz"]);
@@ -121,7 +121,7 @@ describe("a crate's change", () => {
     expect(p.fuzz).toEqual(["kafka-console", "kafka-registry", "kafka-storage", "kafka-wire"]);
   });
   test("a test file is a change like any other: the crates that depend on it are retested (their tests may read it)", () => {
-    expect(plan(["crates/kafka-server/tests/tls-fixtures/cert.pem"]).crates).toEqual(["doze-kafka", "kafka-console", "kafka-server"]);
+    expect(plan(["crates/kafka-server/tests/tls-fixtures/cert.pem"]).crates).toEqual(["doze-broker", "kafka-console", "kafka-server"]);
     expect(plan(["crates/kafka-broker/src/groups/tests.rs"]).crates).toContain("kafka-console");
   });
   test("a crate nothing ships: tested, not weighed, no module run", () => {
@@ -149,7 +149,7 @@ describe("the console", () => {
   });
   test("the committed bundle is kafka-console's own file: the binary is rebuilt, weighed and booted, and web checks the bundle", () => {
     const p = plan(["web/src/pages/home.tsx", "crates/kafka-console/web-dist/index.html", "crates/kafka-console/web-dist/source-hash.txt"]);
-    expect(p.crates).toEqual(["doze-kafka", "kafka-console"]);
+    expect(p.crates).toEqual(["doze-broker", "kafka-console"]);
     expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules", "weight-kafka", "web", "fuzz"]);
     expect(p.fuzz).toEqual(["kafka-console"]);
   });
@@ -173,9 +173,9 @@ describe("fuzz folders and files outside the crates", () => {
     const p = plan(["crates/kafka-leaf/src/lib.rs"], { fuzzDeps: { "kafka-auth": ["kafka-auth", "kafka-leaf"] } });
     expect(p.fuzz).toEqual(["kafka-auth"]);
   });
-  test("the module oracle's goldens: doze-kafka's tests and the module run, no weight", () => {
+  test("the module oracle's goldens: doze-broker's tests and the module run, no weight", () => {
     const p = plan(["tools/module-oracle/kafka/golden.jsonl"]);
-    expect(p.crates).toEqual(["doze-kafka"]);
+    expect(p.crates).toEqual(["doze-broker"]);
     expect(ran(p)).toEqual(["check", "windows", "windows-kafka", "modules"]);
   });
   test("the tree check's script: check alone, with no Rust step", () => {
@@ -192,13 +192,13 @@ describe("fuzz folders and files outside the crates", () => {
 
 describe("macOS: checked on a Mac, never in CI", () => {
   test("no macOS part is a job of the plan, whatever changed", () => {
-    for (const p of [plan(["crates/doze-kafka/src/main.rs"]), plan([], { full: "the nightly run" })]) expect(Object.keys(p.jobs)).toEqual(ALL);
+    for (const p of [plan(["crates/doze-broker/src/main.rs"]), plan([], { full: "the nightly run" })]) expect(Object.keys(p.jobs)).toEqual(ALL);
   });
-  test("any crate asks for the lint and tests there, doze-kafka for the module too", () => {
-    expect(mac(plan(["crates/doze-kafka/src/main.rs"]))).toEqual(["macos-check", "macos-modules"]);
+  test("any crate asks for the lint and tests there, doze-broker for the module too", () => {
+    expect(mac(plan(["crates/doze-broker/src/main.rs"]))).toEqual(["macos-check", "macos-modules"]);
     // In words: macos-check for each crate the change reaches, macos-modules whole, and both whole when everything runs.
-    const words = plan(["crates/doze-kafka/src/main.rs"]).macWords;
-    expect(words).toContain("macos-check:doze-kafka");
+    const words = plan(["crates/doze-broker/src/main.rs"]).macWords;
+    expect(words).toContain("macos-check:doze-broker");
     expect(words).not.toContain("macos-check");
     expect(words.at(-1)).toBe("macos-modules");
     expect(plan(["Cargo.lock"]).macWords).toEqual([...MAC_CHECKS]);

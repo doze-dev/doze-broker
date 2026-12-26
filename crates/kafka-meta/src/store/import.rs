@@ -1,5 +1,5 @@
 //! Taking over state another broker kept: topics with the identity they already have, and the producer ids it handed
-//! out. Used once, by the importer of a Go doze-kafka data directory, before the broker serves anything.
+//! out. Used once, by the importer of a Go broker data directory, before the broker serves anything.
 
 use std::sync::Arc;
 

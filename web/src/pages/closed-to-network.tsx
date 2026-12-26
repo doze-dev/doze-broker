@@ -37,7 +37,7 @@ export function ClosedToNetworkPage({ said }: { said: string }) {
             <li className="flex gap-3">
               <TerminalIcon className="mt-0.5 size-4 shrink-0 text-link" aria-hidden />
               <span>
-                <span className="font-medium text-foreground">Accept the exposure</span>: restart doze-kafka with <code className="font-mono text-[13px] text-foreground">--console-unprotected</code>, and the console answers every machine again whatever the ACLs say.
+                <span className="font-medium text-foreground">Accept the exposure</span>: restart doze-broker with <code className="font-mono text-[13px] text-foreground">--console-unprotected</code>, and the console answers every machine again whatever the ACLs say.
               </span>
             </li>
           </ol>

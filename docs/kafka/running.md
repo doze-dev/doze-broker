@@ -1,7 +1,7 @@
 # Running it
 
 ```sh
-doze-kafka
+doze-broker
 ```
 
 The broker listens on `127.0.0.1:9092` and keeps everything in `./data`. Give any Kafka client that address. Write
@@ -53,7 +53,7 @@ Give each run a broker of its own: port 0 takes a free port, and an empty folder
 
 ```sh
 dir=$(mktemp -d)
-doze-kafka --listen 127.0.0.1:0 --data-dir "$dir/data" 2> "$dir/log" &
+doze-broker --listen 127.0.0.1:0 --data-dir "$dir/data" 2> "$dir/log" &
 broker=$!
 until grep -q 'run: listening addr=' "$dir/log"; do kill -0 $broker || exit 1; sleep 0.1; done
 export BOOTSTRAP_SERVERS=$(sed -n 's/.*run: listening addr=//p' "$dir/log")
@@ -81,16 +81,16 @@ The download accepts the console and registry flags, warns, and carries on witho
 both builds. It refuses the TLS flags: a broker you asked to encrypt should not start in the clear.
 
 You get the full build through [doze](https://github.com/doze-dev/doze), or by compiling it with Rust and a C compiler:
-`cargo build --release -p doze-kafka` in a clone leaves it in `target/release`. Add `--no-default-features` for the same
+`cargo build --release -p doze-broker` in a clone leaves it in `target/release`. Add `--no-default-features` for the same
 broker as the download. A program you compile yourself reports its version as `0.0.0`.
 
 ## The download on each system
 
 **macOS.** The program is not notarised. If you fetched the archive with a browser, macOS refuses to open it until you
-clear the quarantine flag: `xattr -d com.apple.quarantine ./doze-kafka`. An archive fetched with `curl` has no such
+clear the quarantine flag: `xattr -d com.apple.quarantine ./doze-broker`. An archive fetched with `curl` has no such
 flag.
 
-**Windows.** Unzip and run `.\doze-kafka.exe`. It is not code-signed, so SmartScreen may stop it the first time: choose
+**Windows.** Unzip and run `.\doze-broker.exe`. It is not code-signed, so SmartScreen may stop it the first time: choose
 **More info**, then **Run anyway**.
 
 The read-me in the archive says how to check it against the checksums.
@@ -104,7 +104,7 @@ something else inside the container.
 So tell the broker what its clients should call it. For clients in Docker on the same Mac or Windows machine:
 
 ```sh
-doze-kafka --listen 0.0.0.0:9092 --advertised-host host.docker.internal
+doze-broker --listen 0.0.0.0:9092 --advertised-host host.docker.internal
 ```
 
 `kcat -L` shows what clients are told:
@@ -136,9 +136,12 @@ Stop the broker, replace the program, start it on the same folder. Topics, recor
 there. If you may want to go back, copy the data folder first, while the broker is stopped: a newer version may write
 something an older one cannot read.
 
+Up to 0.2.10 the program is called `doze-kafka`, so change the name in your scripts. The variables that began with
+`DOZE_KAFKA_` begin with `DOZE_BROKER_`; the old ones are still read, with a warning.
+
 ## Flags people change
 
-`doze-kafka --help` explains every flag, and the [settings page](https://doze-dev.com/docs/kafka/settings/) lists them
+`doze-broker --help` explains every flag, and the [settings page](https://doze-dev.com/docs/kafka/settings/) lists them
 as a table. These come up most:
 
 | Flag | Default | |
@@ -159,8 +162,8 @@ A flag the broker cannot act on stops it before it opens anything, with exit cod
 1, such as a data folder that is already in use:
 
 ```console
-$ doze-kafka
-Error: another doze-kafka is using the data directory ./data
+$ doze-broker
+Error: another doze-broker is using the data directory ./data
 ```
 
 If port 9093 or 8081 is taken and you did not ask for it by name, the broker starts without the console or the registry

@@ -2,7 +2,7 @@
 //! serves), or why there is none. The Schemas pages read and write through it; a record's key or value in the registry's
 //! wire format is decoded with it ([`Schemas::decorate`]); the Produce dialog encodes with it.
 //!
-//! The binary decides which it is at start (`doze-kafka`'s `registry.rs`): on with its address, or off with the reason
+//! The binary decides which it is at start (`doze-broker`'s `registry.rs`): on with its address, or off with the reason
 //! (switched off, its address taken, its records unreadable, a build without it).
 
 use std::collections::HashMap;
@@ -72,7 +72,8 @@ impl Default for Schemas {
 #[derive(Debug, Default)]
 pub struct Codecs(HashMap<u32, Result<Arc<Codec>, String>>);
 
-/// The User-Agent the console registers with: a version it registered says "this console".
+/// The User-Agent the console registers with: a version it registered says "this console". It is kept with the schema, so
+/// it keeps the program's old name: data folders hold it, and it is never shown.
 pub const CONSOLE_AGENT: &str = "doze-kafka-console";
 
 /// How many characters a table cell shows of a decoded value.

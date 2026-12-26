@@ -1,5 +1,5 @@
 {
-  "name": "doze-kafka-console",
+  "name": "doze-broker-console",
   "private": true,
   "version": "0.0.0",
   "type": "module",

@@ -184,7 +184,7 @@ fn count_packages(package: &str) -> Result<usize, String> {
 /// Distinct packages in `cargo tree --prefix none` output. A package is its name and version: the
 /// first two words of a line. Whole lines are not the key, because cargo marks a package it has
 /// already printed with ` (*)` (and a proc-macro with ` (proc-macro)`), so counting whole lines counted
-/// every repeat a second time (doze-kafka read 183 for its 141 packages).
+/// every repeat a second time (doze-broker read 183 for its 141 packages).
 fn unique_packages(text: &str) -> usize {
     text.lines()
         .filter_map(|l| {
@@ -300,7 +300,7 @@ mod tests {
     }
 
     const SAMPLE: &str =
-        "# comment\n\ndoze-kafka 5150000 115 8192 --listen 127.0.0.1:{port} --data-dir {data}\n";
+        "# comment\n\ndoze-broker 5150000 115 8192 --listen 127.0.0.1:{port} --data-dir {data}\n";
 
     #[test]
     fn a_limit_line_is_read() {
@@ -314,7 +314,7 @@ mod tests {
                 l.max_packages,
                 l.max_rss_kb
             ),
-            ("doze-kafka", 5_150_000, 115, 8192)
+            ("doze-broker", 5_150_000, 115, 8192)
         );
         assert_eq!(
             l.args,
@@ -325,12 +325,12 @@ mod tests {
     #[test]
     fn bad_lines_are_named() {
         assert!(
-            parse_limits("doze-kafka 1 2")
+            parse_limits("doze-broker 1 2")
                 .unwrap_err()
                 .contains("line 1")
         );
         assert!(
-            parse_limits("\ndoze-kafka x 2 3")
+            parse_limits("\ndoze-broker x 2 3")
                 .unwrap_err()
                 .contains("line 2")
         );
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_repeat_marked_with_a_star_counts_once() {
-        let tree = "doze-kafka v0.2.0 (/src/doze-kafka)\nserde v1.0.0\nserde_derive v1.0.0 (proc-macro)\n\
+        let tree = "doze-broker v0.2.0 (/src/doze-broker)\nserde v1.0.0\nserde_derive v1.0.0 (proc-macro)\n\
                     proc-macro2 v1.0.107\nserde v1.0.0 (*)\nproc-macro2 v1.0.107 (*)\nsyn v1.0.0\nsyn v2.0.0\n";
         // Six distinct name-version pairs; syn at two versions is two packages.
         assert_eq!(unique_packages(tree), 6);

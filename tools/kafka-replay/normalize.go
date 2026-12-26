@@ -427,7 +427,7 @@ func diff(path string, want, got any, out *[]Diff) {
 type Diff struct {
 	Path string
 	Want any // what Apache Kafka answered.
-	Got  any // what doze-kafka answered.
+	Got  any // what doze-broker answered.
 }
 
 func (d Diff) String() string {
@@ -466,7 +466,7 @@ func sortMembers(list []any) {
 //     placeholder wherever it appears afterwards, so a client-final message that
 //     returns the right nonce reads as such and one that does not keeps what the
 //     script wrote;
-//   - the salt (doze-kafka draws one per start) is <salt>;
+//   - the salt (doze-broker draws one per start) is <salt>;
 //   - the server signature is <server-signature>: the script checks it against the
 //     password itself and fails the run if it is wrong (scenarios_sasl.go).
 //

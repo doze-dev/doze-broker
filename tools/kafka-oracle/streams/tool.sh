@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kafka's kafka-streams-groups.sh against one broker, with a Kafka Streams word count (Serve.java) running and then stopped:
 #   tools/kafka-oracle/streams/tool.sh <kafka_2.13-4.4.0 dir> <host:port> <out file>
-# Run it against real Kafka and against doze-kafka, then diff the two outputs after normalising ids (member and process ids,
+# Run it against real Kafka and against doze-broker, then diff the two outputs after normalising ids (member and process ids,
 # the port). JAVA_HOME is the JDK of interop/.prototools unless set; the classpath is `bun interop/java/fetch.ts streams`.
 set -u
 kafka="$1"; broker="$2"; out="$3"

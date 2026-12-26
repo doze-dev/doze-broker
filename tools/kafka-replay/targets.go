@@ -16,7 +16,7 @@ import (
 func StartDozeFor(dir string, s Scenario) (Target, error) {
 	bin := os.Getenv(BinaryEnv)
 	if bin == "" {
-		return nil, fmt.Errorf("%s is not set: name the doze-kafka binary to replay against", BinaryEnv)
+		return nil, fmt.Errorf("%s is not set: name the doze-broker binary to replay against", BinaryEnv)
 	}
 	t, err := startProcess(bin, dir, func(c *config.Config) {
 		// What the recorded broker has (KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 in

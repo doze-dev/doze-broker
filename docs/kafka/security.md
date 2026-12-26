@@ -12,7 +12,7 @@ Put the users in a file, one `name:password` a line, and start the broker with t
 ```sh
 printf 'admin:admin-secret\napp:app-secret\n' > users.txt
 chmod 600 users.txt
-doze-kafka --sasl-mechanisms SCRAM-SHA-256 --sasl-users-file users.txt \
+doze-broker --sasl-mechanisms SCRAM-SHA-256 --sasl-users-file users.txt \
   --acl-default deny --acl-super-user User:admin
 ```
 
@@ -24,7 +24,7 @@ sasl.mechanism=SCRAM-SHA-256
 sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="admin" password="admin-secret";
 ```
 
-`--sasl-user name:password` and the variable `DOZE_KAFKA_SASL_USERS` do the same as the file, but a password on the
+`--sasl-user name:password` and the variable `DOZE_BROKER_SASL_USERS` do the same as the file, but a password on the
 command line shows in `ps`.
 
 You can also add users while the broker runs, with the scripts in the `bin` folder of a [Kafka
@@ -87,7 +87,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out key.pem
 openssl req -x509 -new -key key.pem -sha256 -days 365 -subj /CN=localhost \
   -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -out cert.pem
 chmod 600 key.pem
-doze-kafka --tls-cert cert.pem --tls-key key.pem
+doze-broker --tls-cert cert.pem --tls-key key.pem
 ```
 
 Every Kafka client must now use TLS (1.2 or 1.3) and trust the certificate:
@@ -128,7 +128,7 @@ change every schema. It uses the broker's certificate when there is one.
 ## Delegation tokens
 
 They are off until you give a key to sign them with, in `--delegation-token-secret-key` or the variable
-`DOZE_KAFKA_DELEGATION_TOKEN_SECRET_KEY`. A token lasts 24 hours from its last renewal and 7 days in all. Changing the
+`DOZE_BROKER_DELEGATION_TOKEN_SECRET_KEY`. A token lasts 24 hours from its last renewal and 7 days in all. Changing the
 key ends every token.
 
 ## Secrets on disk

@@ -79,7 +79,7 @@ function GiveBack({ v, onOpen }: { v: DataView; onOpen: (d: "empty-all" | "erase
       <p className="mt-4 flex max-w-[60rem] items-start gap-2 text-[12.5px] leading-[19px] text-muted-foreground">
         <TerminalIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
         <span>
-          The same from a terminal, with the broker stopped: <code className="font-mono text-foreground">doze-kafka data</code> says what is here, <code className="font-mono text-foreground">data empty --topic NAME</code>, <code className="font-mono text-foreground">data empty --all-topics --yes</code> and <code className="font-mono text-foreground">data erase --everything --yes</code> give it back.
+          The same from a terminal, with the broker stopped: <code className="font-mono text-foreground">doze-broker data</code> says what is here, <code className="font-mono text-foreground">data empty --topic NAME</code>, <code className="font-mono text-foreground">data empty --all-topics --yes</code> and <code className="font-mono text-foreground">data erase --everything --yes</code> give it back.
         </span>
       </p>
     </section>

@@ -6,7 +6,7 @@ and send both the same requests. You need `kafka_2.13-4.4.0.tgz` from
 
 ```sh
 tools/kafka-oracle/start.sh <kafka_2.13-4.4.0> <folder>      # Kafka on 127.0.0.1:39400; prints its pid
-doze-kafka --listen 127.0.0.1:39410 --data-dir <a new folder>
+doze-broker --listen 127.0.0.1:39410 --data-dir <a new folder>
 cargo run -p kafka-wire --example oracle_diff -- 127.0.0.1:39400 127.0.0.1:39410
 ```
 

@@ -1,6 +1,6 @@
 //! How an amount is said, on every page and in every report: a count of things (`1 topic`, `1,204 records`), a number
 //! grouped by thousands (`12,345`), and a size in bytes (`512 B`, `4.5 KiB`, `128 MiB`). The console, doze's kafka panel
-//! and `doze-kafka data` all say amounts here, and the console's TypeScript says them by the same rules
+//! and `doze-broker data` all say amounts here, and the console's TypeScript says them by the same rules
 //! (`web/src/lib/format.ts`).
 
 /// `12,345`, `-1,000`: grouped by thousands with commas.

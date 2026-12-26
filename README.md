@@ -19,25 +19,25 @@ Download the archive for your system from the [releases page](https://github.com
 Mac with Apple silicon:
 
 ```sh
-curl -LO https://github.com/doze-dev/doze-broker/releases/download/module/kafka/v0.2.10/doze-broker_0.2.10_darwin_arm64.tar.gz
-tar -xzf doze-broker_0.2.10_darwin_arm64.tar.gz
-cd doze-broker_0.2.10_darwin_arm64
-./doze-kafka
+curl -LO https://github.com/doze-dev/doze-broker/releases/download/module/kafka/v0.2.11/doze-broker_0.2.11_darwin_arm64.tar.gz
+tar -xzf doze-broker_0.2.11_darwin_arm64.tar.gz
+cd doze-broker_0.2.11_darwin_arm64
+./doze-broker
 ```
 
 ```
-2026-12-26T06:59:22.123923Z  INFO doze_kafka::run: listening addr=127.0.0.1:9092
+2026-12-26T06:59:22.123923Z  INFO doze_broker::run: listening addr=127.0.0.1:9092
 ```
 
 There are archives for Linux (`linux_amd64`, `linux_arm64`) and Windows (`windows_amd64.zip`) too. The other pages say
-`doze-kafka` without a path: move the program to a folder on your `PATH`, or keep writing `./doze-kafka`.
+`doze-broker` without a path: move the program to a folder on your `PATH`, or keep writing `./doze-broker`.
 
 The download is the broker alone. The web console, the schema registry and TLS are in the full build, which you get in
 one of two ways:
 
 - [doze](https://github.com/doze-dev/doze) runs it for you when your project's `doze.hcl` has a `kafka` module. See
   [Kafka in a project](https://doze-dev.com/docs/kafka/in-a-project/).
-- `cargo build --release -p doze-kafka` in a clone of this repository.
+- `cargo build --release -p doze-broker` in a clone of this repository.
 
 ## Write and read something
 

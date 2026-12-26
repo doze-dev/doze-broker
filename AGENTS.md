@@ -1,6 +1,6 @@
 # doze-broker: rules for coding agents
 
-A Kafka-compatible broker for local development, in Rust. The program is `doze-kafka`. Read
+A Kafka-compatible broker for local development, in Rust. Read
 [docs/development.md](docs/development.md) for where things are and how they are tested,
 [docs/architecture.md](docs/architecture.md) before changing how parts work together, and
 [CONTRIBUTING.md](CONTRIBUTING.md) for how a change is sent. This file has only what those leave out.
@@ -8,7 +8,8 @@ A Kafka-compatible broker for local development, in Rust. The program is `doze-k
 ## Names
 
 The products are doze, doze-cloud and doze-broker. Kafka, AWS and Docker are named only as what a product is compatible
-with. `doze-kafka` is a command, not a product. British spelling in docs and UI text.
+with: the program is `doze-broker`. The names with `kafka` in them that stay are the module's key, `kafka-plugin` (the
+file doze starts), the crates `kafka-*`, and a few words inside data folders. British spelling in docs and UI text.
 
 ## Checking
 

@@ -227,7 +227,7 @@ impl ConnectResponse {
             properties: format!("bootstrap.servers={}\nclient.id=my-app", connect.listen),
             environment: format!("KAFKA_BOOTSTRAP_SERVERS={}", connect.listen),
             recipe: format!(
-                "doze-kafka --listen 0.0.0.0:{port} \\\n  --advertised-host 192.168.1.20 \\\n  --advertised-port {port}"
+                "doze-broker --listen 0.0.0.0:{port} \\\n  --advertised-host 192.168.1.20 \\\n  --advertised-port {port}"
             ),
         };
         Self {

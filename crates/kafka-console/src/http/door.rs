@@ -68,7 +68,7 @@ pub fn words(door: &Door) -> String {
         None => "serve it on loopback (--console-addr 127.0.0.1:PORT) and use it on the machine doze-broker runs on".to_owned(),
     };
     format!(
-        "This broker now has ACLs, so the console no longer answers other machines: it has no login and acts as a super user, so it would get round them. To go on, {here}, or restart doze-kafka with --console-unprotected to accept that."
+        "This broker now has ACLs, so the console no longer answers other machines: it has no login and acts as a super user, so it would get round them. To go on, {here}, or restart doze-broker with --console-unprotected to accept that."
     )
 }
 

@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// The console is served by the doze-kafka binary from `crates/kafka-console/web-dist/` (see scripts/build.ts, which runs this
+// The console is served by the doze-broker binary from `crates/kafka-console/web-dist/` (see scripts/build.ts, which runs this
 // build and then gzips the files and writes the Rust manifest). `base: "./"` keeps every asset URL relative, so the same build
 // works at `/` and under `--console-prefix`; the server rewrites the two references in index.html to absolute ones.
 export default defineConfig({

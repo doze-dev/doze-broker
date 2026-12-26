@@ -10,7 +10,7 @@ You need a Mac (the script measures with its `ps`, `top`, `sysctl` and `du`), Go
 ```sh
 (cd kbench && go build -o kbench .)
 export KAFKA=/path/to/kafka_2.13-4.4.0 KAFKA_TGZ=/path/to/kafka_2.13-4.4.0.tgz JAVA_HOME=/path/to/jdk
-./run.sh /path/to/doze-kafka            # just under an hour; writes kafka-bench-work/results.tsv
+./run.sh /path/to/doze-broker            # just under an hour; writes kafka-bench-work/results.tsv
 ```
 
 Leave the machine alone while it runs. The script waits until the load is under 6 before each round, and a busy machine

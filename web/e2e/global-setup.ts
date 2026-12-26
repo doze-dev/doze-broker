@@ -1,4 +1,4 @@
-// Starts the real binary (target/release/doze-kafka, or DOZE_KAFKA_BIN) on a fresh data directory and seeds a small world
+// Starts the real binary (target/release/doze-broker, or DOZE_BROKER_BIN) on a fresh data directory and seeds a small world
 // through the Kafka protocol (seed-world.ts): three topics, records in them, a consumer group with committed offsets. Returns
 // the teardown, which stops only the process it started.
 import { spawn } from "node:child_process";
@@ -35,7 +35,7 @@ async function dev(url?: string) {
 }
 
 export default async function setup() {
-  const bin = process.env.DOZE_KAFKA_BIN ?? resolve(import.meta.dir, "../../target/release/doze-kafka");
+  const bin = process.env.DOZE_BROKER_BIN ?? resolve(import.meta.dir, "../../target/release/doze-broker");
   const data = mkdtempSync(join(tmpdir(), "doze-e2e-"));
   const child = spawn(bin, ["--listen", SEEDED.kafka, "--data-dir", data, "--console-addr", SEEDED.console.replace("http://", ""), "--schema-registry-addr", SEEDED.registry], { stdio: "ignore" });
   await waitFor(`${SEEDED.console}/healthz`, 15_000);

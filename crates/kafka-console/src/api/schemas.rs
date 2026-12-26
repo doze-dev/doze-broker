@@ -143,14 +143,14 @@ pub(crate) async fn topic_names<S: Source>(s: &Shared<S>) -> Vec<String> {
 async fn command<S: Source>(s: &Shared<S>) -> String {
     let data = s.source.home(None).await.instance.data_dir;
     if data.is_empty() {
-        return "doze-kafka --schema-registry".to_owned();
+        return "doze-broker --schema-registry".to_owned();
     }
     let quoted = if data.contains([' ', '\'', '"']) {
         format!("'{}'", data.replace('\'', "'\\''"))
     } else {
         data
     };
-    format!("doze-kafka --data-dir {quoted} --schema-registry")
+    format!("doze-broker --data-dir {quoted} --schema-registry")
 }
 
 async fn list<S: Source>(State(s): State<Shared<S>>) -> Response {

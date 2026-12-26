@@ -17,7 +17,7 @@ func init() {
 		Scenario{Name: "mixed-protocol-rolling", Run: mixedProtocolRolling, Known: mixedRollingKnown()},
 		Scenario{Name: "offsets-retention", Run: offsetsRetention,
 			// offsets.retention.minutes has a floor of one, so Kafka is recorded at
-			// a minute and doze-kafka is replayed at a twentieth of that.
+			// a minute and doze-broker is replayed at a twentieth of that.
 			KafkaEnv: []string{"KAFKA_OFFSETS_RETENTION_MINUTES=1", "KAFKA_OFFSETS_RETENTION_CHECK_INTERVAL_MS=1000"},
 			Speed:    20,
 			Replay:   func(cfg *config.Config) { cfg.OffsetsRetention = time.Minute / 20 },
@@ -262,7 +262,7 @@ func offsetsRetention(e *Env) {
 
 	start := time.Now()
 	// elapsed is the script's own seconds: real ones against Kafka, sped up against
-	// doze-kafka.
+	// doze-broker.
 	elapsed := func() time.Duration { return time.Duration(float64(time.Since(start)) * e.speed) }
 	keepAlive := func(lateAlive bool) {
 		hb := kmsg.NewPtrHeartbeatRequest()

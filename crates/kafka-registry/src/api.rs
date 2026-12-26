@@ -207,7 +207,7 @@ impl Api {
         let none = Captures::default();
         if !self.admits_host(&req.host) {
             let msg = format!(
-                "This schema registry does not answer to the host name {}. If that is a name you chose, start doze-kafka with --console-allow-host={} (the registry answers to the same names as the console, and to --advertised-host).",
+                "This schema registry does not answer to the host name {}. If that is a name you chose, start doze-broker with --console-allow-host={} (the registry answers to the same names as the console, and to --advertised-host).",
                 text::quoted(&req.host),
                 text::cut(text::host_name(&req.host), 200)
             );

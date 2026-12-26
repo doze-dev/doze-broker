@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh DOZE_KAFKA: doze Kafka against Apache Kafka 4.4.0, each as it ships, on one Mac, with the same franz-go client
+# run.sh DOZE_BROKER: doze-broker against Apache Kafka 4.4.0, each as it ships, on one Mac, with the same franz-go client
 # (kbench/) and the same loads. Waits for a quiet machine (1-minute load under LOAD_UNDER), then runs each broker ROUNDS
 # times, alternating, and writes one line per measurement to OUT (kind, round, metric, value). The numbers in
 # docs/kafka/benchmarks.md, and on doze-dev.com/kafka/, are the medians of a run of this script.

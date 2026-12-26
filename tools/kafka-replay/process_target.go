@@ -13,12 +13,12 @@ import (
 	"doze-rs/tools/kafka-replay/config"
 )
 
-// BinaryEnv names the doze-kafka binary the scenarios run against, as a process.
-// The binary is any implementation of doze-kafka's command line that honours the
+// BinaryEnv names the doze-broker binary the scenarios run against, as a process.
+// The binary is any implementation of doze-broker's command line that honours the
 // test knobs below (the Rust edition reads them in every build).
 const BinaryEnv = "CONFORMANCE_BIN"
 
-// processTarget is a doze-kafka binary run as a child process over a data
+// processTarget is a doze-broker binary run as a child process over a data
 // directory. A scenario configures the broker with a function over config.Config;
 // the process is given that configuration as flags, and as the test knobs
 // (environment variables) for the three things no flag covers.
@@ -87,9 +87,9 @@ func (t *processTarget) configure(cfg config.Config) error {
 	}
 	t.checks = cfg.OffsetsRetentionCheckInterval
 	t.env = append(os.Environ(), "DOZE_ZONE=off",
-		"DOZE_KAFKA_TEST_ASSIGNMENT_INTERVAL="+cfg.ConsumerAssignmentInterval.String(),
-		"DOZE_KAFKA_TEST_OFFSETS_CHECK_INTERVAL="+cfg.OffsetsRetentionCheckInterval.String(),
-		"DOZE_KAFKA_TEST_CONTROL="+t.control)
+		"DOZE_BROKER_TEST_ASSIGNMENT_INTERVAL="+cfg.ConsumerAssignmentInterval.String(),
+		"DOZE_BROKER_TEST_OFFSETS_CHECK_INTERVAL="+cfg.OffsetsRetentionCheckInterval.String(),
+		"DOZE_BROKER_TEST_CONTROL="+t.control)
 	return nil
 }
 

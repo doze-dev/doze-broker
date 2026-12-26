@@ -3,7 +3,7 @@
 //!
 //! The console has no login and listens where the operator says, so a client that opens connections and says nothing
 //! must not be able to hold the broker's descriptors or memory. The connections are counted in the broker's descriptor
-//! budget (`doze-kafka`'s `descriptors.rs`).
+//! budget (`doze-broker`'s `descriptors.rs`).
 
 use std::time::Duration;
 

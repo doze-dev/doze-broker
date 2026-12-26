@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn the_resident_set_is_the_vmrss_line_in_kb_whatever_the_page_size() {
-        let status = "Name:\tdoze-kafka\nVmPeak:\t  900000 kB\nVmRSS:\t    5936 kB\nRssAnon:\t    2000 kB\nThreads:\t3\n";
+        let status = "Name:\tdoze-broker\nVmPeak:\t  900000 kB\nVmRSS:\t    5936 kB\nRssAnon:\t    2000 kB\nThreads:\t3\n";
         assert_eq!(resident_bytes(status), Some(5936 * 1024));
         // The line that only starts with the same letters is another line.
         assert_eq!(resident_bytes("RssAnon:\t 7 kB\nVmRSSX:\t 8 kB\n"), None);

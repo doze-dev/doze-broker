@@ -553,7 +553,7 @@ async fn a_user_configured_at_start_is_listed_and_cannot_be_changed_over_the_api
     // UNACCEPTABLE_CREDENTIAL (93), the code Kafka uses for a credential it will not take.
     let users = bootstrap_users(&[("admin", "admin-secret")]);
     let rig = rig_with(|c| c.users = Arc::clone(&users));
-    let said = "The user is configured at start (--sasl-user, --sasl-users-file or DOZE_KAFKA_SASL_USERS) and cannot be changed over the API";
+    let said = "The user is configured at start (--sasl-user, --sasl-users-file or DOZE_BROKER_SASL_USERS) and cannot be changed over the API";
     let r = rig
         .scram_alter(
             vec![delete("admin", SHA256)],

@@ -136,7 +136,7 @@ impl Config {
         Self {
             data_dir,
             node_id: 1,
-            cluster_id: "doze-kafka".to_owned(),
+            cluster_id: "doze-broker".to_owned(),
             auto_create_topics: true,
             default_partitions: 1,
             max_partitions: 1000,

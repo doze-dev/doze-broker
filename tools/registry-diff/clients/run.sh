@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs Serde.java (Confluent's serializers and deserializers) and Confluent's console producer and consumer against
-# Confluent's registry with real Kafka, and against doze-kafka's registry and broker, then compares the two runs' lines.
+# Confluent's registry with real Kafka, and against doze-broker's registry and broker, then compares the two runs' lines.
 # The jars are Confluent's own, copied out of the cp-schema-registry image (the version the stack runs, 7.7.1 by default),
 # so nothing is fetched from a Maven repository. Needs the stack up (../stack.sh up) and a JDK (interop/.prototools).
 #
@@ -34,10 +34,10 @@ run() { # name registry bootstrap
 }
 echo "== Confluent $tag registry, Apache Kafka"
 run confluent http://127.0.0.1:40081 127.0.0.1:40001
-echo "== doze-kafka registry and broker"
+echo "== doze-broker registry and broker"
 run doze http://127.0.0.1:40011 127.0.0.1:40010
 # The console tools: kafka-avro-console-producer and -consumer, as the image runs them (kafka.tools.ConsoleProducer with
-# Confluent's AvroMessageReader), against doze-kafka.
+# Confluent's AvroMessageReader), against doze-broker.
 schema='{"type":"record","name":"Tool","fields":[{"name":"n","type":"int"}]}'
 topic="tool-$(date +%s)"
 (cd "$root/interop" && printf '{"n":1}\n{"n":2}\n' | java -cp "$cp" -Dlog4j.configuration=file:/dev/null kafka.tools.ConsoleProducer \

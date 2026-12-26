@@ -1,4 +1,4 @@
-// doze-kafka's registry across a restart (TERM) and a kill (KILL): everything it answered before is answered the same
+// doze-broker's registry across a restart (TERM) and a kill (KILL): everything it answered before is answered the same
 // after, the next id is not one given before, and a registration answered just before a kill is kept.
 //
 //   bun tools/registry-diff/persist.ts      (the stack up: stack.sh up; uses stack.sh doze-restart and doze-kill)

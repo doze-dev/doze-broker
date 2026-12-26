@@ -219,7 +219,7 @@ async fn answer(
     if resp.challenge {
         out.headers_mut().insert(
             WWW_AUTHENTICATE,
-            HeaderValue::from_static("Basic realm=\"doze-kafka schema registry\""),
+            HeaderValue::from_static("Basic realm=\"doze-broker schema registry\""),
         );
     }
     Ok(out)

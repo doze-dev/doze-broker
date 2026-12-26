@@ -54,7 +54,7 @@ ci-modules:
 
 # Release size, package count and idle memory against xtask/weight-limits.txt.
 weight:
-    cargo xtask weight doze-kafka
+    cargo xtask weight doze-broker
 
 # ── Fuzzing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -76,11 +76,11 @@ fuzz-check:
 
 # The broker with its console (the doze module and the full build).
 build:
-    cargo build --locked --release -p doze-kafka
+    cargo build --locked --release -p doze-broker
 
 # The standalone download's lean build (no console, schema registry, TLS or module face).
 build-lean:
-    cargo build --locked --release -p doze-kafka --no-default-features
+    cargo build --locked --release -p doze-broker --no-default-features
 
 # The web console's packages.
 web-install:

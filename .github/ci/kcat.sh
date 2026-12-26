@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs kcat, the real client doze-kafka's module tests drive (module_kcat), on a CI runner: ci.yml's `check`
+# Installs kcat, the real client doze-broker's module tests drive (module_kcat), on a CI runner: ci.yml's `check`
 # and `modules` run those tests with DOZE_REQUIRE_TOOLS=1, where a missing kcat fails them instead of
 # skipping. Not for a person's machine (it uses sudo apt-get on Linux, brew on macOS; `cargo
 # xtask mac-check` refuses to start without kcat rather than let this install it).

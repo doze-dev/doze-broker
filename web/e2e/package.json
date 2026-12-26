@@ -1,5 +1,5 @@
 {
-  "name": "doze-kafka-console-e2e",
+  "name": "doze-broker-console-e2e",
   "private": true,
   "type": "module",
   "scripts": {

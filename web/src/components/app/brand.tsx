@@ -1,7 +1,7 @@
-import logo from "@/assets/doze-kafka.svg";
+import logo from "@/assets/doze-broker.svg";
 import { cn } from "@/lib/utils";
 
-/** The doze-broker mark: the sleeping bat on its yellow tile (doze-website/public/brand/doze-kafka.svg). `swing`: the bat swings
+/** The doze-broker mark: the sleeping bat on its yellow tile (doze-website/public/brand/doze-broker.svg). `swing`: the bat swings
  * on its perch when its link is hovered, as on doze-dev.com (no motion when the person asks for less). */
 export function Logo({ size, swing = false, className }: { size: number; swing?: boolean; className?: string }) {
   return (

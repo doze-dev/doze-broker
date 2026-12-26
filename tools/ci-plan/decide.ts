@@ -37,7 +37,7 @@ export type Plan = {
 };
 
 /** The binary the weight job measures and the module job boots. */
-export const BINARY = "doze-kafka";
+export const BINARY = "doze-broker";
 
 /** ci.yml's windows-kafka groups: the broker's tests on Windows, side by side. A group runs when one of its crates is
  * affected. */
@@ -46,7 +46,7 @@ export const WINDOWS_GROUPS: { group: string; crates: string[] }[] = [
   { group: "wire-auth-registry", crates: ["kafka-wire", "kafka-auth", "kafka-registry"] },
   { group: "broker", crates: ["kafka-broker"] },
   { group: "server-console", crates: ["kafka-server", "kafka-console"] },
-  { group: "module", crates: ["doze-kafka"] },
+  { group: "module", crates: ["doze-broker"] },
 ];
 
 /** The job names, in ci.yml's order. */

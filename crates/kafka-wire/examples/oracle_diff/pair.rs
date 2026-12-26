@@ -106,7 +106,7 @@ impl Pair {
         }
     }
 
-    /// Waits until Kafka's answer to a DescribeClientQuotas of everything is doze-kafka's: Kafka applies a quota change in its
+    /// Waits until Kafka's answer to a DescribeClientQuotas of everything is doze-broker's: Kafka applies a quota change in its
     /// controller and answers DescribeClientQuotas from the broker's copy of the metadata, which follows a moment later.
     pub(crate) fn settle_quotas(&mut self) {
         let everything = describe(&[], false);
@@ -122,7 +122,7 @@ impl Pair {
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        println!("note  Kafka's quotas never came to doze-kafka's");
+        println!("note  Kafka's quotas never came to doze-broker's");
     }
 
     /// Sends `req` to both without comparing (setup).

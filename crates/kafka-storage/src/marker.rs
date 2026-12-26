@@ -18,6 +18,8 @@ use crate::fs::{Fs, read_file, write_durably};
 use crate::log::Trust;
 
 const FILE: &str = "clean-shutdown";
+/// The program's old name stays in it: with another line, a release up to 0.2.10 and a later one would each read the
+/// other's clean stop as a crash.
 const HEADER: &str = "doze-kafka clean shutdown 1";
 
 fn path(dir: &Path) -> PathBuf {

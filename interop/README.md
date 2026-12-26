@@ -100,5 +100,5 @@ Read these before you suspect the broker.
 
 ## Very old clients
 
-`tools/old-profiles-oracle/clients.sh <doze-kafka> <port> <out dir>` runs librdkafka as if it were talking to Kafka 0.8,
+`tools/old-profiles-oracle/clients.sh <doze-broker> <port> <out dir>` runs librdkafka as if it were talking to Kafka 0.8,
 0.9 and 0.10, and Kafka 1.1's own console tools from Docker, against `--kafka-version` 1, 2 and 3.

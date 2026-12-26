@@ -16,7 +16,7 @@ const recordingsDir = "recordings"
 
 // TestRecord is the recorder. It does nothing unless -record is given, and
 // without Docker it says so and stops: a recording is what Apache Kafka
-// answered, never something written by hand or taken from doze-kafka.
+// answered, never something written by hand or taken from doze-broker.
 func TestRecord(t *testing.T) {
 	if !*record {
 		t.Skip("recorder: run with -record; needs Docker")
@@ -83,7 +83,7 @@ func selected(name string) bool {
 	return false
 }
 
-// TestReplay runs every scenario against the doze-kafka binary in CONFORMANCE_BIN,
+// TestReplay runs every scenario against the doze-broker binary in CONFORMANCE_BIN,
 // and compares each step with what Apache Kafka answered. A difference fails
 // unless the scenario lists it as Known.
 func TestReplay(t *testing.T) {
@@ -94,7 +94,7 @@ func TestReplay(t *testing.T) {
 		t.Skip("-record: recording, not replaying")
 	}
 	if os.Getenv(BinaryEnv) == "" {
-		t.Fatalf("%s is not set: name the doze-kafka binary to replay against (see README.md)", BinaryEnv)
+		t.Fatalf("%s is not set: name the doze-broker binary to replay against (see README.md)", BinaryEnv)
 	}
 	for _, s := range Scenarios {
 		if *only != "" && s.Name != *only {

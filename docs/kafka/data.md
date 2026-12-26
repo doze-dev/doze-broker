@@ -81,7 +81,7 @@ The console's **Data** page shows what uses the disk and can empty topics while 
 with the broker stopped and the full build:
 
 ```console
-$ doze-kafka data
+$ doze-broker data
 Data directory  ./data
 On disk         1 MiB (the volume has 717 GiB free of 1.8 TiB)
 
@@ -99,10 +99,10 @@ The download leaves out the free space and the schemas. While the broker runs yo
 The next two commands refuse until it is stopped:
 
 ```console
-$ doze-kafka data empty --topic orders
+$ doze-broker data empty --topic orders
 Emptied orders: 6 records in 1 partition, 189 B freed. It carries on from where it ended.
 
-$ doze-kafka data erase --everything
+$ doze-broker data erase --everything
 This would delete 1 topic (2 B), the committed offsets of 1 group, 0 transactional ids and 1 schema subjects.
 ACLs, users and the broker's settings stay. Run it again with --yes to go ahead.
 Error: nothing was erased: --yes was not given

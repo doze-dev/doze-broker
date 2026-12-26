@@ -7,7 +7,7 @@ import (
 )
 
 // Scenarios of the API table: what a real Apache Kafka
-// answers to a default request of every API doze-kafka offers, at every version
+// answers to a default request of every API doze-broker offers, at every version
 // it offers it, and what it does with a version it does not serve.
 
 func init() {
@@ -17,7 +17,7 @@ func init() {
 	)
 }
 
-// knownVersionMatrix is what doze-kafka answers differently to a default request,
+// knownVersionMatrix is what doze-broker answers differently to a default request,
 // each with its reason.
 var knownVersionMatrix = func() []Known {
 	var k []Known

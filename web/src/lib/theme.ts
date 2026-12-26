@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 export type ThemeChoice = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
 
+// The program's old name: with another key the browser forgets what was chosen.
 const KEY = "doze-kafka.theme";
 const media = () => window.matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();

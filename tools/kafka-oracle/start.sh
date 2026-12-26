@@ -2,7 +2,7 @@
 # Starts real Apache Kafka (KRaft, broker and controller in one process) as the oracle for the APIs no recording covers:
 #   tools/kafka-oracle/start.sh <kafka_2.13-4.x dir> <data dir>     (Kafka on 127.0.0.1:39400, its controller on 39401)
 # The data dir is made fresh. JAVA_HOME is the JDK of interop/.prototools unless set. Prints the PID; stop it with kill.
-# Then:  cargo run -p kafka-wire --example oracle_diff -- 127.0.0.1:39400 <doze-kafka host:port>
+# Then:  cargo run -p kafka-wire --example oracle_diff -- 127.0.0.1:39400 <doze-broker host:port>
 set -euo pipefail
 kafka="$1"
 data="$2"

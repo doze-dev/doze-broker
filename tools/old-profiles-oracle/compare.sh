@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs the probe against doze-kafka at one profile and diffs it with what the real broker of that major answered:
-#   tools/old-profiles-oracle/compare.sh <doze-kafka binary> <major 1|2|3> <port> <out dir> [scenario,...]
-# doze-kafka is started with --kafka-version <major> on 127.0.0.1:<port> with a fresh data directory, asked the versions the
+# Runs the probe against doze-broker at one profile and diffs it with what the real broker of that major answered:
+#   tools/old-profiles-oracle/compare.sh <doze-broker binary> <major 1|2|3> <port> <out dir> [scenario,...]
+# doze-broker is started with --kafka-version <major> on 127.0.0.1:<port> with a fresh data directory, asked the versions the
 # real broker listed (kafka-<release>.txt, its all-apis lines), and stopped. The diff is <out dir>/kafka-<release>.diff.
 set -euo pipefail
 bin="$1"

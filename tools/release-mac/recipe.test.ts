@@ -9,7 +9,7 @@ const root = resolve(import.meta.dir, "../..");
 test("the tags it releases, and the files each has", () => {
   expect(recipe.version("module/kafka/v0.3.16")).toBe("0.3.16");
   for (const t of ["module/aws/v0.3.16", "v0.3.16", "module/kafka/v0.3", "module/kafka/v0.3.16-rc1", "x/module/kafka/v0.3.16"]) expect(recipe.version(t)).toBeUndefined();
-  expect(recipe.files("0.3.16")).toEqual(["doze-module-kafka-aarch64-apple-darwin", "doze-kafka-aarch64-apple-darwin"]);
+  expect(recipe.files("0.3.16")).toEqual(["doze-module-kafka-aarch64-apple-darwin", "doze-broker-aarch64-apple-darwin"]);
   expect(recipe.version(recipe.tag("0.3.16"))).toBe("0.3.16");
 });
 

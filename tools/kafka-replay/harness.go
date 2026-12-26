@@ -40,18 +40,18 @@ type Scenario struct {
 	Run  func(e *Env)
 	// DiskMiB, when above zero, runs the real broker on a volume of that size
 	// (a tmpfs) so a script can fill it. Such a scenario is recorded and not
-	// replayed in-process: doze-kafka's side is the size-limited volume test.
+	// replayed in-process: doze-broker's side is the size-limited volume test.
 	DiskMiB int
 	// KafkaEnv are extra environment settings for the real broker, as KAFKA_NAME=value
 	// (offsets.retention.minutes is KAFKA_OFFSETS_RETENTION_MINUTES).
 	KafkaEnv []string
-	// Replay, when set, configures the doze-kafka the scenario is replayed against, and
+	// Replay, when set, configures the doze-broker the scenario is replayed against, and
 	// Speed (1 when 0) is how many times faster than the recording its waits run: a
 	// script that waits a minute for Kafka's smallest retention waits Wait(minute) and
 	// is replayed against a retention of a minute over Speed. Only the waits scale.
 	Replay func(cfg *config.Config)
 	Speed  float64
-	// Known are the differences doze-kafka has from Apache Kafka that are
+	// Known are the differences doze-broker has from Apache Kafka that are
 	// written down beside the scenario and not fixed. A replay fails on a
 	// difference that is not here, and fails on an entry here that no longer
 	// differs, so the list cannot go stale.
@@ -68,10 +68,10 @@ type Scenario struct {
 	// credential of the same password before the script starts (targets.go).
 	Mechanisms []string
 	// NoReplay, when it says why, makes the scenario evidence only: it is
-	// recorded against Apache Kafka and not replayed against doze-kafka.
+	// recorded against Apache Kafka and not replayed against doze-broker.
 	NoReplay string
 	// Frozen, when it says why, keeps the recording as one observation: the scenario is
-	// still replayed against doze-kafka, but the recorder does not run it again, because
+	// still replayed against doze-broker, but the recorder does not run it again, because
 	// what Apache Kafka answers differs from run to run and conformance:stable would
 	// fail on it for ever. A claim that cites it says the same.
 	Frozen string
@@ -80,7 +80,7 @@ type Scenario struct {
 	Doze func(*config.Config)
 	// Image, when set, is the apache/kafka image the scenario is recorded against instead of KafkaImage: a scenario
 	// about versions Kafka 4 no longer serves is recorded from the last broker that served them. KafkaVersion is then the
-	// --kafka-version the replay starts doze-kafka with (0: the default, 4).
+	// --kafka-version the replay starts doze-broker with (0: the default, 4).
 	Image        string
 	KafkaVersion int
 }
@@ -129,7 +129,7 @@ type Recording struct {
 // version, and the steps that are not requests (restart, broker config).
 type Env struct {
 	target Target
-	speed  float64 // 1 against Kafka; Scenario.Speed against doze-kafka.
+	speed  float64 // 1 against Kafka; Scenario.Speed against doze-broker.
 	// settles is true against the real broker only: see DoUntil.
 	settles bool
 	asked   int // how many times a step was asked again (only ever against the real broker).
@@ -218,13 +218,13 @@ func (e *Env) Reconnect() {
 }
 
 // Wait sleeps d, divided by the scenario's speed when it is replayed against
-// doze-kafka. It is not a step: the answers that follow it are.
+// doze-broker. It is not a step: the answers that follow it are.
 func (e *Env) Wait(d time.Duration) {
 	time.Sleep(time.Duration(float64(d) / e.speed))
 }
 
 // CheckOffsets is a point of the script by which the real broker's offsets check has
-// run (KafkaEnv sets its interval well below the script's waits): against doze-kafka,
+// run (KafkaEnv sets its interval well below the script's waits): against doze-broker,
 // whose replay sets the interval long (Scenario.Replay), it runs the check now and
 // returns once it has. A scenario whose answers depend on whether a check ran between
 // two requests is then decided by the script, not by when a ticker fires. It is not a
@@ -298,7 +298,7 @@ func (e *Env) Steps() []Step { return e.steps }
 // Against the real broker, an answer that carries COORDINATOR_LOAD_IN_PROGRESS,
 // COORDINATOR_NOT_AVAILABLE or NOT_COORDINATOR is asked again (see DoUntil): a
 // script that has just made the first group of a fresh cluster is not about the
-// seconds Kafka takes to create its offsets topic. Against doze-kafka nothing is
+// seconds Kafka takes to create its offsets topic. Against doze-broker nothing is
 // ever asked twice.
 func (e *Env) Do(label string, req kmsg.Request, version int16) kmsg.Response {
 	return e.do(label, req, version, nil, false)
@@ -320,12 +320,12 @@ func (e *Env) DoFirst(label string, req kmsg.Request, version int16) kmsg.Respon
 // seconds, until done is true of the response, and only that last answer is
 // recorded.
 //
-// Against doze-kafka the request is sent once. A replay is the comparison of
-// doze-kafka's answer with the recorded one, and an answer that was asked for
+// Against doze-broker the request is sent once. A replay is the comparison of
+// doze-broker's answer with the recorded one, and an answer that was asked for
 // again until it came out right would compare equal whatever came before it: a
 // broker that answered NOT_COORDINATOR where Kafka's first answer was 0 would
 // pass. So the retries are the recorder's alone, they stand for "Kafka had not
-// finished", and doze-kafka, which has nothing to finish, is held to its first
+// finished", and doze-broker, which has nothing to finish, is held to its first
 // answer (TestAReplayNeverAsksTwice).
 func (e *Env) DoUntil(label string, req kmsg.Request, version int16, done func(kmsg.Response) bool) kmsg.Response {
 	return e.do(label, req, version, done, false)

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # The reference stack for the registry comparison: a real Kafka (apache/kafka, KRaft, one node) and Confluent's
-# cp-schema-registry 7.7.1 and 8.x in Docker, and doze-kafka with its registry beside them. Every port is in 40000-40099.
+# cp-schema-registry 7.7.1 and 8.x in Docker, and doze-broker with its registry beside them. Every port is in 40000-40099.
 #
-#   tools/registry-diff/stack.sh up [doze-kafka binary]   start all four (fresh state each time) and wait for them
-#   tools/registry-diff/stack.sh down                     stop them (containers by name, doze-kafka by its pid file)
-#   tools/registry-diff/stack.sh doze-restart [binary]    stop doze-kafka gracefully (TERM) and start it (or another build) on the same data
-#   tools/registry-diff/stack.sh doze-kill                kill doze-kafka (KILL) and start it on the same data
+#   tools/registry-diff/stack.sh up [doze-broker binary]   start all four (fresh state each time) and wait for them
+#   tools/registry-diff/stack.sh down                     stop them (containers by name, doze-broker by its pid file)
+#   tools/registry-diff/stack.sh doze-restart [binary]    stop doze-broker gracefully (TERM) and start it (or another build) on the same data
+#   tools/registry-diff/stack.sh doze-kill                kill doze-broker (KILL) and start it on the same data
 #
-# Ports: Kafka 40001 (host clients), Confluent 7.7.1 40081, Confluent 8.x 40082, doze-kafka broker 40010, its registry 40011,
+# Ports: Kafka 40001 (host clients), Confluent 7.7.1 40081, Confluent 8.x 40082, doze-broker broker 40010, its registry 40011,
 # its console 40012. The 8.x tag is CONFLUENT_8 (default 8.3.2). State lives in $REGDIFF_WORK (default
-# /tmp/doze-registry-diff); doze-kafka's log is $REGDIFF_WORK/doze.log.
+# /tmp/doze-registry-diff); doze-broker's log is $REGDIFF_WORK/doze.log.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -20,7 +20,7 @@ kafka=regdiff-kafka
 
 doze_bin() {
   if [ -n "${1:-}" ]; then echo "$1"; return; fi
-  echo "${CARGO_TARGET_DIR:-$root/target}/release/doze-kafka"
+  echo "${CARGO_TARGET_DIR:-$root/target}/release/doze-broker"
 }
 
 wait_http() { # url name
@@ -38,7 +38,7 @@ start_doze() {
   "$bin" --listen 127.0.0.1:40010 --data-dir "$work/doze-data" --schema-registry-addr 127.0.0.1:40011 \
     --console-addr 127.0.0.1:40012 >>"$work/doze.log" 2>&1 &
   echo $! >"$work/doze.pid"
-  wait_http http://127.0.0.1:40011/ "doze-kafka registry"
+  wait_http http://127.0.0.1:40011/ "doze-broker registry"
 }
 
 stop_doze() { # signal
@@ -94,5 +94,5 @@ case "${1:-}" in
   down) down ;;
   doze-restart) stop_doze TERM; [ -z "${2:-}" ] || echo "$2" >"$work/doze.bin"; start_doze ;;
   doze-kill) stop_doze KILL; start_doze ;;
-  *) echo "usage: $0 up [doze-kafka binary] | down | doze-restart | doze-kill" >&2; exit 2 ;;
+  *) echo "usage: $0 up [doze-broker binary] | down | doze-restart | doze-kill" >&2; exit 2 ;;
 esac

@@ -44,16 +44,16 @@ func init() {
 }
 
 // noClientMetrics is why the one scenario that changes a CLIENT_METRICS resource
-// under a client is recorded and not replayed: doze-kafka has no such resource and a
+// under a client is recorded and not replayed: doze-broker has no such resource and a
 // fixed subscription, so a subscription cannot change here.
 //
 // The scenarios that only need Kafka to use an interval are replayed: they define a
-// CLIENT_METRICS resource with the five seconds doze-kafka always uses, as their
-// first step (which doze-kafka refuses, a written-down difference), and from then on
+// CLIENT_METRICS resource with the five seconds doze-broker always uses, as their
+// first step (which doze-broker refuses, a written-down difference), and from then on
 // both brokers apply the same interval to the same requests in real time.
-const noClientMetrics = "doze-kafka has no CLIENT_METRICS resource, so a subscription cannot change"
+const noClientMetrics = "doze-broker has no CLIENT_METRICS resource, so a subscription cannot change"
 
-// dozeInterval is doze-kafka's push interval, which the replayed scenarios give Kafka.
+// dozeInterval is doze-broker's push interval, which the replayed scenarios give Kafka.
 const dozeInterval = 5 * time.Second
 
 // past is a wait of a whole interval and a little.
@@ -72,7 +72,7 @@ const (
 )
 
 // knownDefined is the difference of a scenario that defines the five-second
-// CLIENT_METRICS resource first: doze-kafka refuses the definition, and what it
+// CLIENT_METRICS resource first: doze-broker refuses the definition, and what it
 // subscribes a client to differs only in the temporality (the metrics and the
 // interval are then the same as Kafka's).
 func knownDefined(subscribeSteps ...string) []Known {
@@ -97,7 +97,7 @@ var (
 	knownTelemetryErrors   = knownSubscription("subscribe")
 	knownTelemetryRestart  = append(knownSubscription("subscribe"), knownSubscription("second-instance-asks-first")...)
 	knownTelemetryBinding  = knownSubscription("alice-1-subscribes")
-	// With the five-second resource defined, Kafka's subscription is doze-kafka's but
+	// With the five-second resource defined, Kafka's subscription is doze-broker's but
 	// for the temporality.
 	knownTelemetryInterval    = knownDefined("subscribe*")
 	knownTelemetrySpaced      = knownDefined("*")
@@ -210,7 +210,7 @@ func telemetryThrottle(e *Env) {
 }
 
 // telemetryInterval is the timing of the throttle, in real time against the five
-// seconds doze-kafka uses (Kafka is given the same with a CLIENT_METRICS resource),
+// seconds doze-broker uses (Kafka is given the same with a CLIENT_METRICS resource),
 // so it is replayed. Each question is asked of an instance of its own where that
 // saves a wait.
 func telemetryInterval(e *Env) {
@@ -390,10 +390,10 @@ func telemetryAskAgain(e *Env) {
 }
 
 // telemetryNoConsole sends the two calls to a broker that does not advertise them:
-// Apache Kafka with nothing configured, and doze-kafka without its console.
+// Apache Kafka with nothing configured, and doze-broker without its console.
 func telemetryNoConsole(e *Env) {
 	body := otlpGauge("org.apache.kafka.consumer.fetch-rate", 1)
-	// Nothing here depends on an answer: doze-kafka gives none.
+	// Nothing here depends on an answer: doze-broker gives none.
 	e.subscribe("subscribe-not-advertised", [16]byte{})
 	var stranger [16]byte
 	stranger[0], stranger[15] = 0x3c, 0xc3
@@ -523,7 +523,7 @@ func telemetryInstanceBinding(e *Env) {
 
 // telemetryInstanceBindingSpaced is the same with a wait of an interval wherever
 // the throttle would otherwise be the answer: what is left is whose instance it is.
-// The interval is doze-kafka's five seconds on both brokers, so it is replayed; a
+// The interval is doze-broker's five seconds on both brokers, so it is replayed; a
 // second instance (k) is worked on while the first (a) waits.
 func telemetryInstanceBindingSpaced(e *Env) {
 	body := otlpGauge("org.apache.kafka.consumer.fetch-rate", 1)
