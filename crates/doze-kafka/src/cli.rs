@@ -25,7 +25,8 @@ pub(crate) enum LogFormat {
 #[derive(Debug, Parser)]
 #[command(name = "doze-kafka", version = crate::VERSION, about)]
 pub(crate) struct Args {
-    /// Serve on this host:port.
+    /// Serve on this host:port. On 127.0.0.1 the same port of ::1 is served too, so that localhost works with every client
+    /// (not with an --advertised-host of its own).
     #[arg(long, default_value = "127.0.0.1:9092")]
     pub(crate) listen: SocketAddr,
     /// Host advertised to clients in Metadata (default: the address itself, or localhost for a wildcard).
