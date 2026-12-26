@@ -8,7 +8,6 @@ use kafka_broker::Broker;
 use kafka_storage::fs::Fs;
 use kafka_wire::messages::ApiKey;
 use kafka_wire::profile::Features;
-use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -16,20 +15,20 @@ use tokio_util::task::TaskTracker;
 use crate::Config;
 use crate::accept;
 use crate::connection::Context;
+use crate::listening;
 
 /// Starts servers.
 #[derive(Debug)]
 pub struct Server;
 
 impl Server {
-    /// Binds `config.listen` and starts accepting connections for `broker`. The same call serves the binary
-    /// and the tests.
+    /// Binds `config.listen` (and `[::1]` beside 127.0.0.1, see `listening`) and starts accepting connections for `broker`.
+    /// The same call serves the binary and the tests.
     ///
     /// # Errors
     /// The address cannot be bound.
     pub async fn bind<F: Fs>(config: Config, broker: Arc<Broker<F>>) -> io::Result<Running> {
-        let listener = TcpListener::bind(config.listen).await?;
-        let addr = listener.local_addr()?;
+        let (addr, doors) = listening::bind(&config).await?;
         let ctx = Arc::new(Context {
             listener: config.advertise(addr),
             profile: config.profile,
@@ -45,16 +44,20 @@ impl Server {
         let tls = config.tls.as_ref().map(crate::TlsConfig::acceptor);
         #[cfg(not(feature = "tls"))]
         let tls = ();
+        // Shared by the connection tasks (a build without TLS shares a `()`).
+        let tls: Arc<accept::Tls> = Arc::new(tls);
         let limit = Arc::new(Semaphore::new(config.max_connections));
         let (stop, tasks) = (CancellationToken::new(), TaskTracker::new());
-        tasks.spawn(accept::run(
-            listener,
-            ctx,
-            limit,
-            stop.clone(),
-            tasks.clone(),
-            tls,
-        ));
+        for door in doors {
+            tasks.spawn(accept::run(
+                door,
+                Arc::clone(&ctx),
+                Arc::clone(&limit),
+                stop.clone(),
+                tasks.clone(),
+                Arc::clone(&tls),
+            ));
+        }
         tasks.spawn(
             kafka_storage::pool::POOL
                 .trim_when_quiet(kafka_storage::pool::QUIET, stop.clone().cancelled_owned()),
@@ -91,7 +94,7 @@ pub struct Running {
 }
 
 impl Running {
-    /// The address it is listening on (the port that was chosen, if the configured one was 0).
+    /// The address it was asked to listen on (the port that was chosen, if the configured one was 0).
     #[must_use]
     pub fn local_addr(&self) -> SocketAddr {
         self.addr

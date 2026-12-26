@@ -10,6 +10,7 @@ mod extension;
 pub mod log;
 mod message;
 pub mod route;
+mod sign_in;
 pub mod text;
 
 use std::collections::HashMap;
@@ -21,6 +22,7 @@ use crate::registry::{Origin, Registry};
 use log::{LoggedRequest, MAX_REQUEST_URL, RequestLog};
 pub use message::{Auth, Body, Options, Request, Response};
 use route::{Captures, Miss, Route};
+pub use sign_in::{SignIn, Slow};
 
 /// What Confluent's registry answers with, and what its clients send.
 pub const CONTENT_TYPE: &str = "application/vnd.schemaregistry.v1+json";
@@ -32,14 +34,6 @@ pub const MAX_SETTING_BODY: usize = 64 << 10;
 
 /// The longest User-Agent a version keeps.
 const MAX_AGENT_LEN: usize = 256;
-
-/// Failed sign-ins from one address are answered at once up to this many in a row; after that each waits
-/// [`FAILURE_STEP`] longer than the last, up to [`MAX_FAILURE_WAIT`]. A success clears the count.
-const FREE_FAILURES: u32 = 5;
-const FAILURE_STEP: Duration = Duration::from_millis(100);
-const MAX_FAILURE_WAIT: Duration = Duration::from_secs(2);
-/// Addresses remembered; past this the counts start again.
-const MAX_FAIL_ADDRS: usize = 4096;
 
 /// The most a request to `path` may bring.
 #[must_use]
@@ -277,34 +271,6 @@ impl Api {
             | Route::DozeResolved
             | Route::DozeCheck => self.extension(route, call),
             _ => confluent::answer(&self.registry, route, call),
-        }
-    }
-
-    /// The user a request signed in as (`""` with no authentication), or the 401 that refuses it.
-    fn sign_in(&self, req: &Request) -> Result<String, Response> {
-        let creds = req.authorization.as_deref().and_then(text::basic);
-        let Some(auth) = &self.options.auth else {
-            return Ok(creds.map(|(u, _)| u).unwrap_or_default());
-        };
-        let mut fails = self.fails.lock().unwrap_or_else(PoisonError::into_inner);
-        match creds {
-            Some((user, pass)) if auth(&user, &pass) => {
-                fails.remove(&req.peer);
-                Ok(user)
-            }
-            _ => {
-                if fails.len() >= MAX_FAIL_ADDRS {
-                    fails.clear();
-                }
-                let n = fails.entry(req.peer.clone()).or_default();
-                *n = n.saturating_add(1);
-                let mut resp = Response::error(&RegistryError::http(401, "Unauthorized"));
-                resp.challenge = true;
-                resp.delay = n.checked_sub(FREE_FAILURES).map_or(Duration::ZERO, |over| {
-                    (FAILURE_STEP * over).min(MAX_FAILURE_WAIT)
-                });
-                Err(resp)
-            }
         }
     }
 

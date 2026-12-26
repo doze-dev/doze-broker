@@ -13,7 +13,7 @@ use kafka_protocol::messages::{
 };
 
 /// A SCRAM-SHA-256 login as `user`: the error code of the first and of the second token.
-fn log_in(s: &mut TcpStream, user: &str, password: &str) -> (i16, i16) {
+pub(super) fn log_in(s: &mut TcpStream, user: &str, password: &str) -> (i16, i16) {
     let mut hs = SaslHandshakeRequest::default();
     hs.mechanism = StrBytes::from_static_str("SCRAM-SHA-256");
     let said: SaslHandshakeResponse = call(s, ApiKey::SaslHandshake, 1, &hs);
@@ -31,7 +31,7 @@ fn log_in(s: &mut TcpStream, user: &str, password: &str) -> (i16, i16) {
 }
 
 /// The request that makes `user`: the client sends the salted password, the broker never sees the password.
-fn make_user(user: &str, password: &str) -> AlterUserScramCredentialsRequest {
+pub(super) fn make_user(user: &str, password: &str) -> AlterUserScramCredentialsRequest {
     let salt = format!("salt-of-{user}").into_bytes();
     let iterations = std::num::NonZeroU32::new(4096).unwrap();
     let mut up = ScramCredentialUpsertion::default();

@@ -24,6 +24,8 @@ pub struct Request {
     pub query: String,
     pub host: String,
     pub authorization: Option<String>,
+    /// Whether its credentials were found right, when the server has already looked ([`super::Api::slow_sign_in`]).
+    pub signed_in: Option<bool>,
     pub content_type: Option<String>,
     /// The `Accept` header: which of the registry's types the answer is sent as (none acceptable is 406).
     pub accept: Option<String>,
@@ -46,6 +48,7 @@ impl Request {
             query: query.to_owned(),
             host: "127.0.0.1:8081".to_owned(),
             authorization: None,
+            signed_in: None,
             content_type: None,
             accept: None,
             user_agent: String::new(),
@@ -133,7 +136,7 @@ impl Response {
 }
 
 /// Checks a user and password: the broker's SASL users.
-pub type Auth = Arc<dyn Fn(&str, &str) -> bool + Send + Sync>;
+pub type Auth = Arc<dyn super::SignIn>;
 
 /// How the API is served.
 #[derive(Clone, Default)]
