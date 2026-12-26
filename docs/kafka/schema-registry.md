@@ -1,9 +1,16 @@
 # Schema registry
 
 The full build serves a schema registry on `http://127.0.0.1:8081`. It speaks Confluent's Schema Registry API, so
-Confluent's serialisers and console tools work against it as they are: set `schema.registry.url` and nothing else.
+Confluent's serialisers and console tools work with it as they are.
 
-Register a schema:
+A Java producer, for example, needs Confluent's `kafka-avro-serializer` on its class path and two settings:
+
+```properties
+value.serializer=io.confluent.kafka.serializers.KafkaAvroSerializer
+schema.registry.url=http://127.0.0.1:8081
+```
+
+It registers the schema by itself when it first writes. To do that by hand:
 
 ```console
 $ curl -s -X POST http://127.0.0.1:8081/subjects/orders-value/versions \

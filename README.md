@@ -4,11 +4,14 @@
 
 A Kafka-compatible broker for your laptop. It is one program with no JVM and nothing to configure: start it, point any
 Kafka client at `127.0.0.1:9092`, and your topics, consumer groups and transactions work as they do in production. It
-starts in under a tenth of a second and keeps its data on disk. Idle, it takes 5 to 10 MB of memory.
+starts in under a tenth of a second and keeps its data on disk. The download is 2.6 MB, and takes [4.3 MB of
+memory](docs/kafka/benchmarks.md) while idle.
 
 It is for development and tests. There is one node and no replication, so do not run production on it.
 
 ![A topic in the web console: its records, partitions, size on disk and consumers](docs/kafka/console.webp)
+
+*The web console, which is in the full build.*
 
 ## Install
 
@@ -26,10 +29,11 @@ cd doze-broker_0.2.10_darwin_arm64
 2026-12-26T06:59:22.123923Z  INFO doze_kafka::run: listening addr=127.0.0.1:9092
 ```
 
-There are archives for Linux (`linux_amd64`, `linux_arm64`) and Windows (`windows_amd64.zip`) too.
+There are archives for Linux (`linux_amd64`, `linux_arm64`) and Windows (`windows_amd64.zip`) too. The other pages say
+`doze-kafka` without a path: move the program to a folder on your `PATH`, or keep writing `./doze-kafka`.
 
-The download is the broker alone. The web console in the picture, the schema registry and TLS are in the full build,
-which you get in one of two ways:
+The download is the broker alone. The web console, the schema registry and TLS are in the full build, which you get in
+one of two ways:
 
 - [doze](https://github.com/doze-dev/doze) runs it for you when your project's `doze.hcl` has a `kafka` module. See
   [Kafka in a project](https://doze-dev.com/docs/kafka/in-a-project/).
@@ -53,7 +57,7 @@ broker with Ctrl-C and start it again.
 
 ## Read on
 
-- [Running it](docs/kafka/running.md): containers, older Kafka versions, the flags people change
+- [Running it](docs/kafka/running.md): your app, tests and CI, containers, the flags people change
 - [What it supports](docs/kafka/compatibility.md), and where it differs from Apache Kafka
 - [How it works](docs/architecture.md)
 - [Every page](docs/README.md)

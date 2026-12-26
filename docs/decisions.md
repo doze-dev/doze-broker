@@ -5,17 +5,16 @@ ratios seriously and the absolute numbers less so.
 
 ## `acks=all` is answered before the flush
 
-The record is written to the file, and the flush follows within half a second. A single Kafka broker does the same, and
-Java producers ask for `acks=all` by default, so this is the usual case. Kafka's own performance tool wrote about
-250,000 records of 1 KB a second to a broker as it starts, and 95,000 to 125,000 with a flush before each answer.
+A single Kafka broker does the same, and Java producers ask for `acks=all` by default, so a flush for every answer would
+slow down nearly everybody. With Kafka's own performance tool, one producer wrote two to three times as fast without it.
 `--fsync-on-ack` is there for whoever wants the guarantee. Transaction markers are the exception: they are always
 flushed first, because a commit must not be half forgotten.
 
 ## A flush on macOS is `fsync`, not `F_FULLFSYNC`
 
-Rust's `sync_all` asks the drive to empty its cache on macOS. That takes milliseconds, and every other program's writes
-wait for it. A developer would notice their whole machine slowing down. `fsync` survives a crash of the broker and of
-macOS, but not every power cut. Linux has no such choice to make: its `fsync` is already the full flush.
+On macOS, Rust's `sync_all` makes the drive empty its cache. That takes milliseconds, and every other program's writes
+wait for it, so the whole machine would feel slower. The price of plain `fsync` is that a power cut can lose what was in
+that cache. On Linux `fsync` is already the full flush.
 
 ## Offsets and transactions are in a database
 
@@ -42,9 +41,9 @@ write limit is not higher because two busy partitions could then hold up both wo
 
 ## Large buffers are kept and used again
 
-macOS keeps large blocks of memory a program frees. After producing 200 MB in 1 MB requests the broker sat at 200 MB,
-nearly all of it empty. A shelf of buffers, handed out again and emptied after a quiet minute, brought that to about 23
-MB. Another allocator (jemalloc, mimalloc) got to 43 MB and would have added a C dependency.
+On macOS, large blocks a program frees still count as its memory. A broker that had just taken 200 MB in 1 MB requests
+stayed at 200 MB. So the broker keeps a few large buffers, uses them again, and lets them go after a quiet minute: about
+23 MB in the same test. Another allocator (jemalloc, mimalloc) got to 43 MB and would have added a C dependency.
 
 ## No `sendfile`
 

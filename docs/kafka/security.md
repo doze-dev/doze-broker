@@ -27,10 +27,11 @@ sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule require
 `--sasl-user name:password` and the variable `DOZE_KAFKA_SASL_USERS` do the same as the file, but a password on the
 command line shows in `ps`.
 
-You can also add users while the broker runs, with Kafka's tools. Save the properties above as `admin.properties`:
+You can also add users while the broker runs, with the scripts in the `bin` folder of a [Kafka
+download](https://kafka.apache.org/downloads). They need Java. Save the properties above as `admin.properties`:
 
 ```console
-$ kafka-configs.sh --bootstrap-server localhost:9092 --command-config admin.properties \
+$ kafka-configs.sh --bootstrap-server 127.0.0.1:9092 --command-config admin.properties \
     --alter --entity-type users --entity-name dave --add-config 'SCRAM-SHA-256=[password=dave-secret]'
 Completed updating config for user dave.
 ```
@@ -48,7 +49,7 @@ no user anywhere is an error at start.
 So `app` can log in and is refused:
 
 ```console
-$ echo hello | kcat -b localhost:9092 -X security.protocol=SASL_PLAINTEXT -X sasl.mechanism=SCRAM-SHA-256 \
+$ echo hello | kcat -b 127.0.0.1:9092 -X security.protocol=SASL_PLAINTEXT -X sasl.mechanism=SCRAM-SHA-256 \
     -X sasl.username=app -X sasl.password=app-secret -t orders -P
 % Delivery failed for message: Broker: Topic authorization failed
 ```
@@ -56,7 +57,7 @@ $ echo hello | kcat -b localhost:9092 -X security.protocol=SASL_PLAINTEXT -X sas
 Allow it to write to and read from `orders`:
 
 ```console
-$ kafka-acls.sh --bootstrap-server localhost:9092 --command-config admin.properties \
+$ kafka-acls.sh --bootstrap-server 127.0.0.1:9092 --command-config admin.properties \
     --add --allow-principal User:app --producer --consumer --group warehouse --topic orders
 Adding ACLs for resource `ResourcePattern(resourceType=TOPIC, name=orders, patternType=LITERAL)`:
  	(principal=User:app, host=*, operation=DESCRIBE, permissionType=ALLOW)
@@ -70,7 +71,8 @@ Adding ACLs for resource `ResourcePattern(resourceType=GROUP, name=warehouse, pa
 
 ACLs follow Kafka's rules: a super user is always allowed, then a deny wins over an allow, then the default applies.
 They cover topics, groups, the cluster and transactional ids, by exact name or by prefix. The console's **Access** page
-edits them too. A client that has not logged in is `User:ANONYMOUS`.
+makes and deletes them too, without Kafka's tools or Java. It lists users but cannot add one. A client that has not
+logged in is `User:ANONYMOUS`.
 
 **The default differs from Kafka's.** Without `--acl-default deny`, whatever no ACL covers is allowed. With logins on,
 that means every user who can log in may do everything, adding users included. Only a super user's own password is out
@@ -91,7 +93,7 @@ doze-kafka --tls-cert cert.pem --tls-key key.pem
 Every Kafka client must now use TLS (1.2 or 1.3) and trust the certificate:
 
 ```sh
-kcat -b localhost:9092 -X security.protocol=SSL -X ssl.ca.location=cert.pem -L
+kcat -b 127.0.0.1:9092 -X security.protocol=SSL -X ssl.ca.location=cert.pem -L
 ```
 
 For Java and Kafka's tools:

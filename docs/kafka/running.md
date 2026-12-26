@@ -1,20 +1,71 @@
 # Running it
 
 ```sh
-./doze-kafka
+doze-kafka
 ```
 
-The broker listens on `127.0.0.1:9092` and keeps everything in `./data`. Give any Kafka client that address:
-
-```properties
-bootstrap.servers=127.0.0.1:9092
-```
+The broker listens on `127.0.0.1:9092` and keeps everything in `./data`. Give any Kafka client that address. Write
+`127.0.0.1` and not `localhost`: up to 0.2.10 the broker listens on IPv4 only, and some clients, kcat among them, may
+try IPv6 and give up.
 
 A topic is made, with one partition, the first time a client asks for it. If you would rather have a missing topic be an
 error, as it is on most shared clusters, start with `--auto-create-topics=false`.
 
-Ctrl-C or SIGTERM stops the broker. `kill -9` is safe too: nothing it had acknowledged is lost ([Data and
-durability](data.md)).
+Ctrl-C or SIGTERM stops the broker.
+
+## A consumer
+
+This Java program, with `org.apache.kafka:kafka-clients` on its class path, joins the group `warehouse` and prints what
+is in `orders`:
+
+```java
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.serialization.StringDeserializer;
+
+public class Warehouse {
+    public static void main(String[] args) {
+        var config = Map.<String, Object>of(
+            "bootstrap.servers", "127.0.0.1:9092",
+            "group.id", "warehouse",
+            "auto.offset.reset", "earliest");
+        try (var consumer = new KafkaConsumer<>(config, new StringDeserializer(), new StringDeserializer())) {
+            consumer.subscribe(List.of("orders"));
+            while (true) {
+                for (var order : consumer.poll(Duration.ofSeconds(1))) {
+                    System.out.println(order.key() + " " + order.value());
+                }
+            }
+        }
+    }
+}
+```
+
+Start it twice and the two share the topic's partitions, as in production. A topic made on first use has only one, so
+give it more (`--default-partitions 3`) to see both at work. `kcat -b 127.0.0.1:9092 -G warehouse orders` joins the same
+group from a terminal.
+
+## In tests and CI
+
+Give each run a broker of its own: port 0 takes a free port, and an empty folder means no topics from last time.
+
+```sh
+dir=$(mktemp -d)
+doze-kafka --listen 127.0.0.1:0 --data-dir "$dir/data" 2> "$dir/log" &
+broker=$!
+until grep -q 'run: listening addr=' "$dir/log"; do kill -0 $broker || exit 1; sleep 0.1; done
+export BOOTSTRAP_SERVERS=$(sed -n 's/.*run: listening addr=//p' "$dir/log")
+
+# run your tests here
+
+kill $broker; wait $broker
+rm -r "$dir"
+```
+
+On a Linux runner, fetch the `linux_amd64` archive first, as in the [README](../../README.md#install). With the full
+build, add `--console=false --schema-registry=false`, or the console takes port 9093.
 
 ## Two builds
 
@@ -29,17 +80,9 @@ durability](data.md)).
 The download accepts the console and registry flags, warns, and carries on without them, so one command line works with
 both builds. It refuses the TLS flags: a broker you asked to encrypt should not start in the clear.
 
-You get the full build through [doze](https://github.com/doze-dev/doze), or by compiling it. For that you need Rust
-(`rustup` picks the version in `rust-toolchain.toml`) and a C compiler:
-
-```sh
-git clone https://github.com/doze-dev/doze-broker && cd doze-broker
-cargo build --release -p doze-kafka
-./target/release/doze-kafka
-```
-
-Add `--no-default-features` for the same broker as the download. A program you compile yourself reports its version as
-`0.0.0`.
+You get the full build through [doze](https://github.com/doze-dev/doze), or by compiling it with Rust and a C compiler:
+`cargo build --release -p doze-kafka` in a clone leaves it in `target/release`. Add `--no-default-features` for the same
+broker as the download. A program you compile yourself reports its version as `0.0.0`.
 
 ## The download on each system
 
@@ -50,14 +93,7 @@ flag.
 **Windows.** Unzip and run `.\doze-kafka.exe`. It is not code-signed, so SmartScreen may stop it the first time: choose
 **More info**, then **Run anyway**.
 
-**Checking the archive.** `checksums.txt` sits beside the archives on the release page. With both in one folder:
-
-```console
-$ shasum -a 256 -c checksums.txt --ignore-missing
-doze-broker_0.2.10_darwin_arm64.tar.gz: OK
-```
-
-In PowerShell, compare `Get-FileHash <archive>` with its line in the file.
+The read-me in the archive says how to check it against the checksums.
 
 ## From a container or another machine
 
@@ -81,25 +117,24 @@ Metadata for all topics (from broker -1: 127.0.0.1:9092/bootstrap):
  0 topics:
 ```
 
-Every client gets the same address, so with this setting a program on the machine itself must be able to resolve
-`host.docker.internal` too.
+On Linux the name does not exist in a container until you ask for it:
+`docker run --add-host=host.docker.internal:host-gateway …`.
+
+Every client gets the same address, programs on the machine itself included. If `ping host.docker.internal` finds
+nothing there, add the line `127.0.0.1 host.docker.internal` to the machine's `/etc/hosts`.
 
 `0.0.0.0` also lets other machines on your network connect. Read [Security](security.md) first.
 
 ## As an older Kafka
 
-`--kafka-version` makes the broker answer as an earlier release does, which helps when production is not on Kafka 4 or
-when a client is old:
+`--kafka-version 3`, `2` or `1` makes the broker answer as Kafka 3.9, 2.8 or 1.1, which helps when production is not on
+Kafka 4 or when a client is old. [Compatibility](compatibility.md#which-kafka-it-stands-for) says what each one changes.
 
-| `--kafka-version` | Answers as |
-|---|---|
-| `4` (default) | Kafka 4.4 |
-| `3` | Kafka 3.9 |
-| `2` | Kafka 2.8 |
-| `1` | Kafka 1.1 |
+## Upgrading
 
-[Compatibility](compatibility.md#which-kafka-it-stands-for) says what each one changes. Clients from before Kafka 0.11
-write an older message format, and need `3` or lower.
+Stop the broker, replace the program, start it on the same folder. Topics, records and committed offsets are still
+there. If you may want to go back, copy the data folder first, while the broker is stopped: a newer version may write
+something an older one cannot read.
 
 ## Flags people change
 

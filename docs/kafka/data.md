@@ -25,10 +25,9 @@ runs the broker.
 
 ## After a stop
 
-A clean stop leaves a file that vouches for every partition it closed, and the next start trusts them. After a crash
-there is no such file. The first time each partition is used, the broker reads its last segment, checks every batch, and
-cuts the log at the first one that is not whole. If only the broker crashed, what is cut is at most a write nobody was
-told about. If the machine did, it can be part of the last half second.
+A clean stop leaves a file that vouches for every partition it closed, and the next start trusts them. After a crash the
+file is missing, so the broker checks the newest records of each partition the first time it is used. If it finds one
+that is damaged, it removes that one and what follows.
 
 Consumer groups keep their committed offsets across a restart. Their members have to join again, which clients do by
 themselves.
@@ -67,14 +66,19 @@ Kafka's internal topics, `__consumer_offsets` and the like, do not exist here. W
 By default nothing is: a topic keeps its records until you delete them.
 
 - **Retention.** Set `retention.ms` or `retention.bytes` on a topic, or `--retention-ms` and `--retention-bytes` for all
-  topics that have none of their own. The broker looks every 5 minutes and deletes whole segments, oldest first.
+  topics that have none of their own. The broker looks every 5 minutes and deletes whole segments, oldest first. A
+  partition may therefore hold up to one segment more than `retention.bytes`. Age is counted from the records' own
+  timestamps, so old records you import today can be gone at the next look.
 - **Compaction.** With `cleanup.policy=compact` a topic keeps the newest record of each key. The broker looks every 15
-  seconds.
+  seconds, but never at the newest segment, so a small topic keeps its duplicates. To watch it work, set
+  `segment.ms=1000` on the topic: a write more than a second later starts a new segment, and the older ones are
+  compacted.
 - **Committed offsets** go 7 days after their group lost its last member (`--offsets-retention`).
 
 ## Freeing the disk
 
-The console's **Data** page shows what uses the disk and can empty topics while the broker runs. From the command line:
+The console's **Data** page shows what uses the disk and can empty topics while the broker runs. From the command line,
+with the broker stopped and the full build:
 
 ```console
 $ doze-kafka data
@@ -91,7 +95,8 @@ orders  191 B   0.0%           1         1  UNBOUNDED
 …
 ```
 
-`data` works at any time. The next two need the broker stopped:
+The download leaves out the free space and the schemas. While the broker runs you see only the files and their sizes.
+The next two commands refuse until it is stopped:
 
 ```console
 $ doze-kafka data empty --topic orders

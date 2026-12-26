@@ -9,7 +9,7 @@ sent just before it got an error.
 | whether something needs attention: a transaction close to its timeout, a partition offline, a full disk | **Home** |
 | what your app is sending, request by request, and what it was told | **Live** |
 | what is being written to a topic right now | **Live tail** |
-| what is in a topic. Read from an offset or a time, search by key, write a record | **Topics**, then **Messages** |
+| what is in a topic, from an offset, a time or a key | **Topics**, then **Messages** |
 | who is behind, and by how much | **Groups**, then **Lag** |
 | why a group rebalanced | **Groups**, then **Story** |
 | which segments a partition has, and when they will go | a topic's **Log** tab |
@@ -21,9 +21,9 @@ sent just before it got an error.
 ⌘K (Ctrl-K elsewhere) jumps to any page, topic or group. It also finds **Connect an app**, which has the settings for
 common clients with this broker's address filled in.
 
-You can change things here as well: create and delete topics, add partitions, delete records, reset a group's offsets
-(you see where each partition would move before you say yes), and edit ACLs, quotas and settings. A change is made the
-way a client's would be, and refused in the same words.
+You can change things here as well: write a record, create and delete topics, add partitions, delete records, reset a
+group's offsets (you see where each partition would move before you say yes), and edit ACLs, quotas and settings. A
+change is made the way a client's would be, and refused in the same words.
 
 ## Live
 

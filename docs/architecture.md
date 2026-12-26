@@ -1,7 +1,7 @@
 # Architecture
 
-doze-broker is one process, and one crate for each job in it. This page follows a record through that process, then says
-what is kept in memory, what a crash does, and what was left out.
+The whole broker is one process. This page follows a record through it, then says what is kept in memory, what a crash
+does, and what was left out.
 
 ```mermaid
 flowchart LR
@@ -47,9 +47,9 @@ The exception is a topic with a `compression.type` of its own, whose batches are
 
 A consumer asks for `orders` from offset 40.
 
-Reading does not involve the writer. The handler finds the segment by its name, and the place in it from the `.index`
-file, which has an entry for every 4 KiB of log. A consumer that keeps up needs neither, because each segment remembers
-where its last read stopped. The bytes go from the file to the socket as they are, still compressed.
+The handler reads the file itself, without asking the writer. The segment's name says which offsets it holds, and its
+`.index` file says where to start reading, to within 4 KiB. A consumer that keeps up needs no lookup, because the broker
+remembers where the last read stopped. The records go to the socket as they are in the file, still compressed.
 
 If there is nothing new, the request waits. The handler starts watching the partition *before* it looks, so a record
 written in between wakes it. It answers when there is enough data or the client's `max.wait.ms` is up. A quiet consumer
@@ -81,8 +81,8 @@ decisions that were not carried out and finishes them. Each step may be done twi
 - The metadata, except committed offsets, which are read from `meta.redb` when somebody asks.
 - For each open partition: its list of segments, the last five batches of each producer, and which transactions are open
   or were aborted. The indexes stay on disk.
-- For each connection: an 8 KiB read buffer. Large requests and reads borrow bigger buffers from a shared shelf, which
-  is emptied after a quiet minute.
+- For each connection: a read buffer of 8 KiB, which grows with the requests and is cut back once it passes 64 KiB.
+  Large requests and reads borrow bigger buffers from a shared shelf, which is emptied after a quiet minute.
 - The console's last 2,000 requests, in 1 MiB at most.
 
 Records are not in this list. The operating system caches the files, and a second cache here would hold the same bytes
@@ -94,20 +94,18 @@ plus a few short-lived ones for flushes and other calls that wait for the disk.
 
 ## What a crash does
 
-When the *process* dies, the operating system still holds everything that was written, so every acknowledged record is
-there after a restart. When the *machine* dies, up to half a second of writes may be missing or half there.
+[Data and durability](kafka/data.md) says what a crash can lose. This is how the broker gets back to a sound log.
 
-A clean stop leaves a file saying which partitions were closed properly, and the first thing a start does is remove it.
-So if the file is missing, the last run crashed. A partition the file does not vouch for is checked when it is first
-opened: the last segment is read from the beginning, the log is cut at the first batch whose checksum is wrong, and the
-index is made again. Earlier segments need no check, because a new segment is started only after the old one was
-flushed.
+A clean stop writes a file that names the partitions it closed, and the next start reads it and removes it. After a
+crash there is none. A partition that is not named is checked when it is first opened: the broker reads its last segment
+from the beginning, cuts it at the first batch whose checksum is wrong, and makes the index again. The segments before
+it were flushed when they were finished, so they are not read.
 
 The broker then reads the end of the log, at least 16 MiB of it, to learn again which batches each producer wrote last.
 A producer that retries across the crash is recognised, and its batch is not written twice.
 
-If a flush fails, the partition stops taking writes. Trying again can look like success while the data is gone, because
-some systems drop the unwritten pages after reporting the error once. A restart reads what is really in the file.
+If a flush fails, the partition stops taking writes until a restart, which reads what is really in the file. Flushing
+again would prove nothing: some systems report the error once and drop the data.
 
 These rules are tested on a simulated disk (`doze_fs`), which can fail at any file operation or lose power and forget
 whatever was not flushed. The tests run random workloads on it, crash it, and compare what is left with what was

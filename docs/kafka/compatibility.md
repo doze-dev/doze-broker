@@ -1,8 +1,7 @@
 # Compatibility
 
-Your client should not notice that it is not talking to Apache Kafka: doze-broker offers the same APIs at the same
-versions, with the same error codes. It shares no code with Kafka. This page lists what it serves, and every difference
-we know of.
+doze-broker offers Kafka's client APIs at the same versions, and answers with the same error codes. It shares no code
+with Kafka. This page lists what it serves, and every difference we know of.
 
 ## Which Kafka it stands for
 
@@ -15,8 +14,8 @@ we know of.
 | `2` | Kafka 2.8 | Confluent Platform 6.2.15 (Kafka 2.8) |
 | `1` | Kafka 1.1 | Confluent Platform 4.1.4 (Kafka 1.1.1) |
 
-At each version the broker offers what a real broker of that release offered when we recorded it, and a test compares
-the two lists. The SASL APIs appear only when logins are on. What else changes with the version:
+At each version the broker offers the client APIs a real broker of that release offered when we recorded it, and a test
+compares the two lists. The SASL APIs appear only when logins are on. What else changes with the version:
 
 - **The new consumer group protocol (KIP-848)** works at `4` only. At `3` its heartbeat is listed and answered
   UNSUPPORTED_VERSION, as Kafka 3.9 does unless told otherwise.
@@ -64,14 +63,13 @@ Two-phase commit (KIP-939) is there to try: `--unstable-api-versions` offers Ini
   UNKNOWN_MEMBER_ID and joins again, so you see one rebalance.
 - **Feature levels are fixed** by `--kafka-version`. UpdateFeatures checks a request as Kafka does and refuses any
   change with INVALID_UPDATE_VERSION.
-- **An idempotent producer is remembered for at least the last 16 MiB of a partition.** That matters after a restart, or
-  after a partition was closed for being idle, because the broker then learns its producers again from the end of the
-  log. A retry of a batch further back would be written twice, or answered OUT_OF_ORDER_SEQUENCE_NUMBER in a
-  transaction. A producer gives up on a batch after two minutes by default, so it takes more than 16 MiB written to one
-  partition in that time. Kafka keeps snapshots and has no such limit.
-- **`segment.ms` runs on the broker's clock**, from when a segment got its first batch, where Kafka uses the batch's
-  timestamp. When a partition is opened again the count starts from its last write. A topic written to now and then may
-  therefore start new segments only when `segment.bytes` is reached, and retention and compaction wait for that.
+- **After a restart, retries are recognised only in the last 16 MiB of a partition.** An idempotent producer that sends
+  an older batch again has it written twice (in a transaction it gets OUT_OF_ORDER_SEQUENCE_NUMBER). This needs more
+  than 16 MiB written to the partition between the first try and the retry. The same holds after a partition was closed
+  for being idle. Kafka keeps snapshots and has no such limit.
+- **`segment.ms` counts from when a segment got its first batch, by the broker's clock.** Kafka counts from the batch's
+  timestamp. Here the count also starts again, from the last write, when a partition is opened after a restart or a
+  quiet spell. A topic with few writes may keep one segment for longer than you set.
 
 ## Topic configs
 

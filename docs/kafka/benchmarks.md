@@ -41,6 +41,9 @@ Most of a new group's wait is a setting: Kafka's quickstart holds the first reba
 (`group.initial.rebalance.delay.ms`), and doze-broker for 0.2 s. Both answer `acks=all` when the write is in the page
 cache, not when it is on the disk.
 
+`acks=all` is the faster of the two on both brokers because of the client. With `acks=1` it turns its idempotent mode
+off, and then has one request under way at a time instead of up to five.
+
 Not everything favours doze-broker: creating 3,000 partitions took 232 ms against Kafka's 80 ms.
 
 ## Run it yourself

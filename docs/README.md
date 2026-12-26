@@ -4,7 +4,7 @@ Using it:
 
 | Page | |
 |---|---|
-| [Running it](kafka/running.md) | the two builds, connecting from a container, older Kafka versions, the flags people change |
+| [Running it](kafka/running.md) | the two builds, a first consumer, tests and CI, containers, upgrading, the flags people change |
 | [The console](kafka/console.md) | the web console, and the Lab, where you make the broker slow or make it fail on purpose |
 | [Schema registry](kafka/schema-registry.md) | Avro, Protobuf and JSON Schema for Confluent's serialisers |
 | [Security](kafka/security.md) | logins, ACLs, TLS, and what is open by default |

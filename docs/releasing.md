@@ -75,7 +75,6 @@ SHA-256 in `mac-build.json`, and signs that.
 later jobs use the very files it checked. The archives are uploaded before the index that names them, so the registry
 never sees a version whose files are missing.
 
-This leaves one thing on trust. GitHub did not see the macOS build and says so in the run's summary: the signature is a
-maintainer's word that the files came from the tag. Someone who can push tags or edit releases here cannot get a macOS
-file of their own through the workflow without the key. They could put files on the `kafka` release by hand, and the
-registry would sign what its index says, so write access to this repository has to be given with care.
+GitHub did not see the macOS build. The signature is a maintainer's word that the files came from the tag, and the run's
+summary says so. Nobody can get another macOS file through the workflow without the key. But whoever has write access
+can put files on the `kafka` release by hand, and the registry would sign them, so give that access with care.
