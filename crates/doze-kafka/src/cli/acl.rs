@@ -29,8 +29,8 @@ impl FromStr for AclDefault {
     }
 }
 
-/// The super users: each flag is one principal or a list, each written `Type:name`. The separator is a comma (the Go
-/// edition's) or a semicolon (Kafka's `super.users`): taken as one principal, `User:a;User:b` would name a user
+/// The super users: each flag is one principal or a list, each written `Type:name`. The separator is a comma
+/// or a semicolon (Kafka's `super.users`): taken as one principal, `User:a;User:b` would name a user
 /// called `a;User:b` and leave nobody a super user.
 pub(super) fn super_users(flags: &[String]) -> Result<BTreeSet<String>> {
     let mut out = BTreeSet::new();

@@ -1,7 +1,6 @@
 //! The little Kafka client the module face speaks to its own broker with: one connection to the main backend, requests
 //! sent one at a time. The broker is a single node, so nothing here follows the addresses Metadata advertises (they are
-//! the client-facing ones, which only doze's proxy serves): every request goes down the one connection, as the Go
-//! module's dialer did.
+//! the client-facing ones, which only doze's proxy serves): every request goes down the one connection.
 //!
 //! The versions are fixed, each one inside what every Kafka major the broker can stand for (1 to 4) offers
 //! (`kafka-wire`'s `api.rs` table), so the module needs no ApiVersions round before it can talk.

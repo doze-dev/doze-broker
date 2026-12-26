@@ -5,7 +5,7 @@
 //! When every step of a full run passes, the tree it checked is stamped (`stamp.rs`): `.githooks/pre-push` lets a commit
 //! of that tree through. `--quick` skips the tests, so it stamps nothing.
 //!
-//! One cargo at a time and few jobs: a loaded machine gave false failures before (see the PLAN log).
+//! One cargo at a time and few jobs: a loaded machine gave false failures before.
 //! `GATES_JOBS` sets the job count (default 4). Run it under `nice -n 19`.
 
 use std::path::Path;

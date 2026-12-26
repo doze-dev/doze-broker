@@ -1,9 +1,9 @@
-//! The module face of doze-kafka against the Go kafka module, driven as doze drives it: the binary started as
+//! The module face of doze-kafka against the module written in Go that came before it, driven as doze drives it: the binary started as
 //! `kafka-plugin` by the host, over module protocol 2, and the core's boot sequence from `doze-module-test`.
 //!
 //! - against the Go kafka module's recorded answers (`tools/module-oracle/kafka`): every case differs only as listed;
 //! - the published example and the Market example's block boot on the broker and converge;
-//! - better than Go, each on the running broker: converge raises partitions and sets changed configs, and never
+//! - on the running broker: converge raises partitions and sets changed configs, and never
 //!   removes; the console's numbers, produce and tail; a sleep and a wake keep the data.
 //!
 //! The default build (module and console) is the one doze ships as its kafka module, and the one these run on.
@@ -195,7 +195,7 @@ fn same_as_go(d: &oracle::Difference, registry: bool) {
     // The registry: Go served one on its own socket; the module plans one once the broker has it.
     want.registry = want.registry && registry;
     assert_eq!(want, rust_meaning(rust["args"].as_array().unwrap()), "{id}");
-    // Ready: Go's broker listened on a socket; this one listens on TCP (D13), and ready is that port answering.
+    // Ready: Go's broker listened on a socket; this one listens on TCP, and ready is that port answering.
     let rust_args = flags(rust["args"].as_array().unwrap());
     assert!(go["ready"].as_str().unwrap().starts_with("socket "), "{id}");
     assert_eq!(

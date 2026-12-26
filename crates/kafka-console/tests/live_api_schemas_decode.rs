@@ -1,4 +1,4 @@
-//! Slice 10d: records in the registry's wire format decoded (Avro, JSON Schema, Protobuf) in the table, the Sheet and the
+//! Records in the registry's wire format decoded (Avro, JSON Schema, Protobuf) in the table, the Sheet and the
 //! topic's Schema tab; Try; a value encoded and produced by the Produce dialog.
 #![allow(
     clippy::too_many_lines,

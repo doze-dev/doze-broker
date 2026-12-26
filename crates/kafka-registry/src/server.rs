@@ -196,7 +196,7 @@ async fn answer(
     }
     // A read is answered from memory (every schema is loaded at start) and runs here; who asks has been settled above. A
     // write (compatibility checks, parsing, the store) goes to the blocking pool, so a request never holds up the
-    // runtime's few workers (weight.md, "Hand-offs on the hot path").
+    // runtime's few workers (docs/decisions.md).
     let reads = matches!(r.method.as_str(), "GET" | "HEAD");
     let resp = if reads {
         api.serve(&r)

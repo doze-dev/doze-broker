@@ -16,10 +16,10 @@ name: ci
 # root manifest or lock, the toolchain, or a file no rule places runs everything. `bun tools/ci-plan/plan.ts` shows the
 # plan for a branch before CI runs it.
 #
-# No job here runs on macOS, for any event (owner 2026-12-24: GitHub rarely has a Mac runner free). What the macOS jobs
+# No job here runs on macOS, for any event (GitHub rarely has a Mac runner free). What the macOS jobs
 # checked is `cargo xtask mac-check`, run on a Mac before a push: .githooks/pre-push asks for its stamp when the
 # planner says the change could reach macOS. A module release's macOS files are built and
-# tested on the owner's Mac too (tools/release-mac).
+# tested on a maintainer's Mac too (tools/release-mac).
 on:
   workflow_dispatch:
     inputs:
@@ -220,14 +220,14 @@ jobs:
           for name in axum hyper kafka-console; do
             echo "$tree" | grep -q "^$name " || { echo "the default build lacks $name: the console is not in it"; exit 1; }
           done
-      # TLS is in the default build since 2026-11-14 (the owner: one build); this measures idle memory with a certificate
+      # TLS is in the default build; this measures idle memory with a certificate
       # loaded, from the release binary xtask just built.
       - name: Idle memory with TLS configured
         run: |
           dir=$(mktemp -d)
           openssl ecparam -name prime256v1 -genkey -noout -out "$dir/key.pem"
           openssl req -x509 -new -sha256 -key "$dir/key.pem" -out "$dir/cert.pem" -days 2 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
-          # Idle memory is the median of three fresh starts (2026-11-14).
+          # Idle memory is the median of three fresh starts: one sample moves by hundreds of KB.
           samples=""
           for i in 1 2 3; do
             target/release/doze-kafka --listen 127.0.0.1:19092 --data-dir "$dir/data$i" --tls-cert "$dir/cert.pem" --tls-key "$dir/key.pem" &
@@ -239,8 +239,7 @@ jobs:
           echo "idle samples:$samples KB"
           rss=$(echo $samples | tr ' ' '\n' | sort -n | sed -n 2p)
           echo "idle $rss KB with TLS configured"
-          # CI's measurement with TLS configured on 2026-11-14 (median 10,104 KB) plus 5%; 2026-11-20, with the admin
-          # APIs, the wire tail and the old profiles: median 11,516 KB (doze run 44602805454). Line: that plus 5%.
+          # CI measured a median of 11,516 KB. Line: that plus 5%.
           [ "$rss" -le 12092 ] || { echo "idle resident memory over 12,092 KB with TLS configured"; exit 1; }
       # The broker without the console: the lean line. This build replaces the default binary above, so it comes last.
       - run: cargo build --release -p doze-kafka --no-default-features
@@ -260,8 +259,7 @@ jobs:
           echo "idle samples:$samples KB"
           rss=$(echo $samples | tr ' ' '\n' | sort -n | sed -n 2p)
           echo "binary $size B, $crates packages, idle $rss KB"
-          # 2026-11-20 (the old profiles, the admin APIs and the wire tail): CI measured 7,096,312 B (doze run
-          # 44591856919). Line: that plus 5%. Idle: one binary idled at medians of 7,104 to 7,832 KB over 35 runs; the
+          # Size: CI measured 7,096,312 B. Line: that plus 5%. Idle: one binary idled at medians of 7,104 to 7,832 KB over 35 runs; the
           # line is the median plus 5% plus that spread.
           [ "$size" -le 7451128 ] || { echo "lean binary over 7,451,128 B"; exit 1; }
           [ "$crates" -le 130 ] || { echo "more than 130 packages in the lean build"; exit 1; }

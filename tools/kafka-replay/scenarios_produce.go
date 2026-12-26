@@ -382,7 +382,7 @@ func batchOfSize(size, codec int) []byte {
 	}
 }
 
-// The limitations sentences for the three batches Kafka stores and this broker refuses.
+// The sentences for the three batches Kafka stores and this broker refuses.
 const (
 	limRecordLength = "a compressed record whose length disagrees with its own fields is INVALID_RECORD"
 	limInflate      = "a batch that inflates past 64 MiB is"
@@ -407,8 +407,8 @@ func knownProduceValidation() []Known {
 
 // produceInflatedSize is how large a compressed batch may inflate on each kind of
 // topic: 63, 65 and 70 one-mebibyte records that weigh a few tens of kilobytes, and
-// one record of 70 MiB. (Q10 recorded this to 20 MiB.) It also has the refusal Q10c
-// lacked: a batch that is small as it arrives and over the topic's limit once the
+// one record of 70 MiB. It also has a refusal
+// produce-decompressed-size lacks: a batch that is small as it arrives and over the topic's limit once the
 // broker has compressed it again with the topic's codec.
 func produceInflatedSize(e *Env) {
 	e.Do("create", createTopics(false,

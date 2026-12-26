@@ -1,6 +1,6 @@
 // Register a schema (a new subject, or a new version of one): the draft is checked as it is typed, against the versions the
-// subject's level calls for, and every reason it would be refused is said in the registry's (Confluent's) words with Go's one
-// fix (a default for a field old data lacks). Registering is the same call a serializer makes; a refusal stays on the page.
+// subject's level calls for, and every reason it would be refused is said in the registry's (Confluent's) words, with the
+// usual fix (a default for a field old data lacks). Registering is the same call a serializer makes; a refusal stays on the page.
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { CircleCheckIcon, PlusIcon, SendIcon, WandSparklesIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";

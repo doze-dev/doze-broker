@@ -4,7 +4,7 @@
 //! `cargo test -p kafka-console --test recorder_allocations -- --ignored --nocapture`. It plays 100,000 synthetic requests
 //! through the recorder as the server does: produces and fetches on eight connections, each naming two topics of twelve
 //! partitions (so 24 results, past the 16 a row keeps), the fetches naming their topics by id as v13 does (the recorder asks
-//! the metadata store for the names), and a Metadata answer every hundred requests. docs/port/weight.md has the numbers.
+//! the metadata store for the names), and a Metadata answer every hundred requests.
 #![allow(clippy::unwrap_used)]
 
 use std::alloc::System;

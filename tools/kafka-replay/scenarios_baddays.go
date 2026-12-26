@@ -4,9 +4,9 @@ import (
 	"github.com/twmb/franz-go/pkg/kmsg"
 )
 
-// Scenarios of the "Bad days" stage (plan/stages/bad-days.md): what a real
-// Apache Kafka answers when the session timeout is out of bounds (Q5) and when
-// the data disk is full (Q2).
+// Scenarios of bad days: what a real Apache Kafka answers when the session timeout
+// is out of bounds, when a produce that asks for no answer is refused, and when a
+// compressed batch is larger than it looks.
 
 func init() {
 	Scenarios = append(Scenarios,
@@ -16,7 +16,7 @@ func init() {
 	)
 }
 
-// joinGroupSessionTimeout is Q5: JoinGroup with session.timeout.ms on both
+// joinGroupSessionTimeout is JoinGroup with session.timeout.ms on both
 // sides of group.min.session.timeout.ms (6000) and group.max.session.timeout.ms
 // (1800000), at the oldest and newest versions, and with rebalance timeouts
 // that are not bounded at all.
@@ -52,7 +52,7 @@ func joinGroupSessionTimeout(e *Env) {
 	join("rebalance-huge", "st-13", 7, 30000, 2000000000)
 }
 
-// produceAcksZero is Q9: an acks=0 Produce has no response, so whether the
+// produceAcksZero: an acks=0 Produce has no response, so whether the
 // broker tells the producer it refused the data is whether it closes the
 // connection. Each acks=0 request is followed by a Metadata request on the same
 // connection: answered if the connection is open, recorded as closed if not.
@@ -83,7 +83,7 @@ func produceAcksZero(e *Env) {
 	zero("corrupt", "z", 0, corrupt)
 }
 
-// produceDecompressedSize is the Q10 recording: which size does a real Kafka hold a
+// produceDecompressedSize asks which size does a real Kafka hold a
 // compressed batch to, the batch as it came (compressed) or what it inflates to? The
 // topics have max.message.bytes=2000; every payload inflates to far more than that and
 // the compressible ones weigh a few hundred bytes. Each answer is then followed by a

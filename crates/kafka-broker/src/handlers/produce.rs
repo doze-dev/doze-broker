@@ -64,7 +64,8 @@ const BY_ID: i16 = 13;
 /// format the log stores (`batch::legacy`); from v3 a partition's records are one v2 batch.
 const OLD_FORMATS_TO: i16 = 3;
 
-/// The largest batch checked on the runtime's own thread (weight.md, "A quiet consumer").
+/// The largest batch checked on the runtime's own thread: the check is CPU work only, and an app's batches are smaller, so
+/// handing the worker over would cost more than it saves.
 const CHECKED_HERE: usize = 16 * 1024;
 
 /// What a Produce of v12 on adds to its transaction: the partitions, and the producer adding them.

@@ -3,9 +3,7 @@
 // the binary as a flag or a test-knob environment variable, so a scenario cannot ask
 // for a broker the replay has no way to start.
 //
-// The fields and their defaults are those of the same names in the Go edition's
-// config.Default (github.com/doze-dev/doze-kafka internal/config), which the
-// recordings' scenarios were written against.
+// The defaults are the ones the recordings' scenarios were written against.
 package config
 
 import "time"

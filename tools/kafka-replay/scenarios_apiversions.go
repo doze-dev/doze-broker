@@ -36,8 +36,8 @@ func (a apiVersionsAsk) ResponseKind() kmsg.Response {
 
 // apiVersionsAnswer is the answer, reduced to what these scenarios are about: the
 // error, and the list of APIs when it is short enough to be a statement (none, or
-// ApiVersions alone). A full list is the broker's whole API table, which is another
-// document's business (docs/api-support.md); of it, only the row for ApiVersions
+// ApiVersions alone). A full list is the broker's whole API table, which
+// kafka-wire's own tests compare; of it, only the row for ApiVersions
 // itself is kept, and that there were others.
 type apiVersionsAnswer struct {
 	*kmsg.ApiVersionsResponse

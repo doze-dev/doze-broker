@@ -169,7 +169,7 @@ const WRITTEN_HERE: u64 = 64 << 10;
 ///
 /// A small group of appends that need no flush is written here, on the runtime's worker; everything else that may block
 /// (a flush, a roll, the first read of the producers' history, the chores) moves the writer to the blocking pool and
-/// back, so a worker is never swapped out (weight.md, "Hand-offs on the hot path").
+/// back, so a worker is never swapped out (docs/decisions.md).
 pub(super) async fn run<F: Fs>(
     log: PartitionLog<F>,
     mut queue: mpsc::Receiver<Command<F>>,

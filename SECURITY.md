@@ -2,28 +2,30 @@
 
 ## Reporting a vulnerability
 
-Please report a vulnerability privately, through GitHub: open this repository's **Security** tab and choose
-**Report a vulnerability**. The report reaches the maintainers only, and we discuss and fix it with you there before
-anything is public.
+Report it privately, through GitHub: open this repository's **Security** tab and choose **Report a vulnerability**. Only
+the maintainers see the report. We work out the fix with you there before anything is public, so please do not open an
+issue or a pull request for it.
 
-Please do not open a public issue, pull request or discussion for a vulnerability.
+Tell us:
 
-A useful report says:
+- the version (`doze-kafka --version`) or commit, and the operating system;
+- the flags the broker was started with, and the steps that show the problem;
+- what somebody could do with it.
 
-- what is affected (the doze version or commit, and the operating system);
-- how to reproduce it, as a series of steps or a small doze.hcl;
-- what an attacker could do with it.
+## What counts
 
-## What is in scope
+doze-broker runs on a developer's machine, so the reports that matter most are about someone else getting in or getting
+something out:
 
-doze runs on a developer's own machine. Of most concern is anything that lets someone other than that developer
-reach or control it: a service answering beyond the machine when it should not, a module or download that is not
-what the signed registry says it is, the root helpers that serve `.doze` names doing more than that, or the local
-certificate authority's key leaving the machine.
+- a request that reads, changes or deletes data past a login or an ACL that should have stopped it;
+- a web page in the developer's browser reaching the console or the schema registry;
+- a client, logged in or not, that can crash the broker or make it take memory without limit;
+- a password, key or token in a log, in the console or in a file others can read.
 
-doze's local-development defaults are not vulnerabilities in themselves: for example, doze-cloud accepting any access
-key, or logging IAM refusals rather than enforcing them, until you switch either on.
+Its open defaults are not vulnerabilities. With no flags the broker listens on `127.0.0.1` only and asks nobody to log
+in, and the console has no login. [docs/kafka/security.md](docs/kafka/security.md) says what is open and how to close
+it.
 
 ## Supported versions
 
-Fixes go into the latest release. doze is in beta; there are no long-term support branches yet.
+Fixes go into the latest release. There are no long-term support branches.

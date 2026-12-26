@@ -15,9 +15,9 @@ use kafka_wire::lag::lag;
 use super::client::{Client, Fetched, TopicInfo};
 use super::{Kafka, KafkaSpec, forms};
 
-/// How many messages of history a tail starts with, so that a quiet topic still shows what it is for (Go's).
+/// How many messages of history a tail starts with, so that a quiet topic still shows what it is for.
 const TAIL_BACK: i64 = 10;
-/// How much of a message's value is sent to the console (Go's).
+/// How much of a message's value is sent to the console.
 const MAX_VALUE: usize = 240;
 
 /// The topics, then the consumer groups.

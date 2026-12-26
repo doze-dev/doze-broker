@@ -1,5 +1,5 @@
-// Oracle probe for the older profiles (debt K2, 2026-11-19): `--kafka-version 1`, `2` and `3` stand for Kafka 1.1, 2.8 and 3.9,
-// and serve every version of every API the recorded broker of that major lists (inter-broker APIs aside, K4). Raw requests at
+// Oracle probe for the older profiles: `--kafka-version 1`, `2` and `3` stand for Kafka 1.1, 2.8 and 3.9,
+// and serve every version of every API the recorded broker of that major lists (inter-broker APIs aside). Raw requests at
 // chosen versions over one plain connection, written with kafka-clients 3.9.1 (the last client that writes every version those
 // brokers serve, v0 included, and builds message sets of format v0 and v1), the answers printed one line each and normalised
 // (topic and producer ids, member ids, timestamps, the cluster id) so that two brokers' outputs can be diffed.

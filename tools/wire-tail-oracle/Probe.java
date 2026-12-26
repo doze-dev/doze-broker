@@ -1,6 +1,6 @@
 // Oracle probe for the last Kafka 4.4.0 versions: Produce v13
-// and TxnOffsetCommit v6 (topics named by id, KIP-516) and InitProducerId v6 (two-phase commit, KIP-939); and (since
-// 2026-11-19) Fetch 12-18, ListOffsets 7-11, Metadata 13, OffsetCommit and OffsetFetch 10, FindCoordinator 4-6,
+// and TxnOffsetCommit v6 (topics named by id, KIP-516) and InitProducerId v6 (two-phase commit, KIP-939); and
+// Fetch 12-18, ListOffsets 7-11, Metadata 13, OffsetCommit and OffsetFetch 10, FindCoordinator 4-6,
 // DescribeGroups 6, DeleteGroups 3, ListTransactions 2, DescribeLogDirs 5 and ApiVersions 5 (scenarios `fetch` to
 // `api-versions`, recorded in kafka-4.4.0.txt, the defaults; the other three files predate them). Raw requests at
 // chosen versions over one plain connection, the answers printed one line each, with producer ids normalised (P0, P1, ...)
@@ -19,7 +19,7 @@
 // doze-kafka run with the same settings (--unstable-api-versions, --transaction-two-phase-commit) answers the same lines but two
 // kinds, both decided elsewhere: Produce is offered from v3, not v0 (the log stores record batch format v2 only; kafka-wire
 // api.rs), and the all-apis lines list what the Kafka 4 profile offers, which is narrower than 4.4.0 in other APIs
-// (tests/data/api-versions.json, recorded_api_versions.rs). Last compared 2026-11-18: no other line differs.
+// (tests/data/api-versions.json, recorded_api_versions.rs). No other line differs.
 import org.apache.kafka.common.Uuid;
 import org.apache.kafka.common.compress.Compression;
 import org.apache.kafka.common.message.*;
@@ -360,7 +360,7 @@ public class Probe {
         say(L, "after 4 s " + describe(tx));
     }
 
-    // ---- the rest of 4.4.0's versions (2026-11-19) ----
+    // ---- the rest of 4.4.0's versions ----
     static int selfNode = -2;
     static String selfCluster = null;
 

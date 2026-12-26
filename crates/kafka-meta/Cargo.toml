@@ -15,7 +15,7 @@ workspace = true
 kafka-wire = { path = "../kafka-wire" }
 kafka-storage = { path = "../kafka-storage" }
 doze-store = { workspace = true }
-# Pinned to the minor: the file format is redb's, and a new version is a decision (docs/port/weight.md).
+# Pinned to the minor: the file format is redb's, so a new version is a decision, not an update.
 redb = "=4.5.0"
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }

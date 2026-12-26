@@ -1,86 +1,112 @@
 # Data and durability
 
-## What is on disk
-
-Everything lives in the data directory (`--data-dir`, default `./data`):
-
-| Path | What it holds |
-|---|---|
-| `meta.redb` | the metadata: topics and their configs, committed offsets, groups, transactions, producer state, ACLs, users, quotas, delegation tokens and the schema registry's subjects |
-| `<topic>-<partition>/` | one directory per partition |
-| `<topic>-<partition>/<offset>.log` | a segment of records, named for its first offset (20 digits) |
-| `<topic>-<partition>/<offset>.index` | that segment's sparse index |
-| `<topic>-<partition>/log-start`, `transactional`, `cleaner-checkpoint` | where the log starts after DeleteRecords, its transaction markers, and how far the cleaner got, when there are any |
-| `lock` | held while a broker uses the directory; a second broker on it refuses to start |
-| `clean-shutdown` | written as the last act of a clean stop, removed as the first act of the next start |
-
-Unlike Apache Kafka, committed offsets, transactions and schemas are not kept in internal topics
-(`__consumer_offsets`, `__transaction_state`, `_schemas`): they are in `meta.redb`, so there are no internal topics to
-list, empty or protect. The broker keeps `meta.redb` readable by its owner only, and warns if it cannot.
+A record the broker has acknowledged survives a crash of the broker, `kill -9` included. If the whole machine goes down,
+you can lose the last half second of writes. With `--fsync-on-ack`, a producer that uses `acks=all` hears back only
+after a flush, which is slower and loses nothing (macOS has one exception, below).
 
 ## When a write is answered
 
-| `acks` | Answered |
+| `acks` | The producer hears back |
 |---|---|
-| `0` | never (a refused write closes the connection, so the client notices) |
-| `1` | once the batch is written |
-| `all` (`-1`) | once the batch is written, as a single Apache Kafka broker answers it; with `--fsync-on-ack`, once it is flushed to disk |
+| `0` | never. If the write is refused, the connection closes, so the client notices |
+| `1` | when the batch is written |
+| `all` | when the batch is written, as one Kafka broker does. With `--fsync-on-ack`, when it is flushed |
 
-Written data is flushed to disk on a timer, `--fsync-interval` (500 ms by default; `0` flushes at once).
+Written means handed to the operating system, which still has it if the broker dies. Every partition is then flushed to
+disk within `--fsync-interval` of a write, 500 ms by default.
 
-So:
+On macOS a flush is `fsync`, which leaves the data in the drive's own cache. That survives a crash of macOS, but a power
+cut can lose what the drive had not written yet, even with `--fsync-on-ack`. The stronger flush macOS offers stalls
+every program on the machine while it runs.
 
-- **The broker crashes or is killed:** nothing it acknowledged is lost. The operating system still has every write.
-- **The machine loses power or crashes:** up to `--fsync-interval` of acknowledged writes can be lost, unless
-  `--fsync-on-ack` is on.
+A flush that fails is not tried again, because the operating system may already have dropped the data. The partition
+goes offline and refuses writes until the broker restarts. The console's Home page shows it, and so does doze when it
+runs the broker.
 
-On macOS a flush is `fsync(2)`, which keeps a write through a crash of the broker or of macOS; it does not also empty the
-drive's own write cache (`F_FULLFSYNC`), which would stall every program on the machine once per flush. On Windows the
-data directory itself is flushed too, so a file made, renamed or removed stays so after a power cut.
+## After a stop
 
-A flush that fails is not retried: that partition goes offline, and answers with an error until the broker restarts (or
-closes the partition and opens it again, which reads its files afresh). Run by doze, the broker says so on the instance
-([Using it with doze](with-doze.md)); the web console's Home shows it too.
+A clean stop leaves a file that vouches for every partition it closed, and the next start trusts them. After a crash the
+file is missing, so the broker checks the newest records of each partition the first time it is used. If it finds one
+that is damaged, it removes that one and what follows.
 
-## Starting again
+Consumer groups keep their committed offsets across a restart. Their members have to join again, which clients do by
+themselves.
 
-A clean stop (Ctrl-C, SIGTERM, or doze stopping it) flushes and closes every partition and leaves the `clean-shutdown`
-marker, which vouches for the partitions it closed. The next start trusts those as they are and reads only the end of
-each active segment.
+## What is in the folder
 
-After a crash there is no marker, and every partition is checked when it is first opened: its active segment is read
-through, every batch's checksum checked, and the log cut at the first batch that is not whole. A write the broker never
-acknowledged can be cut; one it acknowledged is never lost to a crash of the broker. The index is rebuilt to agree with
-the log.
+```console
+$ ls data data/orders-0
+data:
+clean-shutdown
+lock
+meta.redb
+orders-0
 
-Partitions open on first use, and at most `--max-open-partitions` (512) stay open at once, so a broker with thousands of
-partitions starts in milliseconds and holds few files open.
-
-## Retention and compaction
-
-- **Retention** deletes a partition's oldest whole segments once the partition is over its size limit
-  (`retention.bytes`) or a segment is older than its age limit (`retention.ms`). Each topic can set both; the broker's
-  defaults are `--retention-bytes` and `--retention-ms`, both unbounded. Retention is applied every
-  `--log-retention-check-interval` (5 minutes). When the active segment itself is due, a new one is started first.
-- **Compaction** keeps the latest record of each key in topics whose `cleanup.policy` includes `compact`, looked at every
-  `--log-cleaner-interval` (15 s). `--log-cleaner-enable=false` turns it off.
-- **Committed offsets** of a group with no members are dropped after `--offsets-retention` (7 days).
-
-## Giving the disk back
-
-From the [console's Data page](console.md#data), or with the broker stopped:
-
-```sh
-doze-kafka data                                  # what is using the disk (works while the broker runs)
-doze-kafka data empty --topic orders             # remove every record of one topic, and free the disk now
-doze-kafka data empty --all-topics --yes         # the same for every topic
-doze-kafka data erase --everything --yes         # delete every topic, group, transactional id and schema
+data/orders-0:
+00000000000000000000.index
+00000000000000000000.log
 ```
 
-- **Empty** keeps the topics, their partitions, configs and committed offsets; each partition carries on from where it
-  ended.
-- **Erase** leaves the broker as new, but keeps its ACLs, users and settings.
-- Without `--yes`, `--all-topics` and `--everything` only say what they would do, and exit 1.
-- `empty` and `erase` need the broker stopped: they take the data directory's lock.
+| | |
+|---|---|
+| `orders-0` | one folder for each partition |
+| `….log` | a segment of records, named after its first offset. A new one starts at 128 MiB |
+| `….index` | where to find an offset in that segment |
+| `meta.redb` | everything else: topics and their settings, committed offsets, groups, transactions, ACLs, users, quotas and schemas |
+| `lock` | keeps a second broker out |
+| `clean-shutdown` | the last stop was clean |
 
-Exit codes: `0` done, `1` refused or failed, `2` a command line that does not parse.
+A partition folder may also hold `log-start` (records before an offset were deleted), `transactional` (it has held a
+transaction) and `cleaner-checkpoint` (how far compaction got).
+
+Kafka's internal topics, `__consumer_offsets` and the like, do not exist here. What they hold is in `meta.redb`.
+
+## What is deleted, and when
+
+By default nothing is: a topic keeps its records until you delete them.
+
+- **Retention.** Set `retention.ms` or `retention.bytes` on a topic, or `--retention-ms` and `--retention-bytes` for all
+  topics that have none of their own. The broker looks every 5 minutes and deletes whole segments, oldest first. A
+  partition may therefore hold up to one segment more than `retention.bytes`. Age is counted from the records' own
+  timestamps, so old records you import today can be gone at the next look.
+- **Compaction.** With `cleanup.policy=compact` a topic keeps the newest record of each key. The broker looks every 15
+  seconds, but never at the newest segment, so a small topic keeps its duplicates. To watch it work, set
+  `segment.ms=1000` on the topic: a write more than a second later starts a new segment, and the older ones are
+  compacted.
+- **Committed offsets** go 7 days after their group lost its last member (`--offsets-retention`).
+
+## Freeing the disk
+
+The console's **Data** page shows what uses the disk and can empty topics while the broker runs. From the command line,
+with the broker stopped and the full build:
+
+```console
+$ doze-kafka data
+Data directory  ./data
+On disk         1 MiB (the volume has 717 GiB free of 1.8 TiB)
+
+KIND             SIZE  WHAT
+Topics          191 B  1 topic, 1 partition
+Metadata store  1 MiB  committed offsets of 1 group, 0 transactional ids, ACLs, users, 1 schema subject
+Other files       0 B  1 file
+
+TOPIC    SIZE  SHARE  PARTITIONS  SEGMENTS
+orders  191 B   0.0%           1         1  UNBOUNDED
+…
+```
+
+The download leaves out the free space and the schemas. While the broker runs you see only the files and their sizes.
+The next two commands refuse until it is stopped:
+
+```console
+$ doze-kafka data empty --topic orders
+Emptied orders: 6 records in 1 partition, 189 B freed. It carries on from where it ended.
+
+$ doze-kafka data erase --everything
+This would delete 1 topic (2 B), the committed offsets of 1 group, 0 transactional ids and 1 schema subjects.
+ACLs, users and the broker's settings stay. Run it again with --yes to go ahead.
+Error: nothing was erased: --yes was not given
+```
+
+`empty` removes the records and keeps the topic, its settings and its offsets. `empty --all-topics` does that for every
+topic, and like `erase` it does nothing without `--yes`. All of them take `--data-dir` if your data is not in `./data`.

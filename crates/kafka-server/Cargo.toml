@@ -13,7 +13,7 @@ workspace = true
 
 [features]
 # TLS on the listener. Off by default: ring is the first C-compiled dependency and the
-# crates cost about 0.9 MB and 12 packages (docs/port/weight.md). Without it the config has no TLS field at all.
+# crates cost about 0.9 MB and 12 packages. Without it the config has no TLS field at all.
 tls = ["dep:rustls", "dep:tokio-rustls"]
 
 [dependencies]

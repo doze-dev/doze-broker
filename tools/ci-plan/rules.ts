@@ -21,7 +21,7 @@ export const EVERYTHING: RegExp[] = [
 /** Paths no build, test or check reads: docs, notes, and the tools a person runs against real Kafka. */
 export const INERT: RegExp[] = [
   /^docs\//,
-  /^[^/]+\.md$/, // README.md, SECURITY.md, AGENTS.md, CLAUDE.md
+  /^[^/]+\.md$/, // README.md, CONTRIBUTING.md, SECURITY.md, AGENTS.md, CLAUDE.md
   /^LICENSE$/,
   /^NOTICE$/,
   /^\.gitignore$/,

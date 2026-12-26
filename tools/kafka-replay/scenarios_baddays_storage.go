@@ -11,7 +11,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kmsg"
 )
 
-// More scenarios of the "Bad days" stage: what a real Apache Kafka answers
+// Scenarios of bad days for the disk: what a real Apache Kafka answers
 //
 //   - to the end of a transaction that has already been decided, the same way or
 //     the other (endtxn-decisions), including while the decision is still being
@@ -34,7 +34,7 @@ func init() {
 	}
 }
 
-// The sentences of docs/limitations.md that explain how doze-kafka on a full
+// The sentences that explain how doze-kafka on a full
 // volume differs from the recordings.
 const (
 	staysUp        = "this one stays up, which is kinder to a"
