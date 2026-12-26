@@ -353,6 +353,9 @@ mod console_start;
 mod data;
 #[path = "process/logging.rs"]
 mod logging;
+#[cfg(feature = "registry")]
+#[path = "process/registry_login.rs"]
+mod registry_login;
 #[path = "process/sasl.rs"]
 mod sasl;
 #[cfg(feature = "console")]

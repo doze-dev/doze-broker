@@ -25,6 +25,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio_util::sync::CancellationToken;
 
 use crate::api::{self, Api, Body, Request, Response};
+use crate::proofs::Proofs;
 
 pub const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -77,6 +78,7 @@ pub fn start_on(listener: TcpListener, api: Arc<Api>, tls: Tls) -> io::Result<Ru
 
 async fn accept_loop(listener: TcpListener, api: Arc<Api>, tls: Tls, stop: CancellationToken) {
     let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let proofs = Proofs::new();
     let mut connections = JoinSet::new();
     loop {
         let accepted = tokio::select! {
@@ -97,7 +99,7 @@ async fn accept_loop(listener: TcpListener, api: Arc<Api>, tls: Tls, stop: Cance
             continue;
         };
         stream.set_nodelay(true).ok();
-        let (api, stop) = (Arc::clone(&api), stop.clone());
+        let (api, proofs, stop) = (Arc::clone(&api), proofs.clone(), stop.clone());
         #[cfg(feature = "tls")]
         let tls = tls.clone();
         #[cfg(not(feature = "tls"))]
@@ -106,25 +108,29 @@ async fn accept_loop(listener: TcpListener, api: Arc<Api>, tls: Tls, stop: Cance
             #[cfg(feature = "tls")]
             if let Some(acceptor) = tls {
                 match tokio::time::timeout(HEADER_TIMEOUT, acceptor.accept(stream)).await {
-                    Ok(Ok(s)) => serve_connection(s, peer, api, stop).await,
+                    Ok(Ok(s)) => serve_connection(s, peer, (api, proofs), stop).await,
                     // A plain-HTTP client on the TLS port, a client that does not trust the certificate: its business.
                     _ => tracing::debug!(%peer, "a schema registry TLS handshake failed"),
                 }
                 drop(slot);
                 return;
             }
-            serve_connection(stream, peer, api, stop).await;
+            serve_connection(stream, peer, (api, proofs), stop).await;
             drop(slot);
         });
     }
     while connections.join_next().await.is_some() {}
 }
 
-async fn serve_connection<S>(stream: S, peer: SocketAddr, api: Arc<Api>, stop: CancellationToken)
-where
+async fn serve_connection<S>(
+    stream: S,
+    peer: SocketAddr,
+    (api, proofs): (Arc<Api>, Proofs),
+    stop: CancellationToken,
+) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let service = service_fn(move |req| answer(Arc::clone(&api), peer, req));
+    let service = service_fn(move |req| answer(Arc::clone(&api), proofs.clone(), peer, req));
     let mut builder = http1::Builder::new();
     builder
         .timer(TokioTimer::new())
@@ -153,6 +159,7 @@ fn header(req: &hyper::Request<Incoming>, name: &hyper::header::HeaderName) -> O
 /// Reads a request whole (its body up to the path's limit) and answers it.
 async fn answer(
     api: Arc<Api>,
+    proofs: Proofs,
     peer: SocketAddr,
     req: hyper::Request<Incoming>,
 ) -> Result<hyper::Response<Full<Bytes>>, std::convert::Infallible> {
@@ -183,11 +190,14 @@ async fn answer(
             // A body that stopped arriving, or a broken connection: nothing to answer that anybody reads.
             _ => return Ok(plain(408, Vec::new(), Some(api::CONTENT_TYPE))),
         };
+        if let Some(slow) = api.slow_sign_in(&mut r) {
+            r.signed_in = Some(proofs.check(slow).await);
+        }
     }
-    // A read with no password to check is answered from memory (every schema is loaded at start) and runs here. A write
-    // (compatibility checks, parsing, the store) and a sign-in (a password hash is slow on purpose) go to the blocking
-    // pool, so a request never holds up the runtime's few workers (weight.md, "Hand-offs on the hot path").
-    let reads = matches!(r.method.as_str(), "GET" | "HEAD") && r.authorization.is_none();
+    // A read is answered from memory (every schema is loaded at start) and runs here; who asks has been settled above. A
+    // write (compatibility checks, parsing, the store) goes to the blocking pool, so a request never holds up the
+    // runtime's few workers (weight.md, "Hand-offs on the hot path").
+    let reads = matches!(r.method.as_str(), "GET" | "HEAD");
     let resp = if reads {
         api.serve(&r)
     } else {

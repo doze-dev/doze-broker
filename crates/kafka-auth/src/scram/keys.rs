@@ -184,6 +184,15 @@ impl Verifier {
         crypto::ct_eq(&self.kind.hash(&client_key), &self.stored_key)
     }
 
+    /// Whether `password` is the one this verifier was made from, for a login that sends the password itself. It costs a
+    /// whole `Hi`, thousands of hashes: a caller bounds how often it asks. The comparison takes the same time wherever the
+    /// two differ.
+    #[must_use]
+    pub fn password_is_right(&self, password: &[u8]) -> bool {
+        let made = Self::derive(self.kind, password, &self.salt, self.iterations);
+        crypto::ct_eq(&made.stored_key, &self.stored_key)
+    }
+
     /// `ServerSignature = HMAC(ServerKey, AuthMessage)`: what the client checks to know the server also knew
     /// the password.
     #[must_use]

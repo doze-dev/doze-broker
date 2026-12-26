@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kafka_storage::fs::Fs;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
@@ -12,6 +12,7 @@ use tokio_util::task::TaskTracker;
 use tracing::{debug, warn};
 
 use crate::connection::{self, Context, End};
+use crate::listening::Door;
 
 /// What the listener wraps a connection in: the acceptor of a build with TLS (none, if no certificate was given), and
 /// nothing at all in a build without.
@@ -27,20 +28,18 @@ const CLOSE_NOTIFY: Duration = Duration::from_secs(1);
 /// Accepts connections until `stop`, each served on its own task of `tasks`. A connection past the limit is
 /// closed as it arrives.
 pub(crate) async fn run<F: Fs>(
-    listener: TcpListener,
+    door: Door,
     ctx: Arc<Context<F>>,
     limit: Arc<Semaphore>,
     stop: CancellationToken,
     tasks: TaskTracker,
-    tls: Tls,
+    tls: Arc<Tls>,
 ) {
-    // Shared by the connection tasks (a build without TLS shares a `()`).
-    let tls = Arc::new(tls);
     let mut backoff = Duration::ZERO;
     let mut refused = 0u64;
     loop {
         let accepted = tokio::select! {
-            a = listener.accept() => a,
+            a = door.accept() => a,
             () = stop.cancelled() => return,
         };
         let (socket, peer) = match accepted {
