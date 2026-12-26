@@ -52,8 +52,14 @@ them along with the topics.
 
 ## Logins and TLS
 
-When the broker asks for a login, so does the registry, over HTTP Basic. It knows only the users you gave at start, and
-only if `PLAIN` is among the broker's mechanisms. With a TLS certificate it serves `https` with the same one;
-`--schema-registry-tls=false` keeps it on `http`.
+When the broker asks for a login, so does the registry, over HTTP Basic, with the same users and passwords. A Java
+client takes them from two settings:
+
+```properties
+basic.auth.credentials.source=USER_INFO
+basic.auth.user.info=app:app-secret
+```
+
+With a TLS certificate it serves `https` with the same one; `--schema-registry-tls=false` keeps it on `http`.
 
 If port 8081 is taken, pick another with `--schema-registry-addr`. `--schema-registry=false` turns it off.

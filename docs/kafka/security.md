@@ -121,9 +121,9 @@ machines as soon as somebody creates an ACL.
 
 On a machine you share with others, use `--console=false`.
 
-The [schema registry](schema-registry.md) does ask for a login once the broker does (HTTP Basic). It can check only the
-users you gave at start, and only when `PLAIN` is among `--sasl-mechanisms`. With SCRAM alone it refuses everyone. It
-uses the broker's certificate when there is one.
+The [schema registry](schema-registry.md) does ask for a login once the broker does (HTTP Basic). Anyone who can log in
+to the broker with a password can use it, and ACLs do not apply there: a user who may only read one topic can still
+change every schema. It uses the broker's certificate when there is one.
 
 ## Delegation tokens
 
