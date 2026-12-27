@@ -1030,6 +1030,7 @@ dependencies = [
  "doze-fs",
  "kafka-storage",
  "kafka-wire",
+ "nix",
  "stats_alloc",
  "thiserror",
  "tokio",
@@ -1141,6 +1142,18 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "nix"
+version = "0.31.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
 ]
 
 [[package]]

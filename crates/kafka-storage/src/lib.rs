@@ -10,6 +10,8 @@ mod index;
 pub mod log;
 pub mod marker;
 mod offset_file;
+#[cfg(target_vendor = "apple")]
+mod ordered;
 pub mod pool;
 mod retention;
 mod scan;
@@ -19,8 +21,12 @@ pub mod topic_dirs;
 mod transactional;
 pub mod usage;
 
-// The file seam is `doze-fs`, from the SDK; re-exported so that callers write `kafka_storage::fs`.
-pub use doze_fs::fs;
+/// The file seam: `doze-fs`, from the SDK, but for the real files on macOS, whose flushes keep an order (`ordered.rs`).
+pub mod fs {
+    #[cfg(target_vendor = "apple")]
+    pub use crate::ordered::{RealFile, RealFs};
+    pub use doze_fs::fs::*;
+}
 #[cfg(any(test, feature = "sim"))]
 pub use doze_fs::sim;
 

@@ -16,6 +16,13 @@ On macOS, Rust's `sync_all` makes the drive empty its cache. That takes millisec
 wait for it, so the whole machine would feel slower. The price of plain `fsync` is that a power cut can lose what was in
 that cache. On Linux `fsync` is already the full flush.
 
+That is a fair price for the newest records and not for old ones, and a drive writes its cache in any order. So whatever
+replaces something or vouches for it is flushed with `F_BARRIERFSYNC`, which has the drive write down what came before
+ahead of what comes after: the metadata database, a compacted segment before it takes the old one's place, the note of a
+clean stop, the recorded start of a log. A power cut can still lose the last of those writes, but whole. On an M-series
+Mac the barrier takes 0.3 ms, where `fsync` takes 0.02 and `F_FULLFSYNC` 4. Producing is as fast as it was; one group
+commits its offsets about 2,700 times a second where it managed 6,000.
+
 ## Offsets and transactions are in a database
 
 Kafka keeps them in topics so they are replicated like everything else. Here nothing is replicated, and a topic would
@@ -27,7 +34,7 @@ threads of its own.
 
 With a flush for each commit, eight consumer groups committing at the same moment wait for eight flushes in a row, and
 manage about 6,000 commits a second between them. So commits that arrive while one is being written go together in the
-next, and the eight groups manage over 11,000. The same goes for share-group state. An offset that is committed again
+next, and the eight groups manage over 11,000 (on macOS some 3,000 since the barrier above). The same goes for share-group state. An offset that is committed again
 without having moved is written at most once a minute, since Java's consumer commits every five seconds whether it moved
 or not.
 

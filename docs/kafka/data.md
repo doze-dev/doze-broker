@@ -16,7 +16,8 @@ Written means handed to the operating system, which still has it if the broker d
 disk within `--fsync-interval` of a write, 500 ms by default.
 
 On macOS a flush is `fsync`, which leaves the data in the drive's own cache. That survives a crash of macOS, but a power
-cut can lose what the drive had not written yet, even with `--fsync-on-ack`. The stronger flush macOS offers stalls
+cut can lose what the drive had not written yet, even with `--fsync-on-ack`. It loses the newest writes only: a compacted
+segment, the metadata and the note of a clean stop are flushed so that the drive keeps their order. The stronger flush macOS offers stalls
 every program on the machine while it runs.
 
 A flush that fails is not tried again, because the operating system may already have dropped the data. The partition

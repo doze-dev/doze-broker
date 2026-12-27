@@ -39,4 +39,5 @@ the versions and the download sizes.
 
 `kbench -brokers HOST:PORT -mode MODE` runs one load and prints one result; `kbench -h` lists the flags. `run.sh` uses
 `create`, `produce`, `consume`, `steady`, `latency`, `e2e`, `group` and `topics`. Of the others, `market` is handy when
-you work on the console: it runs the traffic of a small shop.
+you work on the console: it runs the traffic of a small shop. `commits` commits offsets from `-parts` groups at once, which
+shows what a flush of `meta.redb` costs.

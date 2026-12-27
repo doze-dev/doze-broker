@@ -20,6 +20,10 @@ arc-swap = "1"
 # Only its channels (no runtime): a log announces its end offset and its flushes through them.
 tokio = { version = "1", default-features = false, features = ["sync", "time", "macros"] }  # time and select!: the buffer pool's trimmer (pool.rs)
 
+# F_BARRIERFSYNC, which neither std nor rustix has (`ordered.rs`).
+[target.'cfg(target_vendor = "apple")'.dependencies]
+nix = { version = "0.31", default-features = false, features = ["fs"] }
+
 [features]
 # A deterministic in-memory disk with crash points and injected faults, for tests.
 sim = ["doze-fs/sim"]

@@ -49,7 +49,7 @@ fn what_follows_a_damaged_batch_is_kept_in_a_file_and_its_offsets_are_not_given_
         resumes_at: offset(20),
         now: true,
     };
-    assert_eq!(log.damage(), [said.clone()]);
+    assert_eq!(log.damage(), std::slice::from_ref(&said));
     assert_eq!(log.end_offset(), offset(20));
     assert_eq!(append(&mut log), offset(20));
     let whole: Vec<i64> = (0..10).chain([20]).collect();
