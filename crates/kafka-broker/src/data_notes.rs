@@ -1,9 +1,10 @@
 //! What a person must be told about the records in the data directory: that some were set aside, that topics were made
-//! again without their settings, or that a partition was damaged. Whoever tells them (the doze module's health report) waits on the watch; the log says
+//! again without their settings, that a partition was damaged, or that the metadata takes no changes. Whoever tells them (the doze module's health report) waits on the watch; the log says
 //! each thing when it happens.
 
 use std::path::PathBuf;
 
+use kafka_meta::MetaStore;
 use kafka_storage::Damage;
 use kafka_storage::fs::Fs;
 use kafka_storage::set_aside::{SET_ASIDE, list_set_aside};
@@ -22,6 +23,8 @@ pub struct DataNotes {
     /// What was cut off partitions because it was damaged or followed damage: found when a partition is first used, and
     /// again at each later start for as long as a file of it is kept.
     pub damaged: Vec<DamagedPartition>,
+    /// Why the metadata database takes no writes, although it was opened again; `None` once it does.
+    pub metadata_refused: Option<String>,
 }
 
 /// Records that are no longer in a partition's log.
@@ -85,6 +88,29 @@ fn say_cut(d: &DamagedPartition) {
             "the end of the log was not a whole record batch (an interrupted write, or damage) and was cut"
         ),
     }
+}
+
+/// Has the metadata store tell, in the log and the notes, when it takes no writes.
+pub(crate) fn follow_metadata(notes: &Notes, meta: &MetaStore) {
+    let notes = notes.clone();
+    meta.on_trouble(move |why| {
+        let why = why.map(ToString::to_string);
+        notes.send_if_modified(|n| {
+            // The first reason stays: later ones may only follow from it.
+            if why.is_some() == n.metadata_refused.is_some() {
+                return false;
+            }
+            match &why {
+                Some(error) => tracing::error!(
+                    error,
+                    "the metadata database takes no writes, and could not be opened again; each later write tries"
+                ),
+                None => tracing::info!("the metadata database takes writes again"),
+            }
+            n.metadata_refused = why;
+            true
+        });
+    });
 }
 
 impl DataNotes {

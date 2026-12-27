@@ -105,7 +105,8 @@ The broker then reads the end of the log, at least 16 MiB of it, to learn again 
 A producer that retries across the crash is recognised, and its batch is not written twice.
 
 If a flush fails, the partition stops taking writes until a restart, which reads what is really in the file. Flushing
-again would prove nothing: some systems report the error once and drop the data.
+again would prove nothing: some systems report the error once and drop the data. The metadata database is copied to a new
+file, flushed and opened again instead: it is small, and every partition needs it (`kafka-meta/src/store/mend.rs`).
 
 These rules are tested on a simulated disk (`doze_fs`), which can fail at any file operation or lose power and forget
 whatever was not flushed. The tests run random workloads on it, crash it, and compare what is left with what was

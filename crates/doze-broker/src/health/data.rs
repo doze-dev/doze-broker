@@ -1,7 +1,8 @@
 //! What a person must be told about the records in the data directory: some were set aside, or topics were made again
 //! because their metadata was gone, or a partition was damaged. Nothing doze can restart mends these, so no fix is offered; the detail says what to do.
+//! The exception is metadata that takes no writes, which a restart opens afresh.
 
-use doze_module::health::Condition;
+use doze_module::health::{Condition, Fix};
 use kafka_broker::{DamagedPartition, DataNotes};
 
 use super::DOC;
@@ -12,16 +13,32 @@ pub(crate) const RECORDS_SET_ASIDE: &str = "records_set_aside";
 pub(crate) const TOPICS_MADE_AGAIN: &str = "topics_made_again";
 /// A partition's log was cut at damage.
 pub(crate) const RECORDS_DAMAGED: &str = "records_damaged";
+/// The metadata database takes no writes.
+pub(crate) const METADATA_OFFLINE: &str = "metadata_offline";
 /// The most names in a detail; the rest are counted.
 const NAMED: usize = 5;
 
 /// Each condition about the data by its id, and what it says now (`None`: nothing is wrong).
-pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 3] {
+pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 4] {
     [
         (RECORDS_SET_ASIDE, set_aside(notes)),
         (TOPICS_MADE_AGAIN, made_again(notes)),
         (RECORDS_DAMAGED, damaged(notes)),
+        (METADATA_OFFLINE, metadata(notes)),
     ]
+}
+
+fn metadata(notes: &DataNotes) -> Option<Condition> {
+    let why: String = notes.metadata_refused.as_ref()?.chars().take(120).collect();
+    let detail = format!(
+        "{why}. Records are still taken and read, but offset commits and changes to topics, users and ACLs are refused. Each new one tries again; if the disk is full, make room. Nothing already stored is lost."
+    );
+    Some(
+        Condition::bad(METADATA_OFFLINE, "Offset commits and changes are refused")
+            .detail(detail)
+            .fix(Fix::Restart)
+            .doc(DOC),
+    )
 }
 
 fn set_aside(notes: &DataNotes) -> Option<Condition> {

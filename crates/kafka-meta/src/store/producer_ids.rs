@@ -39,6 +39,7 @@ impl MetaStore {
 
     /// Reserves `n` ids and returns the first.
     fn reserve(&self, n: i64) -> Result<i64, MetaError> {
+        let _one_at_a_time = lock(&self.write);
         let txn = self.begin()?;
         let first = {
             let mut counters = txn.open_table(COUNTERS)?;

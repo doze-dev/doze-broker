@@ -1,7 +1,7 @@
 //! The SCRAM credentials, kept for the next start. The broker holds the ones it logs users in with in memory and
 //! changes them only after the change here has committed.
 
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 use super::{CREDENTIALS, MetaStore, lock};
 use crate::MetaError;
@@ -13,7 +13,7 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read, or holds a record this version cannot read.
     pub fn credentials(&self) -> Result<Vec<(CredentialId, CredentialRecord)>, MetaError> {
-        let table = match self.db.begin_read()?.open_table(CREDENTIALS) {
+        let table = match self.begin_read()?.open_table(CREDENTIALS) {
             Ok(table) => table,
             // A database made before credentials could be kept.
             Err(TableError::TableDoesNotExist(_)) => return Ok(Vec::new()),

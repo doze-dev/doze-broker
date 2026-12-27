@@ -4,7 +4,7 @@
 //! group lies together in order and a range finds it. Neither a group id nor a topic name can hold a NUL.
 
 use kafka_wire::ids::{GroupId, PartitionId, TopicName};
-use redb::{ReadableDatabase, ReadableTable, TableError, WriteTransaction};
+use redb::{ReadableTable, TableError, WriteTransaction};
 
 use super::together::{Applied, Txn, Write};
 use super::{MetaStore, OFFSETS, lock};
@@ -323,7 +323,7 @@ impl MetaStore {
 
     /// The offsets table, or `None` if no offset has ever been committed (a database made before the table was).
     fn offsets_table(&self) -> Result<Option<OffsetsTable>, MetaError> {
-        match self.db.begin_read()?.open_table(OFFSETS) {
+        match self.begin_read()?.open_table(OFFSETS) {
             Ok(table) => Ok(Some(table)),
             Err(TableError::TableDoesNotExist(_)) => Ok(None),
             Err(e) => Err(e.into()),

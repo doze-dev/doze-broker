@@ -116,7 +116,7 @@ fn a_record_written_by_a_version_this_build_does_not_know_is_refused() {
     create(&store, "t").unwrap();
     drop(store);
     {
-        let file = fs.open_existing(&Path::new(DATA).join(FILE)).unwrap();
+        let file = fs.open_existing(&Path::new(DATA).join(META_FILE)).unwrap();
         let db = Database::builder()
             .create_with_backend(FileBackend(file))
             .unwrap();

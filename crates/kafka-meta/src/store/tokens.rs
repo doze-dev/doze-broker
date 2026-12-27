@@ -1,7 +1,7 @@
 //! The delegation tokens, kept for the next start (Kafka keeps them in its metadata log). The broker holds the ones in force
 //! in memory and changes them only after the change here has committed.
 
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 use super::{MetaStore, TOKENS, lock};
 use crate::MetaError;
@@ -13,7 +13,7 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read, or holds a record this version cannot read.
     pub fn tokens(&self) -> Result<Vec<(String, TokenRecord)>, MetaError> {
-        let table = match self.db.begin_read()?.open_table(TOKENS) {
+        let table = match self.begin_read()?.open_table(TOKENS) {
             Ok(table) => table,
             // A database made before tokens could be kept.
             Err(TableError::TableDoesNotExist(_)) => return Ok(Vec::new()),

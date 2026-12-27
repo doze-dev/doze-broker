@@ -50,6 +50,7 @@ impl MetaStore {
     pub fn raise_producer_ids(&self, floor: i64) -> Result<(), MetaError> {
         let floor = u64::try_from(floor).unwrap_or(0);
         let _ids = lock(&self.ids);
+        let _one_at_a_time = lock(&self.write);
         let txn = self.begin()?;
         {
             let mut counters = txn.open_table(COUNTERS)?;

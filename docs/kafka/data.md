@@ -24,6 +24,10 @@ A flush that fails is not tried again, because the operating system may already 
 goes offline and refuses writes until the broker restarts. The console's Home page shows it, and so does doze when it
 runs the broker.
 
+`meta.redb` recovers by itself: a change whose flush fails is refused, and the broker writes the database to a new file
+and goes on from that. While that fails too (the disk is still full, say), offset commits and changes to topics are
+refused, each new one tries again, and doze shows it.
+
 ## After a stop
 
 A clean stop leaves a file that vouches for every partition it closed, and the next start trusts them. After a crash the

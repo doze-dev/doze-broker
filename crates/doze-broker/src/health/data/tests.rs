@@ -93,3 +93,16 @@ fn a_cut_names_its_partition_offset_and_size_and_says_whether_records_followed()
             .starts_with("orders-0 from offset 10 (67320 bytes): not a whole record batch")
     );
 }
+
+#[test]
+fn metadata_that_takes_no_writes_says_what_is_refused_and_offers_a_restart() {
+    let notes = DataNotes {
+        metadata_refused: Some("no space left on device ".repeat(20)),
+        ..DataNotes::default()
+    };
+    let c = raised(&notes).remove(0);
+    assert_eq!(c.id, METADATA_OFFLINE);
+    assert_eq!(c.level, Some(Level::Bad));
+    assert_eq!(c.fix, Some(Fix::Restart));
+    assert!(c.detail.contains("offset commits"));
+}

@@ -58,7 +58,7 @@ pub(super) type Applied = Result<Result<Vec<Committed>, MetaError>, MetaError>;
 /// The transaction of a batch, begun only once a write has something to store.
 pub(super) struct Txn<'a> {
     store: &'a MetaStore,
-    txn: Option<WriteTransaction>,
+    txn: Option<super::mend::Write<'a>>,
 }
 
 impl Txn<'_> {
@@ -71,14 +71,14 @@ impl Txn<'_> {
             self.txn = Some(self.store.begin()?);
         }
         self.txn
-            .as_ref()
+            .as_deref()
             .ok_or_else(|| MetaError::Corrupt("no write transaction".into()))
     }
 
     /// The write transaction if one was begun: reads go through it, so a write sees what earlier writes of its batch
     /// stored. With none begun, nothing has been written since the last flush, and a read of the database sees the same.
     pub(super) fn open(&self) -> Option<&WriteTransaction> {
-        self.txn.as_ref()
+        self.txn.as_deref()
     }
 }
 
@@ -210,7 +210,7 @@ impl MetaStore {
         if let Some(txn) = txn.txn
             && let Err(e) = txn.commit()
         {
-            turn.answers = failed(answers, e.into());
+            turn.answers = failed(answers, e);
             return;
         }
         turn.answers = answers;

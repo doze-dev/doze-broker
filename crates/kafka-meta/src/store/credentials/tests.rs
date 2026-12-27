@@ -7,7 +7,7 @@ use kafka_storage::sim::{Cut, DataCut, Failure, NameCut, SimFs};
 use redb::Database;
 
 use super::*;
-use crate::store::FILE;
+use crate::store::META_FILE;
 use doze_store::FileBackend;
 
 const DATA: &str = "/data";
@@ -111,7 +111,7 @@ fn a_database_made_before_credentials_existed_reads_as_none_and_takes_a_write() 
     let fs = disk();
     drop(open(&fs));
     {
-        let file = fs.open_existing(&Path::new(DATA).join(FILE)).unwrap();
+        let file = fs.open_existing(&Path::new(DATA).join(META_FILE)).unwrap();
         let db = Database::builder()
             .create_with_backend(FileBackend(file))
             .unwrap();
@@ -127,7 +127,7 @@ fn a_database_made_before_credentials_existed_reads_as_none_and_takes_a_write() 
 }
 
 #[test]
-fn a_write_that_fails_leaves_the_credentials_as_they_were() {
+fn a_write_that_fails_is_there_whole_or_not_at_all() {
     let setup = || {
         let fs = disk();
         let store = open(&fs);
@@ -157,7 +157,8 @@ fn a_write_that_fails_leaves_the_credentials_as_they_were() {
                 || now.len() == 2 && !now.contains_key(&id("before", 1)),
             "operation {n}: {now:?}"
         );
-        assert_eq!(now.len() == 2, !failed, "operation {n}");
+        // One that failed may be there: its bytes had reached the file, and the flush of them was refused.
+        assert!(failed || now.len() == 2, "operation {n}");
     }
 }
 

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use kafka_wire::ids::GroupId;
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 use super::{GROUP_CONFIGS, MetaStore, lock};
 use crate::MetaError;
@@ -58,7 +58,7 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read, or holds a key this version cannot read.
     pub fn group_configs(&self) -> Result<BTreeMap<GroupId, BTreeMap<String, String>>, MetaError> {
-        let table = match self.db.begin_read()?.open_table(GROUP_CONFIGS) {
+        let table = match self.begin_read()?.open_table(GROUP_CONFIGS) {
             Ok(table) => table,
             Err(TableError::TableDoesNotExist(_)) => return Ok(BTreeMap::new()),
             Err(e) => return Err(e.into()),

@@ -212,6 +212,7 @@ impl<F: Fs> Broker<F> {
             Vec::new()
         };
         let data_notes = data_notes::at_start(&fs, &config.data_dir, remade);
+        data_notes::follow_metadata(&data_notes, &meta);
         say_file_mode(meta.file_mode());
         // Read, and removed before anything is written: a marker that came back after a power cut would vouch for a
         // log this run was in the middle of writing.

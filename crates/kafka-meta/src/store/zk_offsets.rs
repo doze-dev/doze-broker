@@ -6,7 +6,7 @@
 //! The table is absent from a database made before it, which reads take as none and the first write makes.
 
 use kafka_wire::ids::{GroupId, PartitionId, TopicName};
-use redb::{ReadableDatabase, ReadableTable, TableDefinition, TableError};
+use redb::{ReadableTable, TableDefinition, TableError};
 
 use super::MetaStore;
 use super::together::{Applied, Txn, Write};
@@ -100,7 +100,7 @@ impl MetaStore {
         topic: &TopicName,
         partition: PartitionId,
     ) -> Result<Option<i64>, MetaError> {
-        let table = match self.db.begin_read()?.open_table(ZK_OFFSETS) {
+        let table = match self.begin_read()?.open_table(ZK_OFFSETS) {
             Ok(table) => table,
             Err(TableError::TableDoesNotExist(_)) => return Ok(None),
             Err(e) => return Err(e.into()),

@@ -6,6 +6,7 @@ mod credentials;
 mod group_configs;
 mod import;
 mod lives;
+mod mend;
 mod offsets;
 mod producer_ids;
 mod quotas;
@@ -27,7 +28,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use doze_store::Store;
 use kafka_storage::fs::Fs;
-use redb::{TableDefinition, WriteTransaction};
+use redb::TableDefinition;
 
 use crate::MetaError;
 use registry::Shared;
@@ -99,7 +100,9 @@ pub enum FileMode {
 /// share-partition states that arrive together share one transaction and one flush (`store/together.rs`).
 #[derive(Debug)]
 pub struct MetaStore {
-    db: Store,
+    db: mend::Db,
+    /// Whoever wants to know when the database takes no writes.
+    trouble: mend::Trouble,
     /// Who could read the file at open.
     file_mode: FileMode,
     /// What the topics are, in memory, changed only by a write that has committed.
@@ -121,18 +124,7 @@ impl MetaStore {
     /// # Errors
     /// A file system or database failure, or a topic record this version cannot read.
     pub fn open<F: Fs>(fs: &F, dir: &Path) -> Result<Self, MetaError> {
-        let db = Store::open(fs, dir, META_FILE, CACHE_BYTES, |txn| {
-            txn.open_table(TOPICS)?;
-            txn.open_table(COUNTERS)?;
-            txn.open_table(OFFSETS)?;
-            txn.open_table(GROUP_LIVES)?;
-            txn.open_table(TXNS)?;
-            txn.open_table(BROKER_CONFIGS)?;
-            txn.open_table(ACLS)?;
-            txn.open_table(CREDENTIALS)?;
-            txn.open_table(QUOTAS)?;
-            Ok(())
-        })?;
+        let db = mend::Db::open(fs, dir)?;
         // A database an earlier build made open to others is closed to them now; one that cannot be is reported.
         let file_mode = match fs.restrict_to_owner(&dir.join(META_FILE)) {
             Ok(false) => FileMode::Private,
@@ -142,6 +134,7 @@ impl MetaStore {
         let shared = Shared::load(&db)?;
         Ok(Self {
             db,
+            trouble: mend::Trouble::default(),
             file_mode,
             shared,
             write: Mutex::new(()),
@@ -163,13 +156,24 @@ impl MetaStore {
     /// # Errors
     /// A failed flush.
     pub fn close(self) -> Result<(), MetaError> {
-        Ok(self.db.close()?)
+        self.db.close()
     }
+}
 
-    pub(super) fn begin(&self) -> Result<WriteTransaction, MetaError> {
-        // Flushed at commit, whatever the library's default says.
-        Ok(self.db.begin()?)
-    }
+fn open_file<F: Fs>(fs: &F, dir: &Path) -> Result<Store, MetaError> {
+    let store = Store::open(fs, dir, META_FILE, CACHE_BYTES, |txn| {
+        txn.open_table(TOPICS)?;
+        txn.open_table(COUNTERS)?;
+        txn.open_table(OFFSETS)?;
+        txn.open_table(GROUP_LIVES)?;
+        txn.open_table(TXNS)?;
+        txn.open_table(BROKER_CONFIGS)?;
+        txn.open_table(ACLS)?;
+        txn.open_table(CREDENTIALS)?;
+        txn.open_table(QUOTAS)?;
+        Ok(())
+    })?;
+    Ok(store)
 }
 
 /// A lock held for a short step; one that a panicking thread poisoned is still taken (the data under it is

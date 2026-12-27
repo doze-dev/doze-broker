@@ -4,7 +4,7 @@
 //! so a group's states lie together and a range finds them, and a deleted topic's go in the transaction that deletes it.
 
 use kafka_wire::ids::{GroupId, PartitionId, TopicName};
-use redb::{ReadableDatabase, ReadableTable, TableError, WriteTransaction};
+use redb::{ReadableTable, TableError, WriteTransaction};
 
 use super::together::{Applied, Txn, Write};
 use super::{MetaStore, SHARE_STATES, lock};
@@ -211,7 +211,7 @@ impl MetaStore {
 
     /// The table, or `None` if no share state was ever stored (a database made before share groups).
     fn states_table(&self) -> Result<Option<StatesTable>, MetaError> {
-        match self.db.begin_read()?.open_table(SHARE_STATES) {
+        match self.begin_read()?.open_table(SHARE_STATES) {
             Ok(table) => Ok(Some(table)),
             Err(TableError::TableDoesNotExist(_)) => Ok(None),
             Err(e) => Err(e.into()),

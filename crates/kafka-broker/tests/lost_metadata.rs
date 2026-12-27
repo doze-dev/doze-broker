@@ -187,3 +187,26 @@ async fn a_partition_cut_at_damage_is_named_until_its_topic_is_deleted() {
     rig.delete_by_name(&["orders"]).await;
     assert!(rig.broker.data_notes().borrow().damaged.is_empty());
 }
+
+#[tokio::test]
+async fn a_metadata_flush_that_fails_refuses_one_change_and_is_told_only_while_it_lasts() {
+    let rig = rig();
+    let refused = |rig: &Rig| rig.broker.data_notes().borrow().metadata_refused.clone();
+    let make = async |name| rig.create(vec![topic(name, 1)], false).await[0].error_code;
+    rig.fs.fail(Op::Fsync, 1, Failure::Full);
+    assert_ne!(make("one").await, 0);
+    assert_eq!(refused(&rig), None, "opened again at once");
+    assert_eq!(make("two").await, 0);
+
+    // The change's flush and the new file's both fail: the next change is the one that finds the disk well.
+    rig.fs.fail(Op::Fsync, 1, Failure::Full);
+    rig.fs.fail(Op::Fsync, 2, Failure::Full);
+    assert_ne!(make("three").await, 0);
+    assert!(refused(&rig).is_some());
+    assert_eq!(make("four").await, 0);
+    assert_eq!(refused(&rig), None);
+    let restarted = open_on(rig.fs.process_restart());
+    let mut names = restarted.topic_names().await;
+    names.sort();
+    assert_eq!(names, ["four", "two"]);
+}
