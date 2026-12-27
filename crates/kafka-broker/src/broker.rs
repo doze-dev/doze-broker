@@ -281,13 +281,14 @@ impl<F: Fs> Broker<F> {
         })
     }
 
-    /// Starts every background task: the offsets and token sweepers, the transactions' and the share locks' alarms, the
+    /// Starts every background task: the flush of what an unclean stop left, the offsets and token sweepers, the transactions' and the share locks' alarms, the
     /// log sweeper and cleaner, and the closer of quiet partitions. [`Self::shutdown`] ends them before it closes the
     /// partitions; the handles are the broker's to keep.
     pub fn start_background(self: &Arc<Self>)
     where
         F: Send + Sync + 'static,
     {
+        self.start_unvouched_flush();
         self.start_offsets_sweeper();
         self.start_token_sweeper();
         self.start_transactions();
@@ -343,6 +344,11 @@ impl<F: Fs> Broker<F> {
     #[must_use]
     pub fn open_partitions(&self) -> usize {
         self.partitions.open_count()
+    }
+
+    /// Whether the last stop vouches that this partition's directory was flushed.
+    pub(crate) fn vouched(&self, name: &str) -> bool {
+        self.stop.trust(name) == Trust::Vouched
     }
 
     /// Whether the last stop was clean (the console's view says so).

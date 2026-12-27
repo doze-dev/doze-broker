@@ -54,6 +54,7 @@ impl Change {
     fn level(&self) -> u8 {
         match self {
             Change::Kept { .. } | Change::Hidden(_) => WARN,
+            Change::Configs(set) if compacts(set) => WARN,
             _ => INFO,
         }
     }
@@ -69,6 +70,10 @@ impl Change {
             Change::Kept { has, declared } => format!(
                 "topic {topic}: has {has} partitions and declares {declared}; Kafka cannot remove partitions, so it keeps {has}"
             ),
+            Change::Configs(set) if compacts(set) => format!(
+                "topic {topic}: config set: {}; compaction keeps the newest record of each key and deletes every record without one, those already in the topic too",
+                list(set)
+            ),
             Change::Configs(set) => format!("topic {topic}: config set: {}", list(set)),
             Change::LetGo(gone) => format!(
                 "topic {topic}: config removed: {}; doze.hcl declares it no longer",
@@ -80,6 +85,12 @@ impl Change {
             ),
         }
     }
+}
+
+/// Whether these configs, set on a topic that was there, start compacting it.
+fn compacts(set: &[(String, String)]) -> bool {
+    set.iter()
+        .any(|(k, v)| k == "cleanup.policy" && deletes(k, v))
 }
 
 fn list(configs: &[(String, String)]) -> String {
@@ -289,3 +300,6 @@ impl Health for Kafka {
         Client::connect(&cx.instance).await?.ping().await
     }
 }
+
+#[cfg(test)]
+mod tests;

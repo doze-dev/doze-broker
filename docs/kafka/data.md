@@ -31,7 +31,8 @@ refused, each new one tries again, and doze shows it.
 ## After a stop
 
 A clean stop leaves a file that vouches for every partition it closed, and the next start trusts them. After a crash the
-file is missing, so the broker checks the newest records of each partition the first time it is used. If it finds one
+file is missing, so the broker checks the newest records of each partition, one partition after another once it has
+started, or when one is used before its turn, and flushes what it finds there. If it finds one
 that is damaged, the log ends there. If nothing whole follows, it was a write that the crash interrupted, and it is cut
 off. If whole records follow, the damaged part and everything after it move to a file in the partition's folder, named
 `….log.damaged-…`, and new records go on after their offsets, so no offset is used twice. The broker never removes that
@@ -98,7 +99,8 @@ By default nothing is: a topic keeps its records until you delete them.
 - **Compaction.** With `cleanup.policy=compact` a topic keeps the newest record of each key. The broker looks every 15
   seconds, but never at the newest segment, so a small topic keeps its duplicates. To watch it work, set
   `segment.ms=1000` on the topic: a write more than a second later starts a new segment, and the older ones are
-  compacted.
+  compacted. A record without a key is deleted, as in Kafka. A compacted topic refuses new ones, but those already in a
+  topic you change to `compact` go; when `doze.hcl` makes that change, the log warns.
 - **Committed offsets** go 7 days after their group lost its last member, as in Kafka (`--offsets-retention`; `0` keeps
   them). Under doze they stay, because a stack may sleep longer than that.
 

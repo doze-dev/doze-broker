@@ -176,7 +176,8 @@ pub(super) async fn run<F: Fs>(
     fsync_interval: Duration,
     ties: Ties,
 ) {
-    let mut unflushed_since: Option<Instant> = None;
+    // What a killed broker left is read back and may not be on disk: it is flushed as if written now.
+    let mut unflushed_since = log.unflushed().then(Instant::now);
     let memory = Memory {
         producers: Producers::default(),
         loaded: false,

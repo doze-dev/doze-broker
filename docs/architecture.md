@@ -99,7 +99,8 @@ plus a few short-lived ones for flushes and other calls that wait for the disk.
 A clean stop writes a file that names the partitions it closed, and the next start reads it and removes it. After a
 crash there is none. A partition that is not named is checked when it is first opened: the broker reads its last segment
 from the beginning, cuts it at the first batch whose checksum is wrong, and makes the index again. The segments before
-it were flushed when they were finished, so they are not read.
+it were flushed when they were finished, so they are not read. After such a start a task opens each of these partitions
+once, flushes what the killed broker had left, and closes it again.
 
 The broker then reads the end of the log, at least 16 MiB of it, to learn again which batches each producer wrote last.
 A producer that retries across the crash is recognised, and its batch is not written twice.
