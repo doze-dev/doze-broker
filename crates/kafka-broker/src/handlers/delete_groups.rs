@@ -98,13 +98,10 @@ impl<F: Fs> Broker<F> {
                 };
                 blocking::run(|| {
                     // A share group's share-partition states go with it (Kafka's DeleteShareGroupState).
-                    let removed = self.meta.delete_group_offsets(&group)?
-                        + self
-                            .shares
-                            .reset(&group, None, || self.meta.delete_share_states(&group, None))?;
-                    let had_record = self.meta.group_life(&group)?.is_some();
-                    self.meta.forget_group_life(&group)?;
-                    Ok::<_, kafka_meta::MetaError>((removed + staged, had_record))
+                    let gone = self
+                        .shares
+                        .reset(&group, None, || self.meta.delete_group(&group))?;
+                    Ok::<_, kafka_meta::MetaError>((gone.removed + staged, gone.had_life))
                 })
                 .map_err(Some)
             })

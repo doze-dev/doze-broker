@@ -9,9 +9,10 @@
 //! moved into its place.
 //!
 //! The write that failed may be in the file all the same, though its caller was told it failed (as it could be after a
-//! restart before the store did this). For topics that is put
-//! right: they are made what the broker holds them to be, so that a topic whose deletion was refused is not gone at the
-//! next start with its records left behind.
+//! restart before the store did this). Where that would lose something it is put right. Topics are made what the broker
+//! holds them to be, so that one whose deletion was refused is not gone at the next start with its records left behind;
+//! and the offsets that a refused deletion (of a topic, a group, or offsets) was to take are put back (`store/undo.rs`). A
+//! broker that dies before the disk takes a write again cannot do that: the deletion that was asked for may then stand.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -24,7 +25,8 @@ use doze_store::Store;
 use kafka_storage::fs::{Fs, FsFile};
 use redb::{ReadTransaction, ReadableDatabase, ReadableTable, WriteTransaction};
 
-use super::{META_FILE, MetaStore, TOPICS, open_file};
+use super::undo::Taken;
+use super::{META_FILE, MetaStore, TOPICS, lock, open_file};
 use crate::MetaError;
 
 /// The copy while it is made. One that a crash left behind is removed by the next.
@@ -140,6 +142,8 @@ impl fmt::Debug for Trouble {
 pub(super) struct Write<'a> {
     store: &'a MetaStore,
     txn: WriteTransaction,
+    /// What it deletes and must be there again if it is refused.
+    taken: Vec<Taken>,
 }
 
 impl Deref for Write<'_> {
@@ -151,12 +155,18 @@ impl Deref for Write<'_> {
 }
 
 impl Write<'_> {
+    /// If the commit fails, these are put back: the failed commit may be in the file all the same.
+    pub(super) fn or_put_back(&mut self, taken: impl IntoIterator<Item = Taken>) {
+        self.taken.extend(taken);
+    }
+
     pub(super) fn commit(self) -> Result<(), MetaError> {
-        let Self { store, txn } = self;
+        let Self { store, txn, taken } = self;
         let failed = match txn.commit() {
             Ok(()) => return Ok(()),
             Err(e) => e.into(),
         };
+        lock(&store.owed).extend(taken);
         // The caller is told of this failure; one to open the database again is the next write's.
         store.mend(&failed).ok();
         Err(failed)
@@ -186,7 +196,11 @@ impl MetaStore {
                 self.db.begin_write()?
             }
         };
-        Ok(Write { store: self, txn })
+        Ok(Write {
+            store: self,
+            txn,
+            taken: Vec::new(),
+        })
     }
 
     /// A read. One that finds the database closed has it opened again, unless a write is doing so.
@@ -210,7 +224,8 @@ impl MetaStore {
             return Ok(());
         }
         let opened = (self.db.again)(&self.db).and_then(|store| {
-            self.settle_topics(&store)?;
+            self.settle(&store)?;
+            lock(&self.owed).clear();
             self.db.set(Some(store));
             Ok(())
         });
@@ -219,8 +234,9 @@ impl MetaStore {
         opened
     }
 
-    /// Makes the topics in `store` those in memory: what the clients were told.
-    fn settle_topics(&self, store: &Store) -> Result<(), MetaError> {
+    /// Makes `store` agree with what the clients were told: its topics are those in memory, and what a refused deletion
+    /// was to take is there.
+    fn settle(&self, store: &Store) -> Result<(), MetaError> {
         let mut stored: HashMap<String, Vec<u8>> = HashMap::new();
         for entry in store.begin_read()?.open_table(TOPICS)?.iter()? {
             let (name, record) = entry?;
@@ -233,7 +249,8 @@ impl MetaStore {
                 wanted.push((topic, record));
             }
         }
-        if wanted.is_empty() && stored.is_empty() {
+        let owed = lock(&self.owed);
+        if wanted.is_empty() && stored.is_empty() && owed.is_empty() {
             return Ok(());
         }
         let txn = store.begin()?;
@@ -245,6 +262,9 @@ impl MetaStore {
             for name in stored.keys() {
                 table.remove(name.as_str())?;
             }
+        }
+        for taken in owed.iter() {
+            taken.put_back(&txn)?;
         }
         Ok(txn.commit()?)
     }

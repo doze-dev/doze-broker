@@ -38,6 +38,7 @@ impl MetaStore {
             txn.open_table(TOPICS)?
                 .insert(topic.name.as_str(), record.as_slice())?;
         }
+        super::topics::remove_progress(&txn, &topic.name)?;
         txn.commit()?;
         self.shared.write().insert(topic);
         Ok(true)

@@ -10,6 +10,7 @@ use redb::{ReadableTable, TableDefinition, TableError};
 
 use super::MetaStore;
 use super::together::{Applied, Txn, Write};
+use super::undo::Taken;
 use crate::MetaError;
 use crate::offsets::Committed;
 
@@ -29,19 +30,19 @@ fn key(group: &GroupId, topic: &TopicName, partition: PartitionId) -> Vec<u8> {
 pub(super) fn remove_topic(
     txn: &redb::WriteTransaction,
     topic: &TopicName,
-) -> Result<(), MetaError> {
+) -> Result<Taken, MetaError> {
     let mut table = txn.open_table(ZK_OFFSETS)?;
-    let mut doomed: Vec<Vec<u8>> = Vec::new();
+    let mut rows: Vec<(Vec<u8>, u64)> = Vec::new();
     for entry in table.iter()? {
-        let (k, _) = entry?;
+        let (k, v) = entry?;
         if super::offsets::split(k.value())?.1 == *topic {
-            doomed.push(k.value().to_vec());
+            rows.push((k.value().to_vec(), v.value()));
         }
     }
-    for k in doomed {
+    for (k, _) in &rows {
         table.remove(k.as_slice())?;
     }
-    Ok(())
+    Ok(Taken::Numbers(ZK_OFFSETS, rows))
 }
 
 impl MetaStore {

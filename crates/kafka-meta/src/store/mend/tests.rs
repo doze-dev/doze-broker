@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex};
 
 use kafka_storage::fs::Fs;
 use kafka_storage::sim::{Cut, DataCut, Failure, NameCut, Op, SimFs};
-use kafka_wire::ids::{PartitionCount, TopicName};
+use kafka_wire::ids::{GroupId, PartitionCount, PartitionId, TopicName};
 
 use super::super::lock;
-use crate::{MetaError, MetaStore};
+use crate::{GroupLife, MetaError, MetaStore, OffsetCommit, ShareState, StoredOffset};
 
 const DATA: &str = "/data";
 
@@ -72,6 +72,123 @@ fn a_topic_whose_deletion_was_refused_is_there_at_the_next_start() {
     assert_eq!(topics(&store), ["orders"]);
     drop(store);
     assert_eq!(topics(&open(&fs.process_restart())), ["orders"]);
+}
+
+fn group() -> GroupId {
+    GroupId::parse("g").unwrap()
+}
+
+/// A topic with an offset of each kind and a group's record.
+fn read_by_a_group(store: &MetaStore) {
+    let p = PartitionId::new(0).unwrap();
+    create(store, "orders").unwrap();
+    let offset = StoredOffset {
+        offset: 42,
+        leader_epoch: -1,
+        metadata: String::new(),
+        committed_ms: 1,
+    };
+    let commit = OffsetCommit {
+        topic: name("orders"),
+        partition: p,
+        offset,
+    };
+    store.commit_offsets(&group(), &[commit]).unwrap();
+    store
+        .commit_zk_offsets(&group(), &[(name("orders"), p, 7)])
+        .unwrap();
+    let state = ShareState {
+        state_epoch: 0,
+        start_offset: 3,
+        batches: Vec::new(),
+    };
+    let life = GroupLife {
+        live: false,
+        session_ms: 10_000,
+        empty_since_ms: Some(1),
+        protocol_type: "consumer".into(),
+        consumer: None,
+        share: None,
+        streams: None,
+    };
+    store
+        .set_share_states(&group(), &[(&name("orders"), p, &state)])
+        .unwrap();
+    store.set_group_life(&group(), &life).unwrap();
+}
+
+/// What is there of that: the offset, the v0 offset, a share state, the group's record.
+fn progress(store: &MetaStore) -> (Option<i64>, Option<i64>, bool, bool) {
+    let p = PartitionId::new(0).unwrap();
+    let (g, t) = (group(), name("orders"));
+    (
+        store.offset(&g, &t, p).unwrap().map(|o| o.offset),
+        store.zk_offset(&g, &t, p).unwrap(),
+        store.share_state(&g, &t, p).unwrap().is_some(),
+        store.group_life(&g).unwrap().is_some(),
+    )
+}
+
+/// What was answered with an error is all there: now, and at the next start.
+#[test]
+fn a_refused_deletion_takes_no_offset_with_it() {
+    let p = PartitionId::new(0).unwrap();
+    type Deletion = fn(&MetaStore, PartitionId) -> Result<(), MetaError>;
+    let deletions: [(&str, Deletion); 4] = [
+        ("topic", |s, _| s.delete_topic(&name("orders")).map(drop)),
+        ("group", |s, _| s.delete_group(&group()).map(drop)),
+        ("offsets", |s, p| {
+            s.delete_offsets(&group(), &[(name("orders"), p)]).map(drop)
+        }),
+        ("states", |s, _| {
+            s.delete_share_states(&group(), None).map(drop)
+        }),
+    ];
+    let whole = (Some(42), Some(7), true, true);
+    for (what, delete) in deletions {
+        // The commit's flush alone, and then the flushes of opening it again too, so that a later write does that.
+        for failures in [1, 2, 3] {
+            let fs = disk();
+            let store = open(&fs);
+            read_by_a_group(&store);
+            for nth in 1..=failures {
+                fs.fail(Op::Fsync, nth, Failure::Io);
+            }
+            assert!(delete(&store, p).is_err(), "{what}");
+            fs.clear_faults();
+            create(&store, "later").unwrap();
+            assert_eq!(progress(&store), whole, "{what}, {failures}");
+            drop(store);
+            let again = open(&fs.process_restart());
+            assert_eq!(
+                progress(&again),
+                whole,
+                "{what}, {failures}: at the next start"
+            );
+            // Asked again, it is done.
+            delete(&again, p).unwrap();
+            assert_ne!(progress(&again), whole, "{what}, {failures}");
+        }
+    }
+}
+
+/// However an offset came to be there without its topic, a new topic of the name does not get it.
+#[test]
+fn a_new_topic_never_has_the_offsets_of_an_old_one() {
+    let fs = disk();
+    let store = open(&fs);
+    read_by_a_group(&store);
+    let txn = store.begin().unwrap();
+    txn.open_table(super::TOPICS)
+        .unwrap()
+        .remove("orders")
+        .unwrap();
+    txn.commit().unwrap();
+    drop(store);
+    let store = open(&fs.process_restart());
+    assert_eq!(progress(&store).0, Some(42));
+    create(&store, "orders").unwrap();
+    assert_eq!(progress(&store), (None, None, false, true));
 }
 
 #[test]

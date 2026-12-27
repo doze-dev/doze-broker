@@ -201,7 +201,7 @@ fn a_groups_offsets_are_its_own_even_when_another_groups_id_begins_with_it() {
     let mine = store.group_offsets(&group("g")).unwrap();
     assert_eq!(mine.len(), 1);
     assert_eq!(mine[0].offset.offset, 1);
-    assert_eq!(store.delete_group_offsets(&group("g")).unwrap(), 1);
+    assert_eq!(store.delete_group(&group("g")).unwrap().removed, 1);
     assert_eq!(read(&store, "g2", "t", 0), Some(2));
     assert_eq!(read(&store, "g\u{1}x", "t", 0), Some(3));
 }

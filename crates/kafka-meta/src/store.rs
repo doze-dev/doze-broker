@@ -4,6 +4,7 @@ mod acls;
 mod broker_configs;
 mod credentials;
 mod group_configs;
+mod groups;
 mod import;
 mod lives;
 mod mend;
@@ -17,8 +18,10 @@ mod together;
 mod tokens;
 mod topics;
 mod txns;
+mod undo;
 mod zk_offsets;
 
+pub use groups::DeletedGroup;
 pub use schemas::Records;
 pub use shares::ShareStateWrite;
 pub use topics::random_topic_id;
@@ -103,6 +106,8 @@ pub struct MetaStore {
     db: mend::Db,
     /// Whoever wants to know when the database takes no writes.
     trouble: mend::Trouble,
+    /// What refused deletions may have taken out of the file, until it is put back.
+    owed: Mutex<Vec<undo::Taken>>,
     /// Who could read the file at open.
     file_mode: FileMode,
     /// What the topics are, in memory, changed only by a write that has committed.
@@ -135,6 +140,7 @@ impl MetaStore {
         Ok(Self {
             db,
             trouble: mend::Trouble::default(),
+            owed: Mutex::default(),
             file_mode,
             shared,
             write: Mutex::new(()),

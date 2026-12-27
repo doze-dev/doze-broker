@@ -5,6 +5,9 @@ use std::sync::Arc;
 
 use kafka_wire::ids::{PartitionCount, TopicId, TopicName};
 
+use redb::WriteTransaction;
+
+use super::undo::Taken;
 use super::{MetaStore, TOPICS, lock};
 use crate::{Collision, MetaError, Topic};
 
@@ -74,6 +77,8 @@ impl MetaStore {
             txn.open_table(TOPICS)?
                 .insert(name.as_str(), record.as_slice())?;
         }
+        // Whatever an earlier topic of the name left: this one has no reader yet.
+        remove_progress(&txn, name)?;
         txn.commit()?;
         self.shared.write().insert(Arc::clone(&topic));
         Ok(topic)
@@ -145,14 +150,13 @@ impl MetaStore {
         let Some(topic) = self.topic(name) else {
             return Ok(None);
         };
-        let txn = self.begin()?;
+        let mut txn = self.begin()?;
         {
             txn.open_table(TOPICS)?.remove(name.as_str())?;
         }
         // Its offsets go with it, in the same commit.
-        super::offsets::remove_topic(&txn, name)?;
-        super::zk_offsets::remove_topic(&txn, name)?;
-        super::shares::remove_topic(&txn, name)?;
+        let taken = remove_progress(&txn, name)?;
+        txn.or_put_back(taken);
         txn.commit()?;
         self.shared.write().remove(name);
         Ok(Some(topic))
@@ -193,6 +197,18 @@ impl MetaStore {
     pub fn collision(&self, name: &TopicName, beside: &HashSet<TopicName>) -> Option<Collision> {
         self.shared.read().names.collision(name, beside)
     }
+}
+
+/// Removes how far every group has read the topic, in the transaction that deletes it or makes it.
+pub(super) fn remove_progress(
+    txn: &WriteTransaction,
+    name: &TopicName,
+) -> Result<[Taken; 3], MetaError> {
+    Ok([
+        super::offsets::remove_topic(txn, name)?,
+        super::zk_offsets::remove_topic(txn, name)?,
+        super::shares::remove_topic(txn, name)?,
+    ])
 }
 
 /// A new, random topic id (for a topic being made, and for the one a validate-only request is told).

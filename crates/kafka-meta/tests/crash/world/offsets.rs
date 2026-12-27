@@ -158,18 +158,21 @@ impl World {
         "delete_offsets"
     }
 
-    /// Forgets everything a group has committed.
-    pub(super) fn delete_group_offsets(&mut self) -> &'static str {
+    /// Deletes a group: everything it has committed, and its record.
+    pub(super) fn delete_group(&mut self) -> &'static str {
         let group = GROUPS[self.rng.below(GROUPS.len() as u64) as usize];
         let Some(store) = &self.store else {
-            return "delete_group_offsets";
+            return "delete_group";
         };
         let offsets = &mut self.model.offsets;
-        match store.delete_group_offsets(&GroupId::parse(group).unwrap()) {
+        match store.delete_group(&GroupId::parse(group).unwrap()) {
             Ok(_) => {
                 offsets.acked.retain(|k, _| k.0 != group);
                 offsets.maybe.retain(|k, _| k.0 != group);
                 offsets.maybe_gone.retain(|k| k.0 != group);
+                self.model.lives.acked.remove(group);
+                self.model.lives.maybe.remove(group);
+                self.model.lives.maybe_gone.remove(group);
             }
             Err(_) => {
                 let places: Vec<Place> = offsets
@@ -180,9 +183,10 @@ impl World {
                     .cloned()
                     .collect();
                 offsets.maybe_gone.extend(places);
+                self.model.lives.maybe_gone.insert(group);
                 self.store = None;
             }
         }
-        "delete_group_offsets"
+        "delete_group"
     }
 }

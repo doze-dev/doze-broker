@@ -4,9 +4,10 @@
 //! so a group's states lie together and a range finds them, and a deleted topic's go in the transaction that deletes it.
 
 use kafka_wire::ids::{GroupId, PartitionId, TopicName};
-use redb::{ReadableTable, TableError, WriteTransaction};
+use redb::{TableError, WriteTransaction};
 
 use super::together::{Applied, Txn, Write};
+use super::undo::{Taken, all, take};
 use super::{MetaStore, SHARE_STATES, lock};
 use crate::MetaError;
 use crate::offsets::Committed;
@@ -58,19 +59,22 @@ pub type ShareStateWrite<'a> = (&'a TopicName, PartitionId, &'a ShareState);
 
 /// Removes every share state of `topic`, in the transaction that deletes the topic: a topic made again under the same
 /// name starts with no share-partition (Kafka keys the state by topic id, which a new topic does not share).
-pub(super) fn remove_topic(txn: &WriteTransaction, topic: &TopicName) -> Result<(), MetaError> {
-    let mut table = txn.open_table(SHARE_STATES)?;
-    let mut doomed: Vec<Vec<u8>> = Vec::new();
-    for entry in table.iter()? {
-        let (k, _) = entry?;
-        if split(k.value())?.1 == *topic {
-            doomed.push(k.value().to_vec());
-        }
-    }
-    for k in doomed {
-        table.remove(k.as_slice())?;
-    }
-    Ok(())
+pub(super) fn remove_topic(txn: &WriteTransaction, topic: &TopicName) -> Result<Taken, MetaError> {
+    take(txn, SHARE_STATES, &all(), |k| Ok(split(k)?.1 == *topic))
+}
+
+/// Removes a group's share states, of the topics named or of every topic.
+pub(super) fn remove_group(
+    txn: &WriteTransaction,
+    group: &GroupId,
+    topics: Option<&[TopicName]>,
+) -> Result<Taken, MetaError> {
+    take(txn, SHARE_STATES, &(prefix(group)..past(group)), |k| {
+        Ok(match topics {
+            Some(named) => named.contains(&split(k)?.1),
+            None => true,
+        })
+    })
 }
 
 impl MetaStore {
@@ -185,26 +189,13 @@ impl MetaStore {
         topics: Option<&[TopicName]>,
     ) -> Result<usize, MetaError> {
         let _one_at_a_time = lock(&self.write);
-        let txn = self.begin()?;
-        let removed = {
-            let mut table = txn.open_table(SHARE_STATES)?;
-            let (from, to) = (prefix(group), past(group));
-            let mut keys: Vec<Vec<u8>> = Vec::new();
-            for entry in table.range(from.as_slice()..to.as_slice())? {
-                let (k, _) = entry?;
-                let (_, topic, _) = split(k.value())?;
-                if topics.is_none_or(|named| named.contains(&topic)) {
-                    keys.push(k.value().to_vec());
-                }
-            }
-            for k in &keys {
-                table.remove(k.as_slice())?;
-            }
-            keys.len()
-        };
+        let mut txn = self.begin()?;
+        let taken = remove_group(&txn, group, topics)?;
+        let removed = taken.len();
         if removed == 0 {
             return Ok(0);
         }
+        txn.or_put_back([taken]);
         txn.commit()?;
         Ok(removed)
     }
