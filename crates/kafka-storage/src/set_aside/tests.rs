@@ -78,6 +78,25 @@ fn the_same_name_twice_is_kept_twice_and_partitions_below_the_first_new_one_stay
     assert_eq!(held(&fs, "+set-aside/2/t-1").unwrap(), b"older");
 }
 
+/// A person's folder that happens to be named like a partition's.
+#[test]
+fn a_directory_with_files_the_broker_did_not_write_is_moved_whole() {
+    let fs = disk(&[]);
+    let photos = Path::new(DATA).join("t-12");
+    fs.create_dir(&photos).unwrap();
+    fs.create_dir(&photos.join("2024")).unwrap();
+    for name in ["me.jpg", "2024/you.jpg"] {
+        let (file, _) = fs.open_or_create(&photos.join(name)).unwrap();
+        file.write_all_at(name.as_bytes(), 0).unwrap();
+    }
+    assert_eq!(clear(&fs, 0).unwrap().len(), 1);
+    let there = Path::new(DATA).join("+set-aside/1/t-12");
+    for name in ["me.jpg", "2024/you.jpg"] {
+        assert_eq!(fs.contents(&there.join(name)).unwrap(), name.as_bytes());
+    }
+    assert_eq!(fs.names(Path::new(DATA)), ["+set-aside"]);
+}
+
 /// Whatever step fails, and whether the power then goes or not, the bytes are in one place or the other.
 #[test]
 fn a_failure_or_a_power_cut_at_any_step_loses_nothing() {

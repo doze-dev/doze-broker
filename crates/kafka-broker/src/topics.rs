@@ -81,7 +81,7 @@ impl<F: Fs> Broker<F> {
         Ok(true)
     }
 
-    /// Removes a topic's partition directories with everything in them. A failure is logged and not reported: the
+    /// Removes a topic's partition directories with what the broker wrote in them. A failure is logged and not reported: the
     /// topic is already gone from the registry, and what is left is out of anyone's reach (a topic of the same
     /// name later sets it aside).
     fn clear_topic_data(&self, topic: &Topic) {
@@ -91,8 +91,15 @@ impl<F: Fs> Broker<F> {
             &topic.name,
             topic.partitions,
         );
-        if let Err(e) = cleared {
-            warn!(topic = %topic.name, error = %e, "removing a deleted topic's partitions failed");
+        match cleared {
+            Ok(stay) => {
+                for folder in stay {
+                    warn!(topic = %topic.name, folder = %folder.display(), "a deleted topic's folder holds files this broker did not write: they stay, and the folder with them");
+                }
+            }
+            Err(e) => {
+                warn!(topic = %topic.name, error = %e, "removing a deleted topic's partitions failed");
+            }
         }
     }
 }

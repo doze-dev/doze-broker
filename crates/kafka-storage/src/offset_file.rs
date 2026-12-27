@@ -24,6 +24,11 @@ pub(crate) const LOG_START: OffsetFile = OffsetFile("log-start");
 pub(crate) const CLEANER_CHECKPOINT: OffsetFile = OffsetFile("cleaner-checkpoint");
 
 impl OffsetFile {
+    /// The file's name.
+    pub(crate) fn name(&self) -> &'static str {
+        self.0
+    }
+
     /// The offset recorded in `dir`, or 0 when none was recorded.
     ///
     /// # Errors

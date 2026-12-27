@@ -154,6 +154,38 @@ async fn metadata_that_cannot_be_read_is_refused_with_words_that_keep_the_record
     }
 }
 
+/// A person's folders can be named like partitions. They become no topic, and no topic takes them along when it goes.
+#[tokio::test]
+async fn a_folder_that_only_looks_like_a_partition_is_left_alone() {
+    let fs = stopped().await;
+    fs.remove_file(&at("meta.redb")).unwrap();
+    fs.create_dir(&at("backup-2024")).unwrap();
+    fs.create_dir(&at("photos-12")).unwrap();
+    for file in ["photos-12/me.jpg", "orders-0/note.txt"] {
+        let (file, _) = fs.open_or_create(&at(file)).unwrap();
+        file.write_all_at(b"mine", 0).unwrap();
+    }
+    let rig = open_on(fs);
+    let mut names = rig.topic_names().await;
+    names.sort();
+    assert_eq!(
+        names,
+        ["audit", "orders"],
+        "a note beside records hides none"
+    );
+    assert_eq!(end(&rig, "orders", 0).await, 10);
+    rig.delete_by_name(&["orders"]).await;
+    assert_eq!(rig.fs.names(&at("orders-0")), ["note.txt"]);
+    assert!(!rig.fs.names(&at("")).contains(&"orders-1".to_owned()));
+    // A topic that needs the places sets both aside.
+    rig.create(vec![topic("orders", 1), topic("photos", 13)], false)
+        .await;
+    for kept in ["orders-0/note.txt", "photos-12/me.jpg"] {
+        let there = [1, 2].map(|n| rig.fs.contents(&at(&format!("+set-aside/{n}/{kept}"))));
+        assert!(there.contains(&Some(b"mine".to_vec())), "{kept}");
+    }
+}
+
 fn leave_stray(fs: &SimFs, dir: &str, bytes: &[u8]) {
     let dir = at(dir);
     fs.create_dir(&dir).unwrap();

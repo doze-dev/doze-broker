@@ -15,6 +15,7 @@ use kafka_wire::ids::Offset;
 
 use crate::fs::{Fs, FsFile};
 use crate::scan::Window;
+use crate::segment::base_of_log;
 
 /// Between a segment's file name and the numbers.
 const MARK: &str = ".log.damaged-";
@@ -52,7 +53,8 @@ pub(crate) fn kept_before(name: &str, bytes: u64) -> Option<Damage> {
 
 /// Whether a file name is one of these.
 pub(crate) fn is_kept(name: &str) -> bool {
-    name.contains(MARK)
+    name.split_once(MARK)
+        .is_some_and(|(segment, _)| base_of_log(&format!("{segment}.log")).is_some())
 }
 
 /// Keeps the bytes from `from` to `to` of the segment `base` in a file beside it, whose name it returns. The log ends at

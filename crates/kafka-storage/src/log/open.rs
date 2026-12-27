@@ -14,6 +14,7 @@ use crate::fs::Fs;
 use crate::fs::FsFile;
 use crate::gap::fill;
 use crate::offset_file::LOG_START;
+use crate::own_files::is_ours;
 use crate::salvage::end_of_later_batches;
 use crate::scan::{scan, scan_tail};
 use crate::segment::{
@@ -41,7 +42,8 @@ fn tidy<F: Fs>(fs: &F, dir: &Path) -> Result<Found, StorageError> {
     for entry in &entries {
         let stray_index =
             base_of_index(&entry.name).is_some_and(|b| bases.binary_search(&b).is_err());
-        if entry.name.ends_with(".tmp") || stray_index {
+        let unfinished = entry.name.ends_with(".tmp") && is_ours(&entry.name);
+        if unfinished || stray_index {
             tidied |= fs
                 .remove_file(&dir.join(&entry.name))
                 .doing("removing a leftover file")?;

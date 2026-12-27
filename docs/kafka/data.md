@@ -57,6 +57,9 @@ If `meta.redb` is there and cannot be read, the broker does not start. The recor
 file. Put back a copy from a backup if you have one. If you do not, move the file out of the folder, keep it, and start
 the broker, which then makes the topics again as above.
 
+A folder of your own can be named like a partition's (`photos-12`). It is taken for one only if it is empty or holds
+segments, and the broker removes no file that it did not write, not even when a topic of that name is deleted.
+
 The broker never deletes records it cannot place. A partition folder that belongs to no topic stays where it is. When a new
 topic of the same name needs the place, the old folder moves to `+set-aside`, and nothing removes it from there but you.
 

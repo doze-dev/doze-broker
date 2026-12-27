@@ -10,11 +10,12 @@
 use std::collections::BTreeSet;
 
 use kafka_auth::authz::Operation;
-use kafka_meta::TxnState;
+use kafka_meta::{Topic, TxnState};
 use kafka_storage::fs::Fs;
 use kafka_storage::topic_dirs::{partition_dir, remove_stray_dirs};
 use kafka_storage::usage::{dir_bytes, walk_data_dir};
 use kafka_wire::ResponseError;
+use kafka_wire::ids::PartitionId;
 
 use super::DataRefusal;
 use crate::{Broker, Caller, blocking};
@@ -73,18 +74,13 @@ impl<F: Fs> Broker<F> {
     /// Every topic, as DeleteTopics deletes one (the registry first, then the open partitions close, then the files go),
     /// with no topic made meanwhile; then the directories no topic owns.
     async fn erase_topics(&self, out: &mut Erased) -> Result<(), DataRefusal> {
-        let data = self.config.data_dir.clone();
         {
             let _one_change_at_a_time = self.topic_admin.lock().await;
             for topic in self.meta.topics() {
                 let held: u64 = topic
                     .partitions
                     .ids()
-                    .map(|id| {
-                        blocking::run(|| {
-                            dir_bytes(&self.fs, &partition_dir(&data, &topic.name, id))
-                        })
-                    })
+                    .map(|id| self.bytes_in(&topic, id))
                     .sum();
                 match self.retire_topic(&topic).await {
                     Ok(true) => {}
@@ -97,7 +93,13 @@ impl<F: Fs> Broker<F> {
                     }
                 }
                 out.topics += 1;
-                out.freed_bytes += held;
+                // What the broker did not write is still there.
+                let left: u64 = topic
+                    .partitions
+                    .ids()
+                    .map(|id| self.bytes_in(&topic, id))
+                    .sum();
+                out.freed_bytes += held.saturating_sub(left);
             }
             out.freed_bytes += blocking::run(|| self.clear_strays());
         }
@@ -107,13 +109,19 @@ impl<F: Fs> Broker<F> {
         Ok(())
     }
 
+    /// The bytes in the directory of one partition.
+    fn bytes_in(&self, topic: &Topic, id: PartitionId) -> u64 {
+        let dir = partition_dir(&self.config.data_dir, &topic.name, id);
+        blocking::run(|| dir_bytes(&self.fs, &dir))
+    }
+
     /// Removes the partition directories that belong to no topic; says how many bytes they held.
     fn clear_strays(&self) -> u64 {
         let data = &self.config.data_dir;
         let Ok(walked) = walk_data_dir(&self.fs, data) else {
             return 0;
         };
-        let mut freed = 0;
+        let held = walked.partitions.iter().map(|p| p.bytes).sum::<u64>();
         let mut names = BTreeSet::new();
         for dir in walked.partitions {
             let owned = kafka_wire::ids::TopicName::parse(&dir.topic)
@@ -121,7 +129,6 @@ impl<F: Fs> Broker<F> {
                 .and_then(|n| self.meta.topic(&n))
                 .is_some();
             if !owned {
-                freed += dir.bytes;
                 names.insert(dir.topic);
             }
         }
@@ -133,7 +140,10 @@ impl<F: Fs> Broker<F> {
                 tracing::warn!(topic = %name, error = %e, "could not remove partition directories that belonged to no topic");
             }
         }
-        freed
+        let left = walk_data_dir(&self.fs, data).map_or(held, |now| {
+            now.partitions.iter().map(|p| p.bytes).sum::<u64>()
+        });
+        held.saturating_sub(left)
     }
 
     /// Every group the broker knows of: in memory, with committed offsets, or with a record of its members.

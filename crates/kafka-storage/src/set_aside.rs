@@ -1,4 +1,4 @@
-//! Partition directories that hold records and belong to no topic, moved out of the way and kept.
+//! Partition directories that hold records (or a person's files) and belong to no topic, moved out of the way and kept.
 //!
 //! A new topic must not be handed the records of an old one with its name, and those records may be all that is left of
 //! it (its metadata was lost), so they are never removed: their files move to `<data>/+set-aside/<number>/<topic>-<n>`.
@@ -10,14 +10,14 @@ use kafka_wire::ids::TopicName;
 
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
-use crate::segment::base_of_log;
-use crate::topic_dirs::{remove_dir_and_files, stray_dirs};
+use crate::own_files::{Holds, holds, remove_ours};
+use crate::topic_dirs::stray_dirs;
 
 /// The directory, in the data directory, that holds what was set aside.
 pub const SET_ASIDE: &str = "+set-aside";
 
-/// Clears the way for `topic`'s partitions from number `from` up: a directory there that holds records is set aside, and
-/// one that holds none is removed. The caller knows that no topic owns them. Returns where those with records went.
+/// Clears the way for `topic`'s partitions from number `from` up: a directory there that holds records, or anything
+/// the broker did not write, is set aside, and one that holds neither is removed. The caller knows that no topic owns them. Returns where the others went.
 ///
 /// # Errors
 /// The first step that failed. No record is lost by it: a directory's files are where they were or where they were being
@@ -33,8 +33,9 @@ pub fn clear_the_way<F: Fs>(
     let mut into = None;
     for name in &strays {
         let old = data.join(name);
-        if !holds_records(fs, &old)? {
-            remove_dir_and_files(fs, &old).doing("removing an empty partition directory")?;
+        let inside = holds(fs, &old).doing("looking into a partition directory")?;
+        if inside == Holds::Nothing {
+            remove_ours(fs, &old).doing("removing an empty partition directory")?;
             continue;
         }
         let shelf = match &into {
@@ -80,26 +81,6 @@ fn dirs_in<F: Fs>(fs: &F, dir: &Path) -> Result<Vec<String>, StorageError> {
     }
 }
 
-/// Whether any segment in `dir` has a byte in it. (A file kept beside a damaged segment counts: it holds records too.)
-fn holds_records<F: Fs>(fs: &F, dir: &Path) -> Result<bool, StorageError> {
-    for entry in fs.list_dir(dir).doing("listing a partition directory")? {
-        let records = base_of_log(&entry.name).is_some() || crate::damage::is_kept(&entry.name);
-        if entry.is_dir {
-            return Ok(true);
-        }
-        if records
-            && fs
-                .stat(&dir.join(&entry.name))
-                .doing("looking at a segment")?
-                .bytes
-                > 0
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 /// A new numbered directory in the set-aside directory, so that two of one name never meet.
 fn new_shelf<F: Fs>(fs: &F, data: &Path) -> Result<PathBuf, StorageError> {
     let all = data.join(SET_ASIDE);
@@ -119,15 +100,19 @@ fn new_shelf<F: Fs>(fs: &F, data: &Path) -> Result<PathBuf, StorageError> {
     Ok(shelf)
 }
 
-/// Moves the files of `old` to `new`, a directory made (durably, before a file moves into it) in `shelf`, and removes
+/// Moves what is in `old` to `new`, a directory made (durably, before a file moves into it) in `shelf`, and removes
 /// `old` once they are durably there.
 fn move_dir<F: Fs>(fs: &F, old: &Path, shelf: &Path, new: &Path) -> Result<(), StorageError> {
     let doing = "setting a partition directory aside";
     fs.create_dir(new).doing(doing)?;
     fs.sync_dir(shelf).doing(doing)?;
     for entry in fs.list_dir(old).doing(doing)? {
-        fs.rename(&old.join(&entry.name), &new.join(&entry.name))
-            .doing(doing)?;
+        let (from, to) = (old.join(&entry.name), new.join(&entry.name));
+        if entry.is_dir {
+            move_dir(fs, &from, new, &to)?;
+        } else {
+            fs.rename(&from, &to).doing(doing)?;
+        }
     }
     fs.sync_dir(new).doing(doing)?;
     fs.sync_dir(old).doing(doing)?;

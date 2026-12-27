@@ -211,7 +211,7 @@ impl<F: Fs> Broker<F> {
         config
             .super_users
             .insert(kafka_auth::Principal::console().as_str().to_owned());
-        let remake = remake::begin(&fs, &config.data_dir, has_meta)?;
+        let remake = remake::begin(&fs, &config.data_dir, has_meta, config.max_partitions)?;
         let first_start = !has_meta && !remake;
         let meta = Arc::new(MetaStore::open(&fs, &config.data_dir)?);
         let remade = if remake {

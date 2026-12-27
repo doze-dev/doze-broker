@@ -13,6 +13,7 @@ pub mod marker;
 mod offset_file;
 #[cfg(target_vendor = "apple")]
 mod ordered;
+pub mod own_files;
 pub mod pool;
 mod retention;
 mod salvage;
