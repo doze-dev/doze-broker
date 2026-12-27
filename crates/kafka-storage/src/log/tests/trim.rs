@@ -1,5 +1,6 @@
 use super::*;
 use crate::error::StorageError;
+use crate::fs::FsFile;
 use crate::sim::{Cut, DataCut, Failure, NameCut, Op};
 use crate::testutil::offset;
 
@@ -160,4 +161,30 @@ fn a_start_that_reached_only_the_page_cache_is_made_durable_before_segments_are_
             "seed {seed}: a hole in {seen:?}"
         );
     }
+}
+
+#[test]
+fn a_log_start_that_cannot_be_read_fails_the_open_and_brings_no_deleted_record_back() {
+    let (fs, dir) = written(6, NEVER);
+    let mut log = reopen(&fs, &dir);
+    log.delete_before(offset(4).into()).unwrap();
+    log.close().unwrap();
+    let mut refused = 0;
+    for (nth, failure) in (1..14).flat_map(|n| [(n, Failure::Io), (n, Failure::TooManyFiles)]) {
+        let disk = fs.process_restart();
+        disk.fail(Op::Read, nth, failure);
+        match PartitionLog::open(disk, dir.clone(), config(NEVER), Trust::Vouched) {
+            Ok(log) => assert_eq!(log.start_offset(), offset(4), "read {nth}: {failure:?}"),
+            Err(_) => refused += 1,
+        }
+    }
+    assert!(refused > 0);
+
+    // What is in the file is no offset: said, with the file's name, and not taken for "nothing was deleted".
+    fs.open_existing(&dir.join("log-start"))
+        .unwrap()
+        .write_all_at(b"??", 0)
+        .unwrap();
+    let refusal = PartitionLog::open(fs, dir, config(NEVER), Trust::Vouched).unwrap_err();
+    assert!(refusal.to_string().contains("log-start"), "{refusal}");
 }

@@ -16,7 +16,9 @@ mod types;
 /// has put its work in place). Read-only; for the console.
 #[must_use]
 pub fn checkpoint_of<F: crate::fs::Fs>(fs: &F, dir: &std::path::Path) -> i64 {
-    crate::offset_file::CLEANER_CHECKPOINT.read(fs, dir).get()
+    crate::offset_file::CLEANER_CHECKPOINT
+        .read_or_zero(fs, dir)
+        .get()
 }
 pub use plan::{Facts, Limit, Params, Plan, Reading, judge, next_due, reading};
 pub use txn::AbortedTxn;

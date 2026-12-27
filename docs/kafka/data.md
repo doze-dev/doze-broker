@@ -74,7 +74,8 @@ data/orders-0:
 | `declared.json` | under doze: the topic settings that came from `doze.hcl` |
 
 A partition folder may also hold `log-start` (records before an offset were deleted), `transactional` (it has held a
-transaction) and `cleaner-checkpoint` (how far compaction got).
+transaction) and `cleaner-checkpoint` (how far compaction got). If `log-start` cannot be read, the partition does not
+open, since deleted records would come back; the error names the file.
 
 Kafka's internal topics, `__consumer_offsets` and the like, do not exist here. What they hold is in `meta.redb`.
 

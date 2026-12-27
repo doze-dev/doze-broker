@@ -95,7 +95,7 @@ pub fn enforce_closed<F: Fs>(
         // is never left with no segment.
         None => begin_after(fs, dir, bases.last().copied().unwrap_or(Offset::ZERO))?,
     };
-    if survivor > LOG_START.read(fs, dir) {
+    if survivor > LOG_START.read(fs, dir)? {
         LOG_START.write(fs, dir, survivor)?;
     }
     for base in bases.iter().take(drop) {

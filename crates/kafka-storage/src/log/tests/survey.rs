@@ -142,7 +142,7 @@ fn what_the_survey_gives_the_planner_is_what_the_cleaner_gives_it() {
     let walk = log.reader().survey(Budget::default());
     let (facts, active_base) = walk.planner_facts();
     let checkpoint = crate::offset_file::CLEANER_CHECKPOINT
-        .read(&log_fs(&log), &log_dir(&log))
+        .read_or_zero(&log_fs(&log), &log_dir(&log))
         .get();
     assert_eq!(judge(&facts, checkpoint, end, active_base, &PARAMS), None);
 }

@@ -84,7 +84,7 @@ impl<F: Fs> PartitionLog<F> {
         }
         // A checkpoint past the end of the log (the log was cut back, or the file is not this log's) is no place to go on from:
         // cleaning begins again from the start (source: `LogCleanerManager.cleanableOffsets`).
-        let recorded = CLEANER_CHECKPOINT.read(&self.fs, &self.dir);
+        let recorded = CLEANER_CHECKPOINT.read_or_zero(&self.fs, &self.dir);
         let checkpoint = if recorded > self.end {
             self.start
         } else {
@@ -146,7 +146,7 @@ impl<F: Fs> PartitionLog<F> {
         }
         result?;
         if let (true, Some(to)) = (
-            cleaned.clean_to > CLEANER_CHECKPOINT.read(&self.fs, &self.dir).get(),
+            cleaned.clean_to > CLEANER_CHECKPOINT.read_or_zero(&self.fs, &self.dir).get(),
             Offset::new(cleaned.clean_to),
         ) {
             CLEANER_CHECKPOINT

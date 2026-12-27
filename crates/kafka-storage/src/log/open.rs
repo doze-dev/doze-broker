@@ -142,7 +142,9 @@ impl<F: Fs> PartitionLog<F> {
         let mut found = tidy(&fs, &dir)?;
         let interval = config.index_interval_bytes;
         drop_stale_tail(&fs, &dir, &mut found, interval)?;
-        let recorded = LOG_START.read(&fs, &dir);
+        let recorded = LOG_START
+            .read(&fs, &dir)
+            .doing("reading where the log starts (log-start)")?;
         let Some((last, earlier)) = found.bases.split_last() else {
             return Self::fresh(fs, dir, config, found, recorded);
         };
