@@ -74,7 +74,9 @@ broker works out the assignment itself for all but the classic one, where a clie
 **Transactions.** A transaction can touch many partitions, and a crash can come between any two of them. So the decision
 is stored first: commit or abort, and which partitions. Then a marker is written to each partition and flushed, then the
 offsets that belong to the transaction are applied, and then it is marked complete. After a crash the broker looks for
-decisions that were not carried out and finishes them. Each step may be done twice without harm.
+decisions that were not carried out and finishes them. Each step may be done twice without harm. A transaction open in a log
+that has no decision to come (the metadata was lost, or its marker was damaged) is ended when the partition is opened
+(`kafka-broker/src/partitions/orphans.rs`).
 
 ## What is in memory
 
@@ -98,7 +100,8 @@ plus a few short-lived ones for flushes and other calls that wait for the disk.
 
 A clean stop writes a file that names the partitions it closed, and the next start reads it and removes it. After a
 crash there is none. A partition that is not named is checked when it is first opened: the broker reads its last segment
-from the beginning, cuts it at the first batch whose checksum is wrong, and makes the index again. The segments before
+from the beginning, cuts off a last batch that is not whole, and makes the index again. Damage with whole batches after it is
+mended instead. The segments before
 it were flushed when they were finished, so they are not read. If a read later finds bytes in one that are no batch, the
 partition's task writes the segment anew without them (`kafka-storage/src/log/mend.rs`). After such a start a task opens each of these partitions
 once, flushes what the killed broker had left, and closes it again.

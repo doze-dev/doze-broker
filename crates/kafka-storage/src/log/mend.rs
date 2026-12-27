@@ -11,14 +11,14 @@ use std::path::Path;
 use kafka_wire::ids::{Offset, TimestampMs};
 use tokio::sync::watch;
 
-use super::{LEADER_EPOCH, LogReader, PartitionLog};
+use super::{LEADER_EPOCH, LogReader, PartitionLog, Trust};
 use crate::compact::{Replacement, Rewrite, temporary, whole_with_index};
 use crate::damage::{Damage, keep};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
 use crate::gap::fill;
 use crate::salvage::{Hole, holes};
-use crate::scan::scan_tail;
+use crate::scan::{scan, scan_tail};
 use crate::segment::{SealedSegment, SegmentView, index_path};
 
 impl<F: Fs> LogReader<F> {
@@ -81,13 +81,17 @@ impl<F: Fs> PartitionLog<F> {
             from_size: size,
             vanish: false,
         })?;
+        // An earlier open may have kept the same bytes and been stopped before it could write the segment.
+        self.damage
+            .retain(|d| found.iter().all(|f| f.kept != d.kept));
         self.damage.extend(found.iter().cloned());
         Ok(found)
     }
 
     /// Mends the end of the newest finished segment, if nothing has been written since it was finished: a consumer that
-    /// reads to the end reads that, and the empty segment after it says only where the log goes on.
-    pub(super) fn mend_the_end(&mut self) -> Result<(), StorageError> {
+    /// reads to the end reads that, and the empty segment after it says only where the log goes on. An open that was stopped
+    /// while it mended the newest segment leaves it so.
+    pub(super) fn mend_the_end(&mut self, trust: Trust) -> Result<(), StorageError> {
         let (Some(last), 0) = (self.sealed.last(), self.active.size()) else {
             return Ok(());
         };
@@ -95,13 +99,19 @@ impl<F: Fs> PartitionLog<F> {
             return Ok(());
         }
         let (base, view) = (last.base(), last.view());
-        let entry = view.index().last().doing("reading the index")?;
-        let tail = match entry {
-            Some(entry) => scan_tail(view.log_file().as_ref(), last.size(), entry)
-                .doing("checking the end of a segment")?,
-            None => None,
+        let (log, size) = (view.log_file().as_ref(), last.size());
+        let checked = "checking the end of a segment";
+        let end = if trust == Trust::Unvouched {
+            let interval = self.config.index_interval_bytes;
+            let scanned = scan(log, size, base, interval, 0).doing(checked)?;
+            (scanned.valid_end == size).then_some(scanned.next_offset)
+        } else if let Some(entry) = view.index().last().doing("reading the index")? {
+            let tail = scan_tail(log, size, entry).doing(checked)?;
+            tail.map(|t| t.next_offset)
+        } else {
+            None
         };
-        if tail.is_none_or(|t| t.next_offset > self.active.base()) {
+        if end.is_none_or(|end| end > self.active.base()) {
             self.mend(base)?;
         }
         Ok(())

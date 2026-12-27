@@ -91,7 +91,7 @@ fn damaged(notes: &DataNotes) -> Option<Condition> {
             n => format!(", and {n} more"),
         };
         let detail = format!(
-            "{}{more}. The damaged part left the log, at its end with all that followed, and is kept in the partition's folder, in a file with .damaged- in its name. The log goes on at offset {}.",
+            "{}{more}. The damaged part left the log and is kept in the partition's folder, in a file with .damaged- in its name. The log goes on at offset {}.",
             place(first),
             first.resumes_at
         );

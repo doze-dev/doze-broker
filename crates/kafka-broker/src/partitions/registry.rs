@@ -347,7 +347,11 @@ impl<F: Fs> Partitions<F> {
         // A log that holds transactions is read once, now, for the open and aborted ones; one that does not is not read.
         let index = if log.holds_transactions() {
             blocking::run(|| {
-                actor::mending(&mut log, &damage, |log| actor::read_index(&log.reader()))
+                let mut index =
+                    actor::mending(&mut log, &damage, |log| actor::read_index(&log.reader()))?;
+                let at = (topic.name.as_str(), partition.get());
+                super::orphans::end(&mut log, &mut index, &self.meta, at);
+                Ok::<_, StorageError>(index)
             })?
         } else {
             TxnIndex::default()

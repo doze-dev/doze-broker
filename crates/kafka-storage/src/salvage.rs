@@ -78,6 +78,24 @@ pub(crate) fn contradicts(following: &Peek, peek: &Peek, expected: i64) -> bool 
             .is_none_or(|after| following.base_offset < after)
 }
 
+/// Looks for whole batches among the bytes from `from` to `size`, before which the log had got to `next`: the offset after
+/// all of them, or `None` if there is none. The bytes at `from` count too: a batch can be whole and only its offset false.
+pub(crate) fn end_of_later_batches<L: FsFile>(
+    log: &L,
+    (from, size): (u64, u64),
+    next: Offset,
+) -> io::Result<Option<Offset>> {
+    let mut window = Window::new(log, size);
+    let mut furthest = Furthest::new(from, next.get());
+    let (mut pos, mut any) = (from, false);
+    while let Some((at, peek)) = next_whole(&mut window, pos, size)? {
+        furthest.found(at, peek);
+        any = true;
+        pos = at.saturating_add(peek.total_len);
+    }
+    Ok(any.then(|| Offset::new(furthest.offset()).unwrap_or(next)))
+}
+
 /// Follows the batches found among damaged bytes, to say the offset after all of them.
 pub(crate) struct Furthest {
     /// The offset after the batches judged so far.

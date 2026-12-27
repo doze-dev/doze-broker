@@ -20,7 +20,7 @@ pub struct DataNotes {
     pub set_aside: Vec<PathBuf>,
     /// The topics this start made again from their directories, because the metadata database was gone.
     pub remade: Vec<String>,
-    /// What was cut off partitions because it was damaged or followed damage: found when a partition is first used, and
+    /// What left partitions because it was damaged: found when a partition is first used, and
     /// again at each later start for as long as a file of it is kept.
     pub damaged: Vec<DamagedPartition>,
     /// Why the metadata database takes no writes, although it was opened again; `None` once it does.
@@ -88,7 +88,7 @@ fn say_cut(d: &DamagedPartition) {
             bytes,
             file,
             resumes_at = d.resumes_at,
-            "damaged records were found; they, and at the end of the log what follows them, left the log and are kept in a file in the partition's folder"
+            "damaged records were found; they left the log and are kept in a file in the partition's folder"
         ),
         None => tracing::warn!(
             topic,

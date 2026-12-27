@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use kafka_storage::fs::{Fs, FsFile};
 use kafka_storage::sim::SimFs;
 use kafka_wire::batch::Batches;
-use support::{Rig, open_on, records, rig, topic};
+
+use support::{Rig, Txn, open_on, records, rig, topic};
 
 const LOG0: &str = "t-0/00000000000000000000.log";
 
@@ -62,7 +63,7 @@ async fn consume(r: &Rig, committed: bool) -> Vec<i64> {
 }
 
 #[tokio::test]
-async fn a_consumer_gets_past_what_was_cut_before_anything_new_is_written() {
+async fn a_consumer_gets_past_what_was_damaged_before_anything_new_is_written() {
     let r = rig();
     r.create(vec![topic("t", 1)], false).await;
     for _ in 0..20 {
@@ -72,7 +73,7 @@ async fn a_consumer_gets_past_what_was_cut_before_anything_new_is_written() {
     let one = fs.contents(&at(LOG0)).unwrap().len() as u64 / 20;
     spoil(&fs, 10 * one + 65, &[0xff]);
     let r = open_on(fs);
-    let whole: Vec<i64> = (0..10).collect();
+    let whole: Vec<i64> = (0..10).chain(11..20).collect();
     assert_eq!(consume(&r, false).await, whole);
     assert_eq!(consume(&r, true).await, whole);
     assert_eq!(r.list_offset(7, "t", 0, -1).await.offset, 20);
@@ -139,6 +140,78 @@ async fn damage_found_by_a_read_is_mended_and_the_read_works_when_it_is_tried_ag
     assert_eq!(consume(&r, false).await, whole);
     let retried = r.produce(-1, "t", 0, from_producer(7, 1_900, 100)).await;
     assert_eq!((retried.error_code, retried.base_offset), (0, 1_900));
+}
+
+/// The transactional id a test's producer has.
+const TX: &str = "tx";
+
+/// Three records written in a transaction that is left open, and the log's size after them.
+async fn left_open(r: &Rig) -> (Txn, u64) {
+    let t = r.init_txn(TX, 60_000).await.unwrap();
+    r.add_partitions(TX, t, "t", &[0]).await;
+    r.produce_txn(TX, t, ("t", 0), 0, 3).await;
+    (t, r.fs.contents(&at(LOG0)).unwrap().len() as u64)
+}
+
+/// The metadata was lost: nobody knows of the transaction, and nobody would ever end it.
+#[tokio::test]
+async fn a_transaction_left_open_in_a_topic_that_is_made_again_does_not_hide_what_follows() {
+    let r = rig();
+    r.create(vec![topic("t", 1)], false).await;
+    left_open(&r).await;
+    r.broker.shutdown().await.unwrap();
+    let fs = r.fs.process_restart();
+    fs.remove_file(&at("meta.redb")).unwrap();
+    let r = open_on(fs);
+    r.produce(-1, "t", 0, records(5)).await;
+    assert_eq!(consume(&r, false).await, [0, 1, 2, 4, 5, 6, 7, 8]);
+    let end = r.list_offset_with("t", -1, 1, -1).await.offset;
+    assert_eq!(end, 9, "the last stable offset is the end");
+    let aborted = r.fetch_committed("t", 0, 0).await.aborted_transactions;
+    assert_eq!(aborted.unwrap().len(), 1, "the reader is told to skip them");
+    // The id works as before.
+    let t = r.init_txn(TX, 60_000).await.unwrap();
+    r.add_partitions(TX, t, "t", &[0]).await;
+    r.produce_txn(TX, t, ("t", 0), 0, 3).await;
+    assert_eq!(r.end_txn(TX, t, true).await, 0);
+    assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, 13);
+}
+
+/// A restart alone changes nothing about an open transaction: its producer goes on with it.
+#[tokio::test]
+async fn a_transaction_the_coordinator_knows_stays_open_over_a_restart() {
+    let r = rig();
+    r.create(vec![topic("t", 1)], false).await;
+    let (t, _) = left_open(&r).await;
+    let r = open_on(killed(r).await);
+    assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, 0);
+    assert_eq!(r.list_offset(7, "t", 0, -1).await.offset, 3, "no marker");
+    r.produce_txn(TX, t, ("t", 0), 3, 3).await;
+    assert_eq!(r.end_txn(TX, t, true).await, 0);
+    assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, 7);
+}
+
+/// The marker is what was damaged. The coordinator still has the outcome.
+#[tokio::test]
+async fn a_transaction_whose_marker_was_damaged_is_ended_as_it_was() {
+    for commit in [true, false] {
+        let r = rig();
+        r.create(vec![topic("t", 1)], false).await;
+        let (t, marker) = left_open(&r).await;
+        assert_eq!(r.end_txn(TX, t, commit).await, 0);
+        r.produce(-1, "t", 0, records(5)).await;
+        let fs = killed(r).await;
+        spoil(&fs, marker + 65, &[0xff]);
+        let r = open_on(fs);
+        assert_eq!(consume(&r, false).await, [0, 1, 2, 4, 5, 6, 7, 8]);
+        assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, 10);
+        let aborted = r.fetch_committed("t", 0, 0).await.aborted_transactions;
+        assert_eq!(
+            aborted.unwrap_or_default().is_empty(),
+            commit,
+            "{commit}: as it was decided"
+        );
+    }
 }
 
 /// The writer reads the log itself, to learn what its producers wrote: it mends what it finds.

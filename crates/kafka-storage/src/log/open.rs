@@ -8,12 +8,13 @@ use kafka_wire::ids::{Offset, TimestampMs};
 
 use super::shared::Shared;
 use super::{LEADER_EPOCH, LogConfig, PartitionLog, Trust};
-use crate::damage::{Damage, before_cut, is_kept, kept_before};
+use crate::damage::{Damage, is_kept, kept_before};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
 use crate::fs::FsFile;
 use crate::gap::fill;
 use crate::offset_file::LOG_START;
+use crate::salvage::end_of_later_batches;
 use crate::scan::{scan, scan_tail};
 use crate::segment::{
     ActiveSegment, SealedSegment, base_of_index, base_of_log, log_path, remove_files,
@@ -118,9 +119,8 @@ fn make_dir<F: Fs>(fs: &F, dir: &Path) -> Result<(), StorageError> {
 impl<F: Fs> PartitionLog<F> {
     /// Opens (creating if need be) the partition in `dir`, recovering what a crash left. The active segment is
     /// walked batch by batch and cut at the first that is not whole: an interrupted append, a zero-filled tail
-    /// after a power cut, a body that never fully reached the disk. If whole batches follow the damage, what is cut is
-    /// kept in a file and the log goes on after their offsets (`damage.rs`, `gap.rs`). The index is made to agree with the log,
-    /// which wins. Segments below the recorded log start are removed.
+    /// after a power cut, a body that never fully reached the disk. If whole batches follow the damage, it is mended: they
+    /// stay, and what is damaged is kept in a file (`log/mend.rs`). The index is made to agree with the log, which wins. Segments below the recorded log start are removed.
     ///
     /// Nothing read back is taken to be on disk unless `trust` vouches for it: the previous process may have
     /// been killed with these bytes in the page cache, where they read back perfectly and a power cut would
@@ -155,21 +155,23 @@ impl<F: Fs> PartitionLog<F> {
             .collect::<Result<Vec<_>, _>>()?;
         let (mut active, _) =
             ActiveSegment::open(&fs, &dir, *last, interval).doing("opening a segment")?;
-        let (end, cut) = recover_active((&fs, &dir), &mut active, *last, interval, trust)?;
-        let mut damage = found.damage;
-        if let Some(cut) = cut {
-            // The same bytes, if an earlier open kept them and was stopped before it could cut them.
-            damage.retain(|d| d.kept != cut.kept);
-            damage.push(cut);
-        }
+        let recovered = recover_active(&mut active, *last, interval, trust)?;
+        let (Recovered::Whole(end) | Recovered::Cut(end, _) | Recovered::Damaged(end)) = recovered;
         let first = sealed.first().map_or(*last, SealedSegment::base);
         let mut log = Self::assemble(fs, dir, config, sealed, active, (first, end));
         log.transactional = crate::transactional::exists(&log.fs, &log.dir)
             .doing("looking for the note that the log holds transactions")?;
         log.dir_dirty = found.tidied;
-        log.cover_up_to(resumes_at(&damage))?;
-        log.damage = damage;
-        log.mend_the_end()?;
+        log.damage = found.damage;
+        match recovered {
+            Recovered::Whole(_) => {}
+            Recovered::Cut(_, torn) => log.damage.push(torn),
+            Recovered::Damaged(_) => {
+                log.mend(log.active.base())?;
+            }
+        }
+        log.cover_up_to(resumes_at(&log.damage))?;
+        log.mend_the_end(trust)?;
         log.carry_on_from(recorded)?;
         log.finish_interrupted_deletes()?;
         if trust == Trust::Unvouched {
@@ -335,18 +337,27 @@ fn resumes_at(damage: &[Damage]) -> Offset {
     furthest.unwrap_or(Offset::ZERO)
 }
 
-/// Brings the active segment to a consistent state and returns the offset after its last good batch, and what was cut.
+/// What the newest segment was found to be.
+enum Recovered {
+    /// Whole batches to the end, which is at this offset.
+    Whole(Offset),
+    /// The same, once what an interrupted append left at the end was cut.
+    Cut(Offset, Damage),
+    /// Damaged with whole batches after it, the last of which ends at this offset. Nothing was changed.
+    Damaged(Offset),
+}
+
+/// Brings the active segment to a consistent state, unless it takes mending, and says where it ends.
 ///
 /// Not vouched for, the whole segment is walked and every batch's checksum checked. Vouched for, it was flushed
 /// whole by the stop that vouches, so only the stretch from the last index entry to the end is walked (checksums
 /// and all); if that stretch is not whole after all, nothing is trusted and the whole segment is walked.
 fn recover_active<F: Fs>(
-    (fs, dir): (&F, &Path),
     active: &mut ActiveSegment<F>,
     base: Offset,
     interval: u64,
     trust: Trust,
-) -> Result<(Offset, Option<Damage>), StorageError> {
+) -> Result<Recovered, StorageError> {
     let size = active.size();
     let log = active.view().log_file().clone();
     if trust == Trust::Vouched && size > 0 {
@@ -359,20 +370,32 @@ fn recover_active<F: Fs>(
         };
         if let Some(tail) = tail {
             active.adopt_tail(&tail);
-            return Ok((tail.next_offset, None));
+            return Ok(Recovered::Whole(tail.next_offset));
         }
     }
     let scanned =
         scan(log.as_ref(), size, base, interval, 0).doing("scanning the active segment")?;
-    let mut cut = None;
+    let end = scanned.next_offset;
+    let mut recovered = Recovered::Whole(end);
     if scanned.valid_end < size {
-        let bytes = (scanned.valid_end, size);
-        let kept = before_cut(fs, dir, log.as_ref(), base, bytes, scanned.next_offset)
-            .doing("keeping what follows a damaged batch")?;
-        cut = Some(kept);
+        let later = end_of_later_batches(log.as_ref(), (scanned.valid_end, size), end)
+            .doing("looking behind a damaged batch")?;
+        if let Some(after) = later {
+            return Ok(Recovered::Damaged(after.max(end)));
+        }
+        recovered = Recovered::Cut(
+            end,
+            Damage {
+                offset: end,
+                bytes: size - scanned.valid_end,
+                kept: None,
+                resumes_at: end,
+                now: true,
+            },
+        );
     }
     active
         .adopt(&scanned)
         .doing("recovering the active segment")?;
-    Ok((scanned.next_offset, cut))
+    Ok(recovered)
 }

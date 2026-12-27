@@ -19,6 +19,17 @@ fn damaged() -> (SimFs, PathBuf, Vec<u8>) {
     (fs, dir, bytes)
 }
 
+/// Where the damaged batch is in the file.
+fn eleventh() -> std::ops::Range<usize> {
+    let one = usize::try_from(one()).unwrap();
+    10 * one..11 * one
+}
+
+/// The nine batches behind it, as [`read_from`] says them.
+fn behind() -> Vec<(i64, u32)> {
+    (11..20).map(|o| (o, 1)).collect()
+}
+
 /// The files kept beside the log, with their bytes.
 fn kept(fs: &SimFs, dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
     fs.names(dir)
@@ -56,27 +67,25 @@ fn records(log: &PartitionLog<SimFs>) -> Vec<i64> {
 }
 
 #[test]
-fn what_follows_a_damaged_batch_is_kept_in_a_file_and_its_offsets_are_not_given_again() {
+fn a_damaged_batch_is_kept_in_a_file_and_those_after_it_stay_in_the_log() {
     let (fs, dir, before) = damaged();
     let mut log = reopen(&fs, &dir);
-    let cut = usize::try_from(10 * one()).unwrap();
     let files = kept(&fs, &dir);
     assert_eq!(files.len(), 1, "{:?}", fs.names(&dir));
-    assert_eq!(files[0].1, before[cut..], "every byte that was cut");
+    assert_eq!(files[0].1, before[eleventh()]);
     let said = Damage {
         offset: offset(10),
-        bytes: 10 * one(),
+        bytes: one(),
         kept: Some(files[0].0.clone()),
-        resumes_at: offset(20),
+        resumes_at: offset(11),
         now: true,
     };
     assert_eq!(log.damage(), std::slice::from_ref(&said));
     assert_eq!(log.end_offset(), offset(20));
     // Before anything is appended: a consumer that has read what is left gets to the end.
-    assert_eq!(read_from(&log, 10), (vec![(10, 0)], 20));
+    assert_eq!(read_from(&log, 10), (behind(), 20));
     assert_eq!(append(&mut log), offset(20));
-    assert_eq!(read_from(&log, 10), (vec![(20, 1)], 21));
-    let whole: Vec<i64> = (0..10).chain([20]).collect();
+    let whole: Vec<i64> = (0..10).chain(11..=20).collect();
     assert_eq!(records(&log), whole);
     log.close().unwrap();
     // Kept over later starts, and nothing more is cut.
@@ -87,7 +96,7 @@ fn what_follows_a_damaged_batch_is_kept_in_a_file_and_its_offsets_are_not_given_
 }
 
 /// The power may go, or the disk fail, at any step of that: the bytes are in the log or in the file, and the offsets
-/// of what was cut are still not given again.
+/// are still not given again.
 #[test]
 fn a_power_cut_or_a_failure_at_any_step_of_keeping_it_loses_nothing() {
     for op in [
@@ -121,8 +130,9 @@ fn a_power_cut_or_a_failure_at_any_step_of_keeping_it_loses_nothing() {
                 let mut log = reopen(&after, &dir);
                 let at = format!("{op:?} {nth} {names:?} {data:?}");
                 assert_eq!(append(&mut log), offset(20), "{at}");
-                let cut = usize::try_from(10 * one()).unwrap();
-                assert_eq!(kept(&after, &dir)[0].1, before[cut..], "{at}");
+                assert_eq!(kept(&after, &dir)[0].1, before[eleventh()], "{at}");
+                let whole: Vec<i64> = (0..10).chain(11..=20).collect();
+                assert_eq!(records(&log), whole, "{at}");
             }
         }
     }
@@ -138,7 +148,7 @@ fn a_filled_gap_is_opened_again_after_a_clean_stop_and_is_no_damage() {
         let log = open(&fs.process_restart(), &dir, NEVER, trust);
         assert_eq!(log.end_offset(), offset(20));
         assert!(log.damage().iter().all(|d| !d.now));
-        assert_eq!(read_from(&log, 10), (vec![(10, 0)], 20));
+        assert_eq!(read_from(&log, 10), (behind(), 20));
     }
 }
 
@@ -208,8 +218,9 @@ fn a_torn_tail_after_the_damage_does_not_hide_the_batches_between() {
     file.write_all_at(&raw(20, 1, 0)[..40], 20 * one()).unwrap();
     let log = reopen(&fs, &dir);
     assert_eq!(log.end_offset(), offset(20));
-    let bytes = u64::try_from(kept(&fs, &dir)[0].1.len()).unwrap();
-    assert_eq!(bytes, 10 * one() + 40, "the torn bytes too");
+    assert_eq!(read_from(&log, 10), (behind(), 20));
+    let bytes: usize = kept(&fs, &dir).iter().map(|(_, b)| b.len()).sum();
+    assert_eq!(bytes as u64, one() + 40, "the torn bytes too");
 }
 
 /// A batch's offset is outside its checksum: one that is false must not carry the end of the log off with it.
@@ -224,12 +235,8 @@ fn a_flipped_bit_in_an_offset_does_not_move_the_end_of_the_log() {
         let [cut] = log.damage() else {
             panic!("one cut: {:?}", log.damage())
         };
-        assert_eq!((cut.offset, cut.resumes_at), (offset(10), offset(20)));
-        assert_eq!(
-            cut.bytes,
-            10 * one(),
-            "from the batch with the false offset"
-        );
+        assert_eq!((cut.offset, cut.resumes_at), (offset(10), offset(11)));
+        assert_eq!(cut.bytes, one(), "the batch with the false offset");
         assert_eq!(append(&mut log), offset(20), "byte {byte}");
     }
     // So does one among those behind the damage.

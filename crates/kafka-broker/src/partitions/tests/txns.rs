@@ -71,6 +71,12 @@ async fn open_and_aborted_transactions_are_seen_as_they_are_appended_and_after_a
     // A third is left open, and the process dies: the view is the same, read back from the log.
     assert_eq!(append(&p, data(9, 0)).await, 5);
     drop(p);
+    // The coordinator knows of it, as of every transaction it let write here.
+    let mut rec = kafka_meta::TxnRecord::new("nine");
+    (rec.producer_id, rec.epoch) = (9, 0);
+    rec.state = kafka_meta::TxnState::Ongoing;
+    rec.partitions = vec![(topic.name.as_str().to_owned(), 0)];
+    meta.put_txn(&rec).unwrap();
     let restarted = Partitions::new(
         fs.process_restart(),
         Config::new("/data".into()),

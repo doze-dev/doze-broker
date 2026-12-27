@@ -1,14 +1,12 @@
-//! What recovery cuts off a segment that has whole batches after the damage, kept in a file beside it.
+//! What was damaged in a log, and the file beside the log that keeps it.
 //!
 //! An append the power interrupted leaves bytes at the end that are no batch, and nothing after them: those are cut and
-//! that is all. Whole batches after the damage are something else: records that were written and acknowledged, behind a
-//! place the disk (or something that writes to it) spoiled. The log cannot go on past the place, so they leave it, but
-//! they are not thrown away: everything from the damage to the end of the file goes, flushed, to
-//! `<base>.log.damaged-<position>-<offset>-<resumes at>` before the segment is cut.
+//! that is all. Damage with whole batches after it is something else: a record that was written and acknowledged, in a
+//! place the disk (or something that writes to it) spoiled. It cannot stay in the log, but it is not thrown away: it goes,
+//! flushed, to `<base>.log.damaged-<position>-<offset>-<resumes at>` before the log is written without it (`log/mend.rs`).
 //!
-//! The file's name also says which offset the log must go on from, so that no offset of a record in it is given to
-//! another one, whatever the power does between the cut and the next append. Nothing here ever removes such a file (it
-//! goes with its topic).
+//! The file's name also says which offset the log must go on from at the least, so that no offset of a record in it is given
+//! to another one, whatever the power does next. Nothing here ever removes such a file (it goes with its topic).
 
 use std::io;
 use std::path::Path;
@@ -16,7 +14,6 @@ use std::path::Path;
 use kafka_wire::ids::Offset;
 
 use crate::fs::{Fs, FsFile};
-use crate::salvage::{Furthest, next_whole};
 use crate::scan::Window;
 
 /// Between a segment's file name and the numbers.
@@ -24,18 +21,18 @@ const MARK: &str = ".log.damaged-";
 /// How much is copied at a time.
 const STEP: usize = 1 << 20;
 
-/// Bytes that recovery cut off a log.
+/// Bytes that left a log because they were damaged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Damage {
     /// The first offset that is no longer in the log.
     pub offset: Offset,
-    /// How many bytes were cut.
+    /// How many bytes left it.
     pub bytes: u64,
     /// The file they are in, beside the log; `None` if nothing followed the damage (an append that was interrupted).
     pub kept: Option<String>,
     /// Where the log goes on.
     pub resumes_at: Offset,
-    /// Whether this open cut them; if not, an earlier one did and the file is still there.
+    /// Whether they were found now; if not, an earlier open did and the file is still there.
     pub now: bool,
 }
 
@@ -56,52 +53,6 @@ pub(crate) fn kept_before(name: &str, bytes: u64) -> Option<Damage> {
 /// Whether a file name is one of these.
 pub(crate) fn is_kept(name: &str) -> bool {
     name.contains(MARK)
-}
-
-/// Decides what to do with the bytes of the segment `base` from `from`, where its last good batch ends (the next offset
-/// being `next`), to `size`: keeps them if a whole batch is among them. On return they may be cut.
-///
-/// # Errors
-/// They could not be read or kept, and must not be cut.
-pub(crate) fn before_cut<F: Fs>(
-    fs: &F,
-    dir: &Path,
-    log: &F::File,
-    base: Offset,
-    (from, size): (u64, u64),
-    next: Offset,
-) -> io::Result<Damage> {
-    let mut damage = Damage {
-        offset: next,
-        bytes: size - from,
-        kept: None,
-        resumes_at: next,
-        now: true,
-    };
-    if let Some(after) = end_of_later_batches(log, (from, size), next)? {
-        damage.resumes_at = after;
-        let numbers = (next, damage.resumes_at);
-        damage.kept = Some(keep(fs, dir, log, base, (from, size), numbers)?);
-    }
-    Ok(damage)
-}
-
-/// Looks for whole batches among the bytes from `from` to `size`: the offset after all of them, or `None` if there is
-/// none. The bytes at `from` count too: a batch can be whole and only its offset false.
-fn end_of_later_batches<L: FsFile>(
-    log: &L,
-    (from, size): (u64, u64),
-    next: Offset,
-) -> io::Result<Option<Offset>> {
-    let mut window = Window::new(log, size);
-    let mut furthest = Furthest::new(from, next.get());
-    let (mut pos, mut any) = (from, false);
-    while let Some((at, peek)) = next_whole(&mut window, pos, size)? {
-        furthest.found(at, peek);
-        any = true;
-        pos = at.saturating_add(peek.total_len);
-    }
-    Ok(any.then(|| Offset::new(furthest.offset()).unwrap_or(next)))
 }
 
 /// Keeps the bytes from `from` to `to` of the segment `base` in a file beside it, whose name it returns. The log ends at

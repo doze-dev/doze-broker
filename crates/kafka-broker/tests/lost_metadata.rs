@@ -180,10 +180,10 @@ async fn a_partition_cut_at_damage_is_named_until_its_topic_is_deleted() {
     let said = rig.broker.data_notes().borrow().damaged.clone();
     assert_eq!(said.len(), 1);
     assert_eq!((said[0].topic.as_str(), said[0].partition), ("orders", 2));
-    assert_eq!((said[0].offset, said[0].resumes_at), (0, 10));
-    assert_eq!(said[0].bytes, 2 * batch);
+    assert_eq!((said[0].offset, said[0].resumes_at), (0, 0));
+    assert_eq!(said[0].bytes, batch, "the whole one after it stays");
     let kept = at("orders-2").join(said[0].kept.as_ref().unwrap());
-    assert_eq!(rig.fs.contents(&kept).unwrap().len() as u64, 2 * batch);
+    assert_eq!(rig.fs.contents(&kept).unwrap().len() as u64, batch);
     rig.delete_by_name(&["orders"]).await;
     assert!(rig.broker.data_notes().borrow().damaged.is_empty());
 }
