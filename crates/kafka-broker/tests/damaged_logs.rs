@@ -214,6 +214,28 @@ async fn a_transaction_whose_marker_was_damaged_is_ended_as_it_was() {
     }
 }
 
+/// The marker of a transaction was damaged, and its producer's next one is still going: that one is not ended with it.
+#[tokio::test]
+async fn a_transaction_that_goes_on_is_not_ended_for_an_older_one_without_its_marker() {
+    let r = rig();
+    r.create(vec![topic("t", 1)], false).await;
+    let (t, marker) = left_open(&r).await;
+    assert_eq!(r.end_txn(TX, t, true).await, 0);
+    let (later, _) = left_open(&r).await;
+    let fs = killed(r).await;
+    spoil(&fs, marker + 65, &[0xff]);
+    let r = open_on(fs);
+    assert_eq!(
+        r.list_offset(7, "t", 0, -1).await.offset,
+        7,
+        "nothing was written"
+    );
+    assert_eq!(r.end_txn(TX, later, true).await, 0);
+    assert_eq!(consume(&r, true).await, [0, 1, 2, 4, 5, 6]);
+    let aborted = r.fetch_committed("t", 0, 0).await.aborted_transactions;
+    assert_eq!(aborted.unwrap_or_default(), [], "all of it is committed");
+}
+
 /// The writer reads the log itself, to learn what its producers wrote: it mends what it finds.
 #[tokio::test]
 async fn an_idempotent_producer_is_not_refused_for_damage_in_the_log() {

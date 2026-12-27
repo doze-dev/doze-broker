@@ -26,6 +26,9 @@ pub(crate) struct Open {
     pub(crate) producer: i64,
     pub(crate) epoch: i16,
     pub(crate) first: i64,
+    /// A batch of a newer epoch came after it and no marker between: the marker is lost, and what follows is another
+    /// transaction, which ends with the same marker as this one.
+    pub(crate) overtaken: bool,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -38,11 +41,13 @@ pub(crate) struct TxnIndex {
 impl TxnIndex {
     /// A transactional batch from `producer` was written at `offset`: it opens the producer's transaction if none is.
     pub(crate) fn write(&mut self, producer: i64, epoch: i16, offset: i64) {
-        self.open.entry(producer).or_insert(Open {
+        let open = self.open.entry(producer).or_insert(Open {
             producer,
             epoch,
             first: offset,
+            overtaken: false,
         });
+        open.overtaken |= epoch > open.epoch;
     }
 
     /// A marker for `producer`'s transaction was written at `offset`. A marker for a producer with no open transaction

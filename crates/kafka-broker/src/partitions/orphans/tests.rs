@@ -1,7 +1,5 @@
 use super::*;
 
-const AT: (&str, i32) = ("t", 0);
-
 fn rec(state: TxnState, epoch: i16) -> TxnRecord {
     let mut rec = TxnRecord::new("tx");
     rec.producer_id = 1_000;
@@ -11,14 +9,16 @@ fn rec(state: TxnState, epoch: i16) -> TxnRecord {
     rec
 }
 
+const TXN: Open = Open {
+    producer: 1_000,
+    epoch: 4,
+    first: 10,
+    overtaken: false,
+};
+
 /// What is done with a transaction of producer 1000 at epoch 4, given what the coordinator has.
 fn judged(rec: TxnRecord) -> Option<Marker> {
-    let txn = Open {
-        producer: 1_000,
-        epoch: 4,
-        first: 10,
-    };
-    outcome(&[rec], &txn, AT)
+    outcome(&[rec], &TXN)
 }
 
 #[test]
@@ -30,13 +30,35 @@ fn a_transaction_the_coordinator_will_end_is_left_to_it() {
     }
 }
 
+/// The marker would end the later transaction too, whose records follow or are to follow in the log.
+#[test]
+fn an_older_one_of_a_producer_that_has_another_to_end_is_left_to_the_end_of_that() {
+    for state in [
+        TxnState::Ongoing,
+        TxnState::PrepareCommit,
+        TxnState::PrepareAbort,
+    ] {
+        assert_eq!(judged(rec(state, 9)), None, "{state:?}");
+        let mut elsewhere = rec(state, 4);
+        elsewhere.partitions = vec![("t".into(), 1)];
+        assert_eq!(judged(elsewhere), None, "{state:?} in another partition");
+    }
+}
+
+#[test]
+fn one_that_a_later_one_follows_in_the_log_is_left_to_the_marker_of_that() {
+    let overtaken = Open {
+        overtaken: true,
+        ..TXN
+    };
+    for state in [TxnState::Empty, TxnState::CompleteCommit] {
+        assert_eq!(outcome(&[rec(state, 4)], &overtaken), None);
+    }
+}
+
 #[test]
 fn one_it_will_not_end_gets_the_outcome_it_has_or_is_aborted() {
     let abort = Some(Marker::Abort);
-    assert_eq!(judged(rec(TxnState::Ongoing, 5)), abort, "a later one");
-    let mut elsewhere = rec(TxnState::Ongoing, 4);
-    elsewhere.partitions = vec![("t".into(), 1)];
-    assert_eq!(judged(elsewhere), abort, "not in this partition");
     let mut other = rec(TxnState::Ongoing, 4);
     other.producer_id = 7;
     assert_eq!(judged(other), abort);
