@@ -249,6 +249,10 @@ pub(crate) fn broker_args(
         instance.data_dir.clone(),
         "--kafka-version".into(),
         major.to_string(),
+        // A stack may sleep for weeks, and its consumers' places must be there when it wakes: they are never taken for
+        // those of a group that has gone.
+        "--offsets-retention".into(),
+        "0".into(),
     ];
     // Clients bootstrap at the address doze gives them and then dial what Metadata advertises: that same address.
     if let Some(g) = instance.listeners.get(doze_module::proto::network::MAIN) {

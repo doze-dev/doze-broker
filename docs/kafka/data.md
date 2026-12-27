@@ -90,7 +90,8 @@ By default nothing is: a topic keeps its records until you delete them.
   seconds, but never at the newest segment, so a small topic keeps its duplicates. To watch it work, set
   `segment.ms=1000` on the topic: a write more than a second later starts a new segment, and the older ones are
   compacted.
-- **Committed offsets** go 7 days after their group lost its last member (`--offsets-retention`).
+- **Committed offsets** go 7 days after their group lost its last member, as in Kafka (`--offsets-retention`; `0` keeps
+  them). Under doze they stay, because a stack may sleep longer than that.
 
 ## Freeing the disk
 

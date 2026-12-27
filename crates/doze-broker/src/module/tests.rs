@@ -161,6 +161,8 @@ fn the_broker_listens_where_doze_grants_and_advertises_the_address_clients_dial(
             "/d/events",
             "--kafka-version",
             "4",
+            "--offsets-retention",
+            "0",
             "--advertised-host",
             "events.shop.doze",
             "--advertised-port",
@@ -178,7 +180,7 @@ fn the_broker_listens_where_doze_grants_and_advertises_the_address_clients_dial(
 #[test]
 fn the_registry_answers_to_the_name_doze_routes_it_by() {
     let a = broker_args(&instance(""), &spec(), true, true).unwrap();
-    let tail: Vec<&str> = a.iter().map(String::as_str).skip(14).collect();
+    let tail: Vec<&str> = a.iter().map(String::as_str).skip(16).collect();
     assert_eq!(
         tail,
         [
@@ -198,7 +200,7 @@ fn the_block_becomes_the_brokers_flags_and_defaults_are_left_to_it() {
     s.retention = Some("7d".into());
     s.retention_bytes = 1 << 30;
     let a = broker_args(&instance("2"), &s, true, false).unwrap();
-    let tail: Vec<&str> = a.iter().map(String::as_str).skip(14).collect();
+    let tail: Vec<&str> = a.iter().map(String::as_str).skip(16).collect();
     assert_eq!(
         tail,
         [
@@ -218,7 +220,26 @@ fn the_block_becomes_the_brokers_flags_and_defaults_are_left_to_it() {
     s.retention_bytes = -1;
     assert_eq!(
         broker_args(&instance(""), &s, true, false).unwrap().len(),
-        14
+        16
+    );
+}
+
+/// A stack may sleep for weeks, and its groups lose their last member at the moment it does: a consumer that finds its
+/// offsets gone starts at one end of the topic, reading everything again or skipping what it had not read. By hand, Kafka's
+/// rule holds.
+#[test]
+fn committed_offsets_do_not_expire_under_doze() {
+    let a = broker_args(&instance(""), &spec(), true, false).unwrap();
+    let args = std::iter::once("doze-broker".to_owned()).chain(a);
+    let under_doze = <crate::cli::Args as clap::Parser>::try_parse_from(args).unwrap();
+    assert!(
+        under_doze
+            .settings()
+            .unwrap()
+            .broker
+            .offsets_retention
+            .is_zero(),
+        "never"
     );
 }
 
