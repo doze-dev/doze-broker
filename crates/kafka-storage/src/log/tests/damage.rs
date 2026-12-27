@@ -1,5 +1,8 @@
 //! Damage in the middle of a log: nothing that was written is thrown away, and no offset is given to a second record.
 
+use kafka_wire::batch::Batches;
+
+use super::compaction::{append_all, kv, plain};
 use super::*;
 use crate::Damage;
 use crate::fs::{Fs, FsFile};
@@ -34,6 +37,24 @@ fn append(log: &mut PartitionLog<SimFs>) -> Offset {
         .first_offset
 }
 
+/// What a consumer is given at an offset, as (offset, records) of each batch, and where it asks next.
+fn read_from(log: &PartitionLog<SimFs>, from: i64) -> (Vec<(i64, u32)>, i64) {
+    let got = log.reader().read(offset(from), usize::MAX, None).unwrap();
+    let batches: Vec<_> = Batches::new(got).map(|b| b.unwrap()).collect();
+    let next = batches.last().unwrap().next_offset().unwrap().get();
+    let seen = |b: &Batch| (b.base_offset().unwrap().get(), b.record_count());
+    (batches.iter().map(seen).collect(), next)
+}
+
+/// The offsets of the batches that hold records, read from the start to the end as a consumer does.
+fn records(log: &PartitionLog<SimFs>) -> Vec<i64> {
+    Batches::new(all(&log.reader()))
+        .map(|b| b.unwrap())
+        .filter(|b| b.record_count() > 0)
+        .map(|b| b.base_offset().unwrap().get())
+        .collect()
+}
+
 #[test]
 fn what_follows_a_damaged_batch_is_kept_in_a_file_and_its_offsets_are_not_given_again() {
     let (fs, dir, before) = damaged();
@@ -51,9 +72,12 @@ fn what_follows_a_damaged_batch_is_kept_in_a_file_and_its_offsets_are_not_given_
     };
     assert_eq!(log.damage(), std::slice::from_ref(&said));
     assert_eq!(log.end_offset(), offset(20));
+    // Before anything is appended: a consumer that has read what is left gets to the end.
+    assert_eq!(read_from(&log, 10), (vec![(10, 0)], 20));
     assert_eq!(append(&mut log), offset(20));
+    assert_eq!(read_from(&log, 10), (vec![(20, 1)], 21));
     let whole: Vec<i64> = (0..10).chain([20]).collect();
-    assert_eq!(bases(&all(&log.reader())), whole);
+    assert_eq!(records(&log), whole);
     log.close().unwrap();
     // Kept over later starts, and nothing more is cut.
     let log = open(&fs.process_restart(), &dir, NEVER, Trust::Unvouched);
@@ -102,6 +126,56 @@ fn a_power_cut_or_a_failure_at_any_step_of_keeping_it_loses_nothing() {
             }
         }
     }
+}
+
+/// Compaction and a clean stop take the filled gap for what it is.
+#[test]
+fn a_filled_gap_is_opened_again_after_a_clean_stop_and_is_no_damage() {
+    let (fs, dir, _) = damaged();
+    let log = reopen(&fs, &dir);
+    log.close().unwrap();
+    for trust in [Trust::Vouched, Trust::Unvouched] {
+        let log = open(&fs.process_restart(), &dir, NEVER, trust);
+        assert_eq!(log.end_offset(), offset(20));
+        assert!(log.damage().iter().all(|d| !d.now));
+        assert_eq!(read_from(&log, 10), (vec![(10, 0)], 20));
+    }
+}
+
+#[test]
+fn compaction_leaves_a_filled_gap_that_can_be_read_past() {
+    let (fs, dir, _) = damaged();
+    let mut log = open(&fs, &dir, 25 * one(), Trust::Unvouched);
+    append_all(
+        &mut log,
+        &(0..60).map(|_| kv("k", Some("v"))).collect::<Vec<_>>(),
+    );
+    plain(&mut log).expect("due");
+    let last = records(&log).last().copied();
+    assert_eq!(last, Some(79), "every record to the end is reached");
+}
+
+/// More offsets than one batch can cover.
+#[test]
+fn a_gap_wider_than_a_batch_can_say_takes_several() {
+    let (fs, dir) = written(3, NEVER);
+    let far = 5 + 3 * i64::from(i32::MAX);
+    let name = format!("{:020}.log.damaged-{}-3-{far}", 0, 3 * one());
+    fs.open_or_create(&dir.join(name)).unwrap();
+    let log = reopen(&fs, &dir);
+    assert_eq!(log.end_offset(), offset(far));
+    assert_eq!(read_from(&log, 3).1, far);
+}
+
+/// A file name that says a gap no damage could leave is not filled batch by batch.
+#[test]
+fn a_gap_too_wide_to_be_true_does_not_fill_the_disk() {
+    let (fs, dir) = written(3, NEVER);
+    let name = format!("{:020}.log.damaged-{}-3-{}", 0, 3 * one(), i64::MAX - 1);
+    fs.open_or_create(&dir.join(name)).unwrap();
+    let log = reopen(&fs, &dir);
+    assert_eq!(log.end_offset(), offset(i64::MAX - 1));
+    assert_eq!(fs.names(&dir).len(), 5, "{:?}", fs.names(&dir));
 }
 
 #[test]

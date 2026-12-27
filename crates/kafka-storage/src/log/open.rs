@@ -4,14 +4,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use kafka_wire::ids::Offset;
+use kafka_wire::ids::{Offset, TimestampMs};
 
 use super::shared::Shared;
-use super::{LogConfig, PartitionLog, Trust};
+use super::{LEADER_EPOCH, LogConfig, PartitionLog, Trust};
 use crate::damage::{Damage, before_cut, is_kept, kept_before};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
 use crate::fs::FsFile;
+use crate::gap::fill;
 use crate::offset_file::LOG_START;
 use crate::scan::{scan, scan_tail};
 use crate::segment::{
@@ -118,7 +119,7 @@ impl<F: Fs> PartitionLog<F> {
     /// Opens (creating if need be) the partition in `dir`, recovering what a crash left. The active segment is
     /// walked batch by batch and cut at the first that is not whole: an interrupted append, a zero-filled tail
     /// after a power cut, a body that never fully reached the disk. If whole batches follow the damage, what is cut is
-    /// kept in a file and the log goes on after their offsets (`damage.rs`). The index is made to agree with the log,
+    /// kept in a file and the log goes on after their offsets (`damage.rs`, `gap.rs`). The index is made to agree with the log,
     /// which wins. Segments below the recorded log start are removed.
     ///
     /// Nothing read back is taken to be on disk unless `trust` vouches for it: the previous process may have
@@ -166,7 +167,7 @@ impl<F: Fs> PartitionLog<F> {
         log.transactional = crate::transactional::exists(&log.fs, &log.dir)
             .doing("looking for the note that the log holds transactions")?;
         log.dir_dirty = found.tidied;
-        log.end_no_earlier_than(resumes_at(&damage))?;
+        log.cover_up_to(resumes_at(&damage))?;
         log.damage = damage;
         log.carry_on_from(recorded)?;
         log.finish_interrupted_deletes()?;
@@ -201,7 +202,34 @@ impl<F: Fs> PartitionLog<F> {
         Ok(log)
     }
 
-    /// Makes the log end no earlier than `offset`, for offsets that were given to records it does not hold. The segment
+    /// Makes the log end no earlier than `offset`, which is after records that were cut off its end: batches that hold
+    /// nothing take the offsets between, so that a consumer that has read what is left gets to the end. They are flushed
+    /// with what is appended next, and the next open writes them again if the power takes them.
+    fn cover_up_to(&mut self, offset: Offset) -> Result<(), StorageError> {
+        if offset <= self.end {
+            return Ok(());
+        }
+        let at = self.active.newest_ms().doing("dating the segment")?;
+        let filling = fill(self.end, offset, TimestampMs::from_wire(at)).doing("filling a gap")?;
+        let Some(filling) = filling else {
+            return self.end_no_earlier_than(offset);
+        };
+        let mark = self.active.mark();
+        for (base, batch) in filling {
+            let stamped = batch.stamped(base, None).under_leader_epoch(LEADER_EPOCH);
+            if let Err(e) = self.active.append(&stamped, at) {
+                self.active.rewind(mark);
+                return Err(e).doing("filling a gap");
+            }
+        }
+        self.active.publish();
+        self.end = offset;
+        self.append_seq += 1;
+        self.shared.end.send_replace(offset);
+        Ok(())
+    }
+
+    /// Makes the log end no earlier than `offset`, before which there is nothing to read. The segment
     /// holding what survived is flushed and sealed, its name too, and a new one begins at `offset`.
     fn end_no_earlier_than(&mut self, offset: Offset) -> Result<(), StorageError> {
         if offset > self.end {

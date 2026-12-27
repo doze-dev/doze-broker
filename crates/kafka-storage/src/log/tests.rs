@@ -86,11 +86,7 @@ pub(super) fn all(reader: &LogReader<SimFs>) -> bytes::Bytes {
             return bytes::Bytes::from(out);
         };
         let last = last.unwrap();
-        from = last
-            .base_offset()
-            .unwrap()
-            .checked_add(last.record_count())
-            .unwrap();
+        from = last.next_offset().unwrap();
         out.extend_from_slice(&got);
     }
 }

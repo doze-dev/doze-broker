@@ -120,7 +120,8 @@ fn a_vouched_open_walks_only_the_end_of_the_log_and_an_unvouched_one_checks_all_
     let (fs, dir) = written(6, NEVER);
     damage(&fs, &dir);
     let log = open(&fs, &dir, NEVER, Trust::Unvouched);
-    assert_eq!(bases(&all(&log.reader())), vec![0]);
+    // The batch at 1 holds nothing: it stands for the five that were cut.
+    assert_eq!(bases(&all(&log.reader())), vec![0, 1]);
     assert_eq!(log.end_offset(), offset(6));
     let (fs, dir) = written(6, NEVER);
     damage(&fs, &dir);

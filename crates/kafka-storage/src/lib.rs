@@ -6,6 +6,7 @@
 pub mod compact;
 mod damage;
 pub mod error;
+mod gap;
 mod index;
 pub mod log;
 pub mod marker;
