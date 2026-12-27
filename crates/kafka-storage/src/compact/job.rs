@@ -125,7 +125,7 @@ impl<F: Fs> CleanJob<F> {
         if txns.on_batch(producer, peek.attributes.is_transactional(), last_offset) {
             return Ok(true);
         }
-        let batch = parse(&found)?;
+        let batch = parse(found)?;
         let mut room = true;
         batch
             .each_record(MOST_INFLATED, |seen| {
@@ -231,7 +231,7 @@ impl<F: Fs> CleanJob<F> {
         } else {
             txns.on_batch(producer, peek.attributes.is_transactional(), last_offset)
         };
-        let batch = parse(&found)?;
+        let batch = parse(found)?;
         let now = self.params.now_ms;
         let horizon = batch.delete_horizon();
         let discard_records = if control {

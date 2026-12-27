@@ -12,6 +12,8 @@ use kafka_wire::ids::Offset;
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
+use super::Writer;
+use crate::blocking;
 use crate::data_notes::DamageNotes;
 
 /// How long a segment that could not be mended (the disk is full, say) is left before the next read of it has it tried
@@ -37,7 +39,7 @@ pub(crate) fn mending<F: Fs, T>(
 }
 
 /// Mends the segment and says what left it.
-pub(super) fn mend<F: Fs>(
+fn mend<F: Fs>(
     log: &mut PartitionLog<F>,
     notes: &DamageNotes,
     segment: Offset,
@@ -86,8 +88,20 @@ impl<F: Fs> Finds<F> {
         }
     }
 
+    /// Has the writer mend the segment, away from the runtime's workers.
+    pub(super) async fn mend(&mut self, w: Writer<F>, segment: Offset) -> Writer<F> {
+        let (mut w, mended) =
+            blocking::with_moved(w, move |w| mend(&mut w.log, &w.memory.damage, segment)).await;
+        if let Err(e) = mended {
+            self.failed(segment, &e);
+        }
+        w.memory.upkeep.changed();
+        w.memory.offline.look(&w.log);
+        w
+    }
+
     /// The segment could not be mended.
-    pub(super) fn failed(&mut self, segment: Offset, why: &StorageError) {
+    fn failed(&mut self, segment: Offset, why: &StorageError) {
         tracing::error!(error = %why, segment = segment.get(), "a damaged segment could not be mended; what is in it cannot be read until it is");
         self.again = Some(Instant::now() + TRY_AGAIN);
     }

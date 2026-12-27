@@ -141,6 +141,22 @@ struct Memory {
     damage: DamageNotes,
 }
 
+impl Memory {
+    /// Of a log whose history has not been read.
+    fn new(ties: Ties) -> Self {
+        Self {
+            producers: Producers::default(),
+            loaded: false,
+            txns: ties.txns,
+            cleaned_to: 0,
+            upkeep: ties.upkeep,
+            config_round: ties.config_round,
+            offline: ties.offline,
+            damage: ties.damage,
+        }
+    }
+}
+
 /// What a writer shares with the registry, handed over when it starts.
 pub(super) struct Ties {
     pub(super) txns: Arc<RwLock<TxnIndex>>,
@@ -182,16 +198,7 @@ pub(super) async fn run<F: Fs>(
 ) {
     // What a killed broker left is read back and may not be on disk: it is flushed as if written now.
     let mut unflushed_since = log.unflushed().then(Instant::now);
-    let memory = Memory {
-        producers: Producers::default(),
-        loaded: false,
-        txns: ties.txns,
-        cleaned_to: 0,
-        upkeep: ties.upkeep,
-        config_round: ties.config_round,
-        offline: ties.offline,
-        damage: ties.damage,
-    };
+    let memory = Memory::new(ties);
     let mut finds = Finds::new(log.reader());
     let mut w = Writer {
         log,
@@ -209,15 +216,7 @@ pub(super) async fn run<F: Fs>(
                 continue;
             }
             segment = finds.next() => {
-                let mended;
-                (w, mended) = blocking::with_moved(w, move |w| {
-                    mend(&mut w.log, &w.memory.damage, segment)
-                }).await;
-                if let Err(e) = mended {
-                    finds.failed(segment, &e);
-                }
-                w.memory.upkeep.changed();
-                w.memory.offline.look(&w.log);
+                w = finds.mend(w, segment).await;
                 if w.log.unflushed() {
                     unflushed_since.get_or_insert_with(Instant::now);
                 }
@@ -495,7 +494,7 @@ fn relearn<F: Fs>(log: &mut PartitionLog<F>, memory: &mut Memory) -> Result<(), 
 mod cleaning;
 mod mending;
 mod transactions;
+use mending::Finds;
 pub(super) use mending::mending;
-use mending::{Finds, mend};
 pub(super) use transactions::{read_index, shared};
 use transactions::{trim, view, write};

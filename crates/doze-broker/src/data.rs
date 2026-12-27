@@ -206,22 +206,28 @@ async fn act(
             )?;
             bail!("nothing was erased: --yes was not given")
         }
-        Some(Action::Erase { .. }) => {
-            let e = broker.erase_everything(&caller).await.map_err(refused)?;
-            let gone = registry::erase(broker)?;
-            writeln!(
-                out,
-                "Erased {}, {}, {}{}; {} freed. ACLs, users and the broker's settings are as they were, and so are records that were set aside, in {}.",
-                count(e.topics, "topic"),
-                count(e.groups, "group"),
-                count(e.transactional_ids, "transactional id"),
-                gone.map_or_else(String::new, |n| format!(", {n} schema subjects")),
-                bytes(e.freed_bytes),
-                aside.display()
-            )?;
-            Ok(())
-        }
+        Some(Action::Erase { .. }) => erase(broker, &aside, out).await,
     }
+}
+
+/// Erases everything, and says what went and what stayed.
+async fn erase(broker: &Broker, aside: &Path, out: &mut dyn std::io::Write) -> Result<()> {
+    let e = broker
+        .erase_everything(&operator())
+        .await
+        .map_err(refused)?;
+    let gone = registry::erase(broker)?;
+    writeln!(
+        out,
+        "Erased {}, {}, {}{}; {} freed. ACLs, users and the broker's settings are as they were, and so are records that were set aside, in {}.",
+        count(e.topics, "topic"),
+        count(e.groups, "group"),
+        count(e.transactional_ids, "transactional id"),
+        gone.map_or_else(String::new, |n| format!(", {n} schema subjects")),
+        bytes(e.freed_bytes),
+        aside.display()
+    )?;
+    Ok(())
 }
 
 /// `1 record`, `12 records`.
