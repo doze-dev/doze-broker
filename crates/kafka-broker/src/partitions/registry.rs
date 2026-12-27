@@ -84,6 +84,8 @@ pub(crate) struct Partitions<F: Fs> {
     config_round: std::sync::atomic::AtomicU64,
     /// The partitions a failed flush has taken offline, kept by their writers ([`super::offline`]).
     offline: super::offline::Set,
+    /// Where damage found in a partition's log is said.
+    notes: crate::data_notes::Notes,
 }
 
 impl<F: Fs> Drop for Partitions<F> {
@@ -100,6 +102,7 @@ impl<F: Fs> Partitions<F> {
         defaults: crate::Live,
         stop: StopState,
         meta: Arc<MetaStore>,
+        notes: crate::data_notes::Notes,
     ) -> Self {
         Self {
             fs,
@@ -110,6 +113,7 @@ impl<F: Fs> Partitions<F> {
             opened: Arc::default(),
             config_round: std::sync::atomic::AtomicU64::new(0),
             offline: super::offline::set(),
+            notes,
             registry: Mutex::new(Registry {
                 open: HashMap::new(),
                 clock: 0,
@@ -332,6 +336,12 @@ impl<F: Fs> Partitions<F> {
             .copied()
             .unwrap_or_else(|| self.stop.trust(&name));
         let log = blocking::run(|| PartitionLog::open(self.fs.clone(), dir, log_config, trust))?;
+        crate::data_notes::note_damage(
+            &self.notes,
+            topic.name.as_str(),
+            partition.get(),
+            log.damage(),
+        );
         let reader = log.reader();
         // A log that holds transactions is read once, now, for the open and aborted ones; one that does not is not read.
         let index = if log.holds_transactions() {

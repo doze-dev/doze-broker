@@ -56,3 +56,40 @@ fn topics_made_again_say_what_was_lost_and_that_the_records_are_there() {
     );
     assert!(c.title.contains("committed offsets were lost"));
 }
+
+fn cut(partition: i32, kept: bool) -> DamagedPartition {
+    DamagedPartition {
+        topic: "orders".to_owned(),
+        partition,
+        offset: 10,
+        resumes_at: 1000,
+        bytes: 67_320,
+        kept: kept.then(|| "00000000000000000000.log.damaged-680-10-1000".to_owned()),
+    }
+}
+
+#[test]
+fn a_cut_names_its_partition_offset_and_size_and_says_whether_records_followed() {
+    let of = |damaged| {
+        raised(&DataNotes {
+            damaged,
+            ..DataNotes::default()
+        })
+        .remove(0)
+    };
+    let c = of(vec![cut(0, false), cut(3, true)]);
+    assert_eq!(c.level, Some(Level::Bad));
+    assert!(
+        c.detail
+            .starts_with("orders-3 from offset 10 (67320 bytes), and 1 more. "),
+        "{}",
+        c.detail
+    );
+    assert!(c.detail.contains("go on at offset 1000"));
+    let c = of(vec![cut(0, false)]);
+    assert_eq!(c.level, Some(Level::Warn));
+    assert!(
+        c.detail
+            .starts_with("orders-0 from offset 10 (67320 bytes): not a whole record batch")
+    );
+}

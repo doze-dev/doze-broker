@@ -109,6 +109,8 @@ pub struct PartitionLog<F: Fs> {
     offline: Option<Arc<str>>,
     /// The note that this log holds, or may hold, transactional batches is on disk.
     transactional: bool,
+    /// What recovery cut off this log, now or at an earlier open that kept it.
+    damage: Vec<crate::Damage>,
 }
 
 impl<F: Fs> std::fmt::Debug for PartitionLog<F> {

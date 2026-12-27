@@ -1,9 +1,10 @@
-//! What a person must be told about the records in the data directory: that some were set aside, or that topics were made
-//! again without their settings. Whoever tells them (the doze module's health report) waits on the watch; the log says
+//! What a person must be told about the records in the data directory: that some were set aside, that topics were made
+//! again without their settings, or that a partition was damaged. Whoever tells them (the doze module's health report) waits on the watch; the log says
 //! each thing when it happens.
 
 use std::path::PathBuf;
 
+use kafka_storage::Damage;
 use kafka_storage::fs::Fs;
 use kafka_storage::set_aside::{SET_ASIDE, list_set_aside};
 use tokio::sync::watch;
@@ -18,6 +19,72 @@ pub struct DataNotes {
     pub set_aside: Vec<PathBuf>,
     /// The topics this start made again from their directories, because the metadata database was gone.
     pub remade: Vec<String>,
+    /// What was cut off partitions because it was damaged or followed damage: found when a partition is first used, and
+    /// again at each later start for as long as a file of it is kept.
+    pub damaged: Vec<DamagedPartition>,
+}
+
+/// Records that are no longer in a partition's log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DamagedPartition {
+    pub topic: String,
+    pub partition: i32,
+    /// The first offset that was cut, and the offset the log goes on at.
+    pub offset: i64,
+    pub resumes_at: i64,
+    /// How many bytes were cut.
+    pub bytes: u64,
+    /// The file that holds them, in the partition's directory; `None` when no whole record batch was among them.
+    pub kept: Option<String>,
+}
+
+/// The broker's notes, written by whoever finds something to say.
+pub(crate) type Notes = watch::Sender<DataNotes>;
+
+/// Says, in the log and the notes, what recovery cut off a partition's log.
+pub(crate) fn note_damage(notes: &Notes, topic: &str, partition: i32, damage: &[Damage]) {
+    for d in damage {
+        let found = DamagedPartition {
+            topic: topic.to_owned(),
+            partition,
+            offset: d.offset.get(),
+            resumes_at: d.resumes_at.get(),
+            bytes: d.bytes,
+            kept: d.kept.clone(),
+        };
+        if d.now {
+            say_cut(&found);
+        }
+        notes.send_if_modified(|n| {
+            let new = !n.damaged.contains(&found);
+            if new {
+                n.damaged.push(found);
+            }
+            new
+        });
+    }
+}
+
+fn say_cut(d: &DamagedPartition) {
+    let (topic, partition, offset, bytes) = (&d.topic, d.partition, d.offset, d.bytes);
+    match &d.kept {
+        Some(file) => tracing::error!(
+            topic,
+            partition,
+            offset,
+            bytes,
+            file,
+            resumes_at = d.resumes_at,
+            "a damaged record batch was found; it and what follows it left the log and are kept in a file in the partition's folder"
+        ),
+        None => tracing::warn!(
+            topic,
+            partition,
+            offset,
+            bytes,
+            "the end of the log was not a whole record batch (an interrupted write, or damage) and was cut"
+        ),
+    }
 }
 
 impl DataNotes {
@@ -26,16 +93,16 @@ impl DataNotes {
 }
 
 /// The notes at a start.
-pub(crate) fn at_start<F: Fs>(
-    fs: &F,
-    data: &std::path::Path,
-    remade: Vec<String>,
-) -> watch::Sender<DataNotes> {
+pub(crate) fn at_start<F: Fs>(fs: &F, data: &std::path::Path, remade: Vec<String>) -> Notes {
     let set_aside = list_set_aside(fs, data).unwrap_or_else(|e| {
         tracing::warn!(error = %e, "could not look for records that were set aside earlier");
         Vec::new()
     });
-    watch::Sender::new(DataNotes { set_aside, remade })
+    watch::Sender::new(DataNotes {
+        set_aside,
+        remade,
+        ..DataNotes::default()
+    })
 }
 
 impl<F: Fs> Broker<F> {
@@ -43,6 +110,15 @@ impl<F: Fs> Broker<F> {
     #[must_use]
     pub fn data_notes(&self) -> watch::Receiver<DataNotes> {
         self.data_notes.subscribe()
+    }
+
+    /// Forgets what was said of a topic's partitions, which went with it.
+    pub(crate) fn forget_damage(&self, topic: &str) {
+        self.data_notes.send_if_modified(|n| {
+            let before = n.damaged.len();
+            n.damaged.retain(|d| d.topic != topic);
+            n.damaged.len() != before
+        });
     }
 
     /// Says that these directories of `topic` were set aside.

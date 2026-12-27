@@ -4,6 +4,7 @@
 //! file operation goes through [`fs::Fs`], which is what lets the whole crate run on a simulated disk.
 
 pub mod compact;
+mod damage;
 pub mod error;
 mod index;
 pub mod log;
@@ -23,6 +24,7 @@ pub use doze_fs::fs;
 #[cfg(any(test, feature = "sim"))]
 pub use doze_fs::sim;
 
+pub use damage::Damage;
 pub use error::StorageError;
 pub use log::{
     Appended, Budget, LEADER_EPOCH, LogConfig, LogReader, MarkerNote, PartitionLog, Retention,

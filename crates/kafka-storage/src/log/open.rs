@@ -8,6 +8,7 @@ use kafka_wire::ids::Offset;
 
 use super::shared::Shared;
 use super::{LogConfig, PartitionLog, Trust};
+use crate::damage::{Damage, before_cut, is_kept, kept_before};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
 use crate::fs::FsFile;
@@ -22,6 +23,8 @@ struct Found {
     bases: Vec<Offset>,
     /// Names were removed, so the directory's entries changed.
     tidied: bool,
+    /// What earlier opens cut and kept.
+    damage: Vec<Damage>,
 }
 
 /// Removes what an interrupted operation left (temporary files, an index with no log) and lists the segments.
@@ -42,15 +45,33 @@ fn tidy<F: Fs>(fs: &F, dir: &Path) -> Result<Found, StorageError> {
                 .doing("removing a leftover file")?;
         }
     }
-    Ok(Found { bases, tidied })
+    let mut damage = Vec::new();
+    for entry in entries.iter().filter(|e| is_kept(&e.name)) {
+        if entry.name.ends_with(".tmp") {
+            continue;
+        }
+        let kept = fs
+            .stat(&dir.join(&entry.name))
+            .doing("looking at what was kept of a damaged segment")?;
+        damage.extend(kept_before(&entry.name, kept.bytes));
+    }
+    Ok(Found {
+        bases,
+        tidied,
+        damage,
+    })
 }
 
 /// Removes the newest segment if it is an empty leftover of a roll that failed: one that begins inside the one before it,
-/// or that follows one with a torn tail. A roll that
+/// or that follows one with a torn tail after it. A roll that
 /// failed half way (the log created, the index could not be) cleans up after itself, but the removal is only in
 /// memory until the directory is flushed, and a power cut can bring the empty file back while the old segment
 /// went on taking appends. Left alone it would make the log end at the leftover's base and hide the records
 /// after it. Only an empty segment can be such a leftover: appends never go to a segment that failed to start.
+///
+/// One that begins after the last good batch of the segment before it is no leftover, whatever follows that batch: the
+/// records up to where it begins were there when it was made, so the bytes are damage, and the empty segment is what
+/// says which offsets were given.
 fn drop_stale_tail<F: Fs>(
     fs: &F,
     dir: &Path,
@@ -70,9 +91,9 @@ fn drop_stale_tail<F: Fs>(
         let before = SealedSegment::open(fs, dir, previous, interval).doing("opening a segment")?;
         let (end, valid_to) = before.tail().doing("checking a segment")?;
         // A real successor is only made after its predecessor was flushed whole. So an empty one is a leftover if
-        // the predecessor goes on past where it begins, or if the predecessor has bytes that are not a batch after
+        // the predecessor goes on past where it begins, or if it ends there and has bytes that are not a batch after
         // its last: appends went on in it after the roll failed, and a power cut tore the last of them.
-        if end <= last && valid_to == before.size() {
+        if end < last || (end == last && valid_to == before.size()) {
             return Ok(());
         }
         remove_files(fs, dir, last).doing("removing a stale segment")?;
@@ -96,7 +117,8 @@ fn make_dir<F: Fs>(fs: &F, dir: &Path) -> Result<(), StorageError> {
 impl<F: Fs> PartitionLog<F> {
     /// Opens (creating if need be) the partition in `dir`, recovering what a crash left. The active segment is
     /// walked batch by batch and cut at the first that is not whole: an interrupted append, a zero-filled tail
-    /// after a power cut, a body that never fully reached the disk. The index is made to agree with the log,
+    /// after a power cut, a body that never fully reached the disk. If whole batches follow the damage, what is cut is
+    /// kept in a file and the log goes on after their offsets (`damage.rs`). The index is made to agree with the log,
     /// which wins. Segments below the recorded log start are removed.
     ///
     /// Nothing read back is taken to be on disk unless `trust` vouches for it: the previous process may have
@@ -122,7 +144,7 @@ impl<F: Fs> PartitionLog<F> {
         drop_stale_tail(&fs, &dir, &mut found, interval)?;
         let recorded = LOG_START.read(&fs, &dir);
         let Some((last, earlier)) = found.bases.split_last() else {
-            return Self::fresh(fs, dir, config, found.tidied, recorded);
+            return Self::fresh(fs, dir, config, found, recorded);
         };
         let sealed = earlier
             .iter()
@@ -130,12 +152,20 @@ impl<F: Fs> PartitionLog<F> {
             .collect::<Result<Vec<_>, _>>()?;
         let (mut active, _) =
             ActiveSegment::open(&fs, &dir, *last, interval).doing("opening a segment")?;
-        let end = recover_active(&mut active, *last, interval, trust)?;
+        let (end, cut) = recover_active((&fs, &dir), &mut active, *last, interval, trust)?;
+        let mut damage = found.damage;
+        if let Some(cut) = cut {
+            // The same bytes, if an earlier open kept them and was stopped before it could cut them.
+            damage.retain(|d| d.kept != cut.kept);
+            damage.push(cut);
+        }
         let first = sealed.first().map_or(*last, SealedSegment::base);
         let mut log = Self::assemble(fs, dir, config, sealed, active, (first, end));
         log.transactional = crate::transactional::exists(&log.fs, &log.dir)
             .doing("looking for the note that the log holds transactions")?;
         log.dir_dirty = found.tidied;
+        log.end_no_earlier_than(resumes_at(&damage))?;
+        log.damage = damage;
         log.carry_on_from(recorded)?;
         log.finish_interrupted_deletes()?;
         if trust == Trust::Unvouched {
@@ -148,14 +178,15 @@ impl<F: Fs> PartitionLog<F> {
     }
 
     /// A partition with no segments yet: nothing to recover and nothing to doubt. If DeleteRecords had recorded
-    /// a start, the first segment begins there.
+    /// a start, the first segment begins there; if records were kept apart from the log, after them.
     fn fresh(
         fs: F,
         dir: PathBuf,
         config: LogConfig,
-        tidied: bool,
+        found: Found,
         recorded: Offset,
     ) -> Result<Self, StorageError> {
+        let recorded = recorded.max(resumes_at(&found.damage));
         let (active, _) = ActiveSegment::open(&fs, &dir, recorded, config.index_interval_bytes)
             .doing("creating the first segment")?;
         let mut log = Self::assemble(fs, dir, config, Vec::new(), active, (recorded, recorded));
@@ -163,21 +194,28 @@ impl<F: Fs> PartitionLog<F> {
             .doing("looking for the note that the log holds transactions")?;
         // Its name is not flushed here: the flush that an acknowledgement waits for flushes it too.
         log.dir_dirty = true;
-        log.dir_dirty |= tidied;
+        log.dir_dirty |= found.tidied;
+        log.damage = found.damage;
         Ok(log)
     }
 
-    /// Makes the log begin no earlier than `recorded` and end no earlier: a start recorded durably can outlive
-    /// the records it covered (they were never flushed), and the log must not hand out those offsets again. The
-    /// segment holding what survived is flushed and sealed, its name too, and a new one begins at `recorded`.
-    fn carry_on_from(&mut self, recorded: Offset) -> Result<(), StorageError> {
-        if recorded > self.end {
+    /// Makes the log end no earlier than `offset`, for offsets that were given to records it does not hold. The segment
+    /// holding what survived is flushed and sealed, its name too, and a new one begins at `offset`.
+    fn end_no_earlier_than(&mut self, offset: Offset) -> Result<(), StorageError> {
+        if offset > self.end {
             self.flush_active()?;
             self.flush_directory()?;
-            self.end = recorded;
+            self.end = offset;
             self.start_segment()?;
-            self.shared.end.send_replace(recorded);
+            self.shared.end.send_replace(offset);
         }
+        Ok(())
+    }
+
+    /// Makes the log begin no earlier than `recorded` and end no earlier: a start recorded durably can outlive
+    /// the records it covered (they were never flushed), and the log must not hand out those offsets again.
+    fn carry_on_from(&mut self, recorded: Offset) -> Result<(), StorageError> {
+        self.end_no_earlier_than(recorded)?;
         if recorded > self.start {
             self.start = recorded;
             self.shared.set_start(recorded);
@@ -226,7 +264,14 @@ impl<F: Fs> PartitionLog<F> {
             dir_dirty: false,
             offline: None,
             transactional: false,
+            damage: Vec::new(),
         }
+    }
+
+    /// What recovery cut off this log: by this open, and by earlier ones as far as it was kept.
+    #[must_use]
+    pub fn damage(&self) -> &[Damage] {
+        &self.damage
     }
 
     /// Whether this log holds, or may hold, transactional batches or transaction markers. If not, it has no transactions
@@ -253,17 +298,24 @@ impl<F: Fs> PartitionLog<F> {
     }
 }
 
-/// Brings the active segment to a consistent state and returns the offset after its last good batch.
+/// Where a log these were cut off goes on: after every record in them.
+fn resumes_at(damage: &[Damage]) -> Offset {
+    let furthest = damage.iter().map(|d| d.resumes_at).max();
+    furthest.unwrap_or(Offset::ZERO)
+}
+
+/// Brings the active segment to a consistent state and returns the offset after its last good batch, and what was cut.
 ///
 /// Not vouched for, the whole segment is walked and every batch's checksum checked. Vouched for, it was flushed
 /// whole by the stop that vouches, so only the stretch from the last index entry to the end is walked (checksums
 /// and all); if that stretch is not whole after all, nothing is trusted and the whole segment is walked.
 fn recover_active<F: Fs>(
+    (fs, dir): (&F, &Path),
     active: &mut ActiveSegment<F>,
     base: Offset,
     interval: u64,
     trust: Trust,
-) -> Result<Offset, StorageError> {
+) -> Result<(Offset, Option<Damage>), StorageError> {
     let size = active.size();
     let log = active.view().log_file().clone();
     if trust == Trust::Vouched && size > 0 {
@@ -276,13 +328,20 @@ fn recover_active<F: Fs>(
         };
         if let Some(tail) = tail {
             active.adopt_tail(&tail);
-            return Ok(tail.next_offset);
+            return Ok((tail.next_offset, None));
         }
     }
     let scanned =
         scan(log.as_ref(), size, base, interval, 0).doing("scanning the active segment")?;
+    let mut cut = None;
+    if scanned.valid_end < size {
+        let bytes = (scanned.valid_end, size);
+        let kept = before_cut(fs, dir, log.as_ref(), base, bytes, scanned.next_offset)
+            .doing("keeping what follows a damaged batch")?;
+        cut = Some(kept);
+    }
     active
         .adopt(&scanned)
         .doing("recovering the active segment")?;
-    Ok(scanned.next_offset)
+    Ok((scanned.next_offset, cut))
 }

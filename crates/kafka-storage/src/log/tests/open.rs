@@ -112,17 +112,16 @@ fn a_recorded_start_beyond_the_records_that_survived_is_carried_on_from_never_re
 fn a_vouched_open_walks_only_the_end_of_the_log_and_an_unvouched_one_checks_all_of_it() {
     // The last stop flushed a vouched log whole, so only the stretch after the last index entry is looked at (with
     // its checksums). A damaged batch before it is not found; that is the point, and what vouching means. Without
-    // the vouching every batch is checked and the log ends at the damage.
+    // the vouching every batch is checked, the log ends at the damage and goes on after the offsets behind it.
     let damage = |fs: &SimFs, dir: &std::path::Path| {
         let file = fs.open_existing(&dir.join(LOG0)).unwrap();
         file.write_all_at(&[0xff; 4], one() + 40).unwrap(); // the body of the second batch
     };
     let (fs, dir) = written(6, NEVER);
     damage(&fs, &dir);
-    assert_eq!(
-        open(&fs, &dir, NEVER, Trust::Unvouched).end_offset(),
-        offset(1)
-    );
+    let log = open(&fs, &dir, NEVER, Trust::Unvouched);
+    assert_eq!(bases(&all(&log.reader())), vec![0]);
+    assert_eq!(log.end_offset(), offset(6));
     let (fs, dir) = written(6, NEVER);
     damage(&fs, &dir);
     assert_eq!(

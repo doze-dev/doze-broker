@@ -33,7 +33,7 @@ pub(crate) struct Scanned {
 }
 
 /// Serves the many small sequential reads of a walk from one larger read.
-struct Window<'a, L: FsFile> {
+pub(crate) struct Window<'a, L: FsFile> {
     file: &'a L,
     size: u64,
     /// The buffer, kept at the largest size it has needed: a refill reads over it without zeroing it again.
@@ -44,7 +44,7 @@ struct Window<'a, L: FsFile> {
 }
 
 impl<'a, L: FsFile> Window<'a, L> {
-    fn new(file: &'a L, size: u64) -> Self {
+    pub(crate) fn new(file: &'a L, size: u64) -> Self {
         Self {
             file,
             size,
@@ -55,7 +55,7 @@ impl<'a, L: FsFile> Window<'a, L> {
     }
 
     /// Up to `n` bytes at `pos`, fewer at the end of the file.
-    fn read(&mut self, pos: u64, n: usize) -> io::Result<&[u8]> {
+    pub(crate) fn read(&mut self, pos: u64, n: usize) -> io::Result<&[u8]> {
         let end = pos + n as u64;
         let held = self.at..self.at + self.valid as u64;
         if !(held.contains(&pos) && end <= held.end) {

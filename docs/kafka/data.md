@@ -27,7 +27,10 @@ runs the broker.
 
 A clean stop leaves a file that vouches for every partition it closed, and the next start trusts them. After a crash the
 file is missing, so the broker checks the newest records of each partition the first time it is used. If it finds one
-that is damaged, it removes that one and what follows.
+that is damaged, the log ends there. If nothing whole follows, it was a write that the crash interrupted, and it is cut
+off. If whole records follow, the damaged part and everything after it move to a file in the partition's folder, named
+`….log.damaged-…`, and new records go on after their offsets, so no offset is used twice. The broker never removes that
+file, but deleting the topic does. The log names every cut, with its topic, partition, offset and size, and doze shows it.
 
 If `meta.redb` is gone but the partition folders are there, the broker makes the topics again from the folders, with all
 their records. What only `meta.redb` knew is lost: the topics' settings, committed offsets, ACLs, users and schemas. The

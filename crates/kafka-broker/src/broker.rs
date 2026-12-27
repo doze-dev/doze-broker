@@ -120,7 +120,7 @@ pub struct Broker<F: Fs = RealFs> {
     #[cfg_attr(not(feature = "inspect"), allow(dead_code))]
     pub(crate) first_start: bool,
     /// What a person must be told about the records: some set aside, topics made again.
-    pub(crate) data_notes: tokio::sync::watch::Sender<crate::DataNotes>,
+    pub(crate) data_notes: data_notes::Notes,
     /// Counts changes to the set of topics that a waiting fetch must notice (a deletion).
     pub(crate) topics_changed: tokio::sync::watch::Sender<u64>,
     /// What the last stop vouched for.
@@ -223,6 +223,7 @@ impl<F: Fs> Broker<F> {
             defaults.clone(),
             stop.clone(),
             Arc::clone(&meta),
+            data_notes.clone(),
         );
         let authz = Authorizer::new(
             meta.acls()?,

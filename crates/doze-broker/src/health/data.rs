@@ -1,8 +1,8 @@
 //! What a person must be told about the records in the data directory: some were set aside, or topics were made again
-//! because their metadata was gone. Nothing doze can restart mends these, so no fix is offered; the detail says what to do.
+//! because their metadata was gone, or a partition was damaged. Nothing doze can restart mends these, so no fix is offered; the detail says what to do.
 
 use doze_module::health::Condition;
-use kafka_broker::DataNotes;
+use kafka_broker::{DamagedPartition, DataNotes};
 
 use super::DOC;
 
@@ -10,14 +10,17 @@ use super::DOC;
 pub(crate) const RECORDS_SET_ASIDE: &str = "records_set_aside";
 /// Topics were made again from their directories at this start.
 pub(crate) const TOPICS_MADE_AGAIN: &str = "topics_made_again";
+/// A partition's log was cut at damage.
+pub(crate) const RECORDS_DAMAGED: &str = "records_damaged";
 /// The most names in a detail; the rest are counted.
 const NAMED: usize = 5;
 
 /// Each condition about the data by its id, and what it says now (`None`: nothing is wrong).
-pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 2] {
+pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 3] {
     [
         (RECORDS_SET_ASIDE, set_aside(notes)),
         (TOPICS_MADE_AGAIN, made_again(notes)),
+        (RECORDS_DAMAGED, damaged(notes)),
     ]
 }
 
@@ -54,6 +57,42 @@ fn made_again(notes: &DataNotes) -> Option<Condition> {
         .detail(detail)
         .doc(DOC),
     )
+}
+
+fn damaged(notes: &DataNotes) -> Option<Condition> {
+    // What is kept in a file comes first: those were records.
+    let (kept, torn): (Vec<_>, Vec<_>) = notes.damaged.iter().partition(|d| d.kept.is_some());
+    let place = |d: &DamagedPartition| {
+        format!(
+            "{}-{} from offset {} ({} bytes)",
+            d.topic, d.partition, d.offset, d.bytes
+        )
+    };
+    if let Some(first) = kept.first() {
+        let more = match notes.damaged.len() - 1 {
+            0 => String::new(),
+            n => format!(", and {n} more"),
+        };
+        let detail = format!(
+            "{}{more}. The damaged part and what followed it left the log and are kept in the partition's folder, in a file with .damaged- in its name. New records go on at offset {}.",
+            place(first),
+            first.resumes_at
+        );
+        return Some(
+            Condition::bad(RECORDS_DAMAGED, "A partition was damaged")
+                .detail(detail)
+                .doc(DOC),
+        );
+    }
+    let detail = format!(
+        "{}: not a whole record batch, so it was cut. This is what a write leaves that a crash or a power cut interrupted.",
+        some(torn.into_iter().map(place).collect())
+    );
+    (!notes.damaged.is_empty()).then(|| {
+        Condition::warn(RECORDS_DAMAGED, "An unfinished write was cut off")
+            .detail(detail)
+            .doc(DOC)
+    })
 }
 
 /// The first few names, and how many more there are.

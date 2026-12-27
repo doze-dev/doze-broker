@@ -77,6 +77,7 @@ async fn open_and_aborted_transactions_are_seen_as_they_are_appended_and_after_a
         crate::Live::new(Default::default(), Default::default()),
         Default::default(),
         meta,
+        Default::default(),
     );
     let q = restarted.get(&topic, id).await.unwrap();
     assert_eq!(q.stability().last_stable.get(), 5);
@@ -133,6 +134,7 @@ async fn reads_on_reopening(transactional: bool) -> u64 {
         crate::Live::new(Default::default(), Default::default()),
         Default::default(),
         meta,
+        Default::default(),
     );
     let q = restarted.get(&topic, id).await.unwrap();
     // Asking what a committed reader may read costs the log nothing, whatever it holds.
@@ -218,6 +220,7 @@ async fn the_epoch_a_marker_raised_is_still_the_producers_after_the_partition_is
         crate::Live::new(Default::default(), Default::default()),
         Default::default(),
         meta,
+        Default::default(),
     );
     let q = restarted.get(&topic, id).await.unwrap();
     assert_eq!(

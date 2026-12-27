@@ -51,7 +51,7 @@ pub(crate) use configs::Live;
 pub use data::{
     DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage, duration_words,
 };
-pub use data_notes::DataNotes;
+pub use data_notes::{DamagedPartition, DataNotes};
 pub use error::BrokerError;
 pub use groups::{Cause, GroupState};
 pub use kafka_meta::{QuotaEntity, QuotaName};

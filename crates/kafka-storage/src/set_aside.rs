@@ -83,7 +83,7 @@ fn dirs_in<F: Fs>(fs: &F, dir: &Path) -> Result<Vec<String>, StorageError> {
 /// Whether any segment in `dir` has a byte in it. (A file kept beside a damaged segment counts: it holds records too.)
 fn holds_records<F: Fs>(fs: &F, dir: &Path) -> Result<bool, StorageError> {
     for entry in fs.list_dir(dir).doing("listing a partition directory")? {
-        let records = base_of_log(&entry.name).is_some() || entry.name.contains(".log.");
+        let records = base_of_log(&entry.name).is_some() || crate::damage::is_kept(&entry.name);
         if entry.is_dir {
             return Ok(true);
         }

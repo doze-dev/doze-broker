@@ -160,3 +160,30 @@ fn leave_stray(fs: &SimFs, dir: &str, bytes: &[u8]) {
     let (file, _) = fs.open_or_create(&dir.join(LOG)).unwrap();
     file.write_all_at(bytes, 0).unwrap();
 }
+
+/// Damage found when a partition is first used is said, with its place and the file that keeps it, until its topic goes.
+#[tokio::test]
+async fn a_partition_cut_at_damage_is_named_until_its_topic_is_deleted() {
+    let fs = stopped().await;
+    fs.remove_file(&at("clean-shutdown")).unwrap();
+    let file = fs.open_existing(&at("orders-2").join(LOG)).unwrap();
+    let batch = file.size().unwrap();
+    // The same batch again, whole, after a damaged first one.
+    let bytes = fs.contents(&at("orders-2").join(LOG)).unwrap();
+    file.write_all_at(&bytes, batch).unwrap();
+    file.write_all_at(&[0xff], 65).unwrap();
+    let rig = open_on(fs);
+    assert!(rig.broker.data_notes().borrow().damaged.is_empty());
+    assert_eq!(end(&rig, "orders", 2).await, 10);
+    let next = rig.produce(-1, "orders", 2, records(1)).await;
+    assert_eq!((next.error_code, next.base_offset), (0, 10));
+    let said = rig.broker.data_notes().borrow().damaged.clone();
+    assert_eq!(said.len(), 1);
+    assert_eq!((said[0].topic.as_str(), said[0].partition), ("orders", 2));
+    assert_eq!((said[0].offset, said[0].resumes_at), (0, 10));
+    assert_eq!(said[0].bytes, 2 * batch);
+    let kept = at("orders-2").join(said[0].kept.as_ref().unwrap());
+    assert_eq!(rig.fs.contents(&kept).unwrap().len() as u64, 2 * batch);
+    rig.delete_by_name(&["orders"]).await;
+    assert!(rig.broker.data_notes().borrow().damaged.is_empty());
+}

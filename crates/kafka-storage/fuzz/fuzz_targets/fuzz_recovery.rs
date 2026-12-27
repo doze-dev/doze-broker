@@ -43,7 +43,11 @@ fn served(log: &PartitionLog<SimFs>) -> Vec<u8> {
             from = batch.next_offset().unwrap();
             any = true;
         }
-        assert!(any, "a hole before the end");
+        // Batches behind damage are kept in a file, and the log goes on after their offsets: nothing is there until then.
+        assert!(any || log.damage().iter().any(|d| d.kept.is_some()), "a hole before the end");
+        if !any {
+            break;
+        }
         out.extend_from_slice(&got);
     }
     out

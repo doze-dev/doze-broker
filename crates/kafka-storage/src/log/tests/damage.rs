@@ -1,0 +1,170 @@
+//! Damage in the middle of a log: nothing that was written is thrown away, and no offset is given to a second record.
+
+use super::*;
+use crate::Damage;
+use crate::fs::{Fs, FsFile};
+use crate::sim::{Cut, DataCut, Failure, NameCut};
+use crate::testutil::{offset, raw};
+
+/// Twenty batches, and one byte of the eleventh (offset 10) changed.
+fn damaged() -> (SimFs, PathBuf, Vec<u8>) {
+    let (fs, dir) = written(20, NEVER);
+    let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+    file.write_all_at(&[0xff], 10 * one() + 65).unwrap();
+    file.sync_data().unwrap();
+    let bytes = fs.contents(&dir.join(LOG0)).unwrap();
+    (fs, dir, bytes)
+}
+
+/// The files kept beside the log, with their bytes.
+fn kept(fs: &SimFs, dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    fs.names(dir)
+        .into_iter()
+        .filter(|n| n.contains(".damaged-"))
+        .map(|n| {
+            let bytes = fs.contents(&dir.join(&n)).unwrap();
+            (n, bytes)
+        })
+        .collect()
+}
+
+fn append(log: &mut PartitionLog<SimFs>) -> Offset {
+    log.append(&ones(1, 0), NOW, TimestampType::Create)
+        .unwrap()
+        .first_offset
+}
+
+#[test]
+fn what_follows_a_damaged_batch_is_kept_in_a_file_and_its_offsets_are_not_given_again() {
+    let (fs, dir, before) = damaged();
+    let mut log = reopen(&fs, &dir);
+    let cut = usize::try_from(10 * one()).unwrap();
+    let files = kept(&fs, &dir);
+    assert_eq!(files.len(), 1, "{:?}", fs.names(&dir));
+    assert_eq!(files[0].1, before[cut..], "every byte that was cut");
+    let said = Damage {
+        offset: offset(10),
+        bytes: 10 * one(),
+        kept: Some(files[0].0.clone()),
+        resumes_at: offset(20),
+        now: true,
+    };
+    assert_eq!(log.damage(), [said.clone()]);
+    assert_eq!(log.end_offset(), offset(20));
+    assert_eq!(append(&mut log), offset(20));
+    let whole: Vec<i64> = (0..10).chain([20]).collect();
+    assert_eq!(bases(&all(&log.reader())), whole);
+    log.close().unwrap();
+    // Kept over later starts, and nothing more is cut.
+    let log = open(&fs.process_restart(), &dir, NEVER, Trust::Unvouched);
+    assert_eq!(log.end_offset(), offset(21));
+    assert_eq!(kept(&fs, &dir), files);
+    assert_eq!(log.damage(), [Damage { now: false, ..said }]);
+}
+
+/// The power may go, or the disk fail, at any step of that: the bytes are in the log or in the file, and the offsets
+/// of what was cut are still not given again.
+#[test]
+fn a_power_cut_or_a_failure_at_any_step_of_keeping_it_loses_nothing() {
+    for op in [
+        Op::Create,
+        Op::Write,
+        Op::Fsync,
+        Op::Rename,
+        Op::DirSync,
+        Op::Truncate,
+    ] {
+        for nth in 1..5 {
+            let (fs, dir, before) = damaged();
+            fs.fail(op, nth, Failure::Io);
+            drop(PartitionLog::open(
+                fs.clone(),
+                dir.clone(),
+                config(NEVER),
+                Trust::Unvouched,
+            ));
+            fs.clear_faults();
+            for (names, data) in [
+                (NameCut::Durable, DataCut::Drop),
+                (NameCut::Volatile, DataCut::Drop),
+                (NameCut::Durable, DataCut::Keep),
+            ] {
+                let after = fs.power_cut(Cut {
+                    data,
+                    names,
+                    seed: 1,
+                });
+                let mut log = reopen(&after, &dir);
+                let at = format!("{op:?} {nth} {names:?} {data:?}");
+                assert_eq!(append(&mut log), offset(20), "{at}");
+                let cut = usize::try_from(10 * one()).unwrap();
+                assert_eq!(kept(&after, &dir)[0].1, before[cut..], "{at}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_disk_with_no_room_to_keep_it_refuses_the_open_and_cuts_nothing() {
+    let (fs, dir, before) = damaged();
+    fs.set_capacity(Some(1));
+    assert!(PartitionLog::open(fs.clone(), dir.clone(), config(NEVER), Trust::Unvouched).is_err());
+    assert_eq!(fs.contents(&dir.join(LOG0)).unwrap(), before);
+    fs.set_capacity(None);
+    assert_eq!(reopen(&fs, &dir).end_offset(), offset(20));
+}
+
+/// Damage to the length, the offset or the first bytes hides where the next batch begins: it is looked for.
+#[test]
+fn batches_after_the_damage_are_found_whatever_field_is_damaged() {
+    for field in [0, 4, 8, 11, 16, 17, 23, 57] {
+        let (fs, dir) = written(20, NEVER);
+        let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+        file.write_all_at(&[0x7f], 10 * one() + field).unwrap();
+        let mut log = reopen(&fs, &dir);
+        assert!(append(&mut log) >= offset(20), "byte {field}");
+        assert_eq!(kept(&fs, &dir).len(), 1, "byte {field}");
+    }
+}
+
+#[test]
+fn a_torn_tail_after_the_damage_does_not_hide_the_batches_between() {
+    let (fs, dir, _) = damaged();
+    let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+    file.write_all_at(&raw(20, 1, 0)[..40], 20 * one()).unwrap();
+    let log = reopen(&fs, &dir);
+    assert_eq!(log.end_offset(), offset(20));
+    let bytes = u64::try_from(kept(&fs, &dir)[0].1.len()).unwrap();
+    assert_eq!(bytes, 10 * one() + 40, "the torn bytes too");
+}
+
+#[test]
+fn a_torn_tail_alone_is_cut_without_a_file() {
+    let (fs, dir) = written(3, NEVER);
+    let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+    file.write_all_at(&raw(3, 1, 0)[..40], 3 * one()).unwrap();
+    let log = reopen(&fs, &dir);
+    assert_eq!(log.end_offset(), offset(3));
+    let [cut] = log.damage() else {
+        panic!("one cut: {:?}", log.damage())
+    };
+    assert_eq!((cut.offset, cut.bytes, &cut.kept), (offset(3), 40, &None));
+    assert!(kept(&fs, &dir).is_empty());
+}
+
+/// The last batch of a sealed segment is damaged and the active one is still empty: the empty one says where the log
+/// ended, and is not a leftover.
+#[test]
+fn damage_at_the_end_of_a_sealed_segment_does_not_take_the_end_of_the_log_back() {
+    let (fs, dir) = written(6, NEVER);
+    for ext in ["log", "index"] {
+        fs.open_or_create(&dir.join(format!("{:020}.{ext}", 6)))
+            .unwrap();
+    }
+    let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+    file.write_all_at(&[0xff; 8], 5 * one() + 8).unwrap();
+    let before = fs.contents(&dir.join(LOG0)).unwrap();
+    let mut log = reopen(&fs, &dir);
+    assert_eq!(append(&mut log), offset(6));
+    assert_eq!(fs.contents(&dir.join(LOG0)).unwrap(), before);
+}

@@ -8,6 +8,7 @@ mod compaction_read;
 mod compaction_segments;
 mod compaction_stop;
 mod compaction_txn;
+mod damage;
 mod durability;
 mod history;
 mod open;
