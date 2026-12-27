@@ -1,5 +1,6 @@
 //! The task that owns a partition's writer.
 
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -462,6 +463,8 @@ fn relearn<F: Fs>(log: &mut PartitionLog<F>, memory: &mut Memory) -> Result<(), 
     let history = mending(log, &memory.damage, |log| {
         log.reader().producer_history(HISTORY_BYTES)
     })?;
+    // The batch after a hole that a producer misses some in, by producer.
+    let mut gaps = HashMap::new();
     for batch in history {
         let Some(p) = batch.producer else { continue };
         let Some(first) = p.base_sequence.and_then(|s| i32::try_from(s).ok()) else {
@@ -474,18 +477,23 @@ fn relearn<F: Fs>(log: &mut PartitionLog<F>, memory: &mut Memory) -> Result<(), 
             );
             continue;
         };
-        memory.producers.record(
-            Stored {
-                id: p.id.get(),
-                epoch: p.epoch.get(),
-                first,
-                // The span of sequences is the span of offsets, whatever compaction left in the batch.
-                last: last_of(first, batch.last_offset_delta.saturating_add(1)),
-                base_offset: batch.base_offset,
-                max_timestamp: batch.max_timestamp.get(),
-            },
-            batch.max_timestamp.get(),
-        );
+        let stored = Stored {
+            id: p.id.get(),
+            epoch: p.epoch.get(),
+            first,
+            // The span of sequences is the span of offsets, whatever compaction left in the batch.
+            last: last_of(first, batch.last_offset_delta.saturating_add(1)),
+            base_offset: batch.base_offset,
+            max_timestamp: batch.max_timestamp.get(),
+        };
+        if memory.producers.misses_some(&stored, log.damage()) {
+            gaps.insert(stored.id, stored.base_offset);
+        }
+        let at = batch.max_timestamp.get();
+        memory.producers.record(stored, at);
+    }
+    for (producer, offset) in gaps {
+        memory.producers.unsure_since(producer, offset);
     }
     memory.loaded = true;
     Ok(())

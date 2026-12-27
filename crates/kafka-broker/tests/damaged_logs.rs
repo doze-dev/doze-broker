@@ -142,6 +142,55 @@ async fn damage_found_by_a_read_is_mended_and_the_read_works_when_it_is_tried_ag
     assert_eq!((retried.error_code, retried.base_offset), (0, 1_900));
 }
 
+/// What the producer of `from_producer(7, …)` is told when it sends these one-record batches.
+async fn sent(r: &Rig, sequences: std::ops::Range<i32>) -> Vec<(i16, i64)> {
+    let mut told = Vec::new();
+    for i in sequences {
+        let wrote = r.produce(-1, "t", 0, from_producer(7, i, 1)).await;
+        told.push((wrote.error_code, wrote.base_offset));
+    }
+    told
+}
+
+/// A log of `n` one-record batches of a producer whose fifth, sequence 4, did not reach the disk before the power went,
+/// although those after it did.
+async fn torn_at_four(n: i32) -> Rig {
+    let r = rig();
+    r.create(vec![topic("t", 1)], false).await;
+    sent(&r, 0..n).await;
+    let fs = killed(r).await;
+    let one = fs.contents(&at(LOG0)).unwrap().len() / usize::try_from(n).unwrap();
+    spoil(&fs, 4 * one as u64, &vec![0; one]);
+    open_on(fs)
+}
+
+/// The producer has no answer for 4 nor for 5, so it sends both again.
+#[tokio::test]
+async fn a_producer_can_send_again_what_a_power_cut_tore_out_of_its_sequence() {
+    let r = torn_at_four(6).await;
+    assert_eq!(sent(&r, 4..6).await, [(0, 6), (0, 7)]);
+    // From there on it is judged as ever.
+    assert_eq!(sent(&r, 5..6).await, [(0, 7)], "a retry");
+    assert_eq!(sent(&r, 9..10).await[0].0, 45, "a gap");
+    assert_eq!(sent(&r, 6..7).await, [(0, 8)]);
+}
+
+/// It had the answer for 4, and only that for 5 was lost: 5 is known, and it goes on.
+#[tokio::test]
+async fn a_retry_of_a_batch_that_was_kept_after_a_hole_is_known() {
+    let r = torn_at_four(6).await;
+    assert_eq!(sent(&r, 5..7).await, [(0, 5), (0, 6)]);
+}
+
+/// A producer waits for five answers at most, so one with six batches after the hole had its answer for what is gone.
+#[tokio::test]
+async fn a_hole_long_past_does_not_loosen_what_a_producer_is_held_to() {
+    let r = torn_at_four(11).await;
+    assert_eq!(sent(&r, 4..5).await[0].0, 45);
+    assert_eq!(sent(&r, 12..13).await[0].0, 45);
+    assert_eq!(sent(&r, 11..12).await, [(0, 11)]);
+}
+
 /// The transactional id a test's producer has.
 const TX: &str = "tx";
 
