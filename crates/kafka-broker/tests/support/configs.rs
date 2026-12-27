@@ -137,6 +137,13 @@ impl Rig {
 }
 
 impl Rig {
+    /// Grows one topic to `count` partitions; the answer's error code.
+    pub async fn grow(&self, name: &str, count: i32) -> i16 {
+        self.create_partitions(3, false, &[(name, count, None)])
+            .await[0]
+            .1
+    }
+
     /// CreatePartitions of the topics at version `v`: (name, count, assignments if any). One result for each answered.
     pub async fn create_partitions(
         &self,

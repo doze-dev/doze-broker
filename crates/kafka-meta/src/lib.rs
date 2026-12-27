@@ -31,6 +31,6 @@ pub use quota::{QuotaEntity, QuotaName, QuotaValues};
 pub use record::Topic;
 pub use settings::{CleanupPolicy, TopicSettings};
 pub use share::{ShareBatch, ShareRecordState, ShareState};
-pub use store::{FileMode, MetaStore, Records, ShareStateWrite, random_topic_id};
+pub use store::{FileMode, META_FILE, MetaStore, Records, ShareStateWrite, random_topic_id};
 pub use token::TokenRecord;
 pub use txn::{TxnOffset, TxnRecord, TxnState, TxnVersion};

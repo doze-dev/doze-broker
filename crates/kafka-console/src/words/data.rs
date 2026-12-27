@@ -105,7 +105,7 @@ pub(crate) fn kinds(u: &DataUsage, subjects: Option<usize>) -> Vec<DataKindRow> 
             label: "Belonging to no topic".to_owned(),
             bytes: u.stray_bytes(),
             note: format!(
-                "{} left by a metadata store that was lost or replaced. Erase everything removes them; so does a topic made with the same name.",
+                "{} left by a metadata store that was lost or replaced. Erase everything removes them. A topic made with the same name sets them aside, in +set-aside.",
                 count(u.strays.len(), "partition directory", "partition directories")
             ),
         });
@@ -116,7 +116,7 @@ pub(crate) fn kinds(u: &DataUsage, subjects: Option<usize>) -> Vec<DataKindRow> 
             label: "Other files".to_owned(),
             bytes: u.other_bytes,
             note: format!(
-                "{}: the lock, the record of the last clean stop, anything else put here.",
+                "{}: the lock, the record of the last clean stop, records that were set aside, anything else put here.",
                 count(
                     usize::try_from(u.other_files).unwrap_or(usize::MAX),
                     "file",

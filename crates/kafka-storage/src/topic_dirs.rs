@@ -90,9 +90,9 @@ pub fn remove_partition_dirs_from<F: Fs>(
     }
 }
 
-/// Removes directories named like partitions of `topic` (`<topic>-<digits>`) that no topic owns. The caller has
-/// just been told the name is free, so what is there belongs to no one (a lost metadata database leaves them),
-/// and a new topic must not adopt another one's records. Returns how many it removed.
+/// Removes directories named like partitions of `topic` (`<topic>-<digits>`) that no topic owns, with their records:
+/// only for a person who asked for everything to be erased. (A new topic of the name sets them aside instead:
+/// `set_aside.rs`.) Returns how many it removed.
 ///
 /// # Errors
 /// The listing or a removal failed.
@@ -101,21 +101,9 @@ pub fn remove_stray_dirs<F: Fs>(
     data: &Path,
     topic: &TopicName,
 ) -> Result<usize, StorageError> {
-    let prefix = format!("{topic}-");
-    let strays: Vec<_> = fs
-        .list_dir(data)
-        .doing("listing the data directory")?
-        .into_iter()
-        .filter(|e| {
-            e.is_dir
-                && e.name
-                    .strip_prefix(&prefix)
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        })
-        .collect();
-    for dir in &strays {
-        remove_dir_and_files(fs, &data.join(&dir.name))
-            .doing("removing a stray partition directory")?;
+    let strays = stray_dirs(fs, data, topic, 0)?;
+    for name in &strays {
+        remove_dir_and_files(fs, &data.join(name)).doing("removing a stray partition directory")?;
     }
     if !strays.is_empty() {
         fs.sync_dir(data).doing("flushing the data directory")?;
@@ -123,7 +111,34 @@ pub fn remove_stray_dirs<F: Fs>(
     Ok(strays.len())
 }
 
-fn remove_dir_and_files<F: Fs>(fs: &F, dir: &Path) -> io::Result<()> {
+/// The names of the directories in `data` that are named like partitions of `topic` from number `from` up.
+pub(crate) fn stray_dirs<F: Fs>(
+    fs: &F,
+    data: &Path,
+    topic: &TopicName,
+    from: usize,
+) -> Result<Vec<String>, StorageError> {
+    let prefix = format!("{topic}-");
+    let mut names: Vec<String> = fs
+        .list_dir(data)
+        .doing("listing the data directory")?
+        .into_iter()
+        .filter(|e| {
+            e.is_dir
+                && e.name.strip_prefix(&prefix).is_some_and(|n| {
+                    !n.is_empty()
+                        && n.bytes().all(|b| b.is_ascii_digit())
+                        // A number too big to read is above every partition.
+                        && n.parse::<usize>().map_or(true, |n| n >= from)
+                })
+        })
+        .map(|e| e.name)
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+pub(crate) fn remove_dir_and_files<F: Fs>(fs: &F, dir: &Path) -> io::Result<()> {
     let entries = match fs.list_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),

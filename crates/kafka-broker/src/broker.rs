@@ -3,7 +3,7 @@
 use kafka_wire::ids::TimestampMs;
 use std::sync::Arc;
 
-use kafka_meta::{FileMode, MetaStore};
+use kafka_meta::{FileMode, META_FILE, MetaStore};
 use kafka_storage::Trust;
 use kafka_storage::fs::{Fs, RealFs};
 use kafka_storage::marker::{StopState, record_clean_stop};
@@ -13,7 +13,7 @@ use kafka_wire::profile::ApiSet;
 use crate::authorizer::Authorizer;
 use crate::groups::{ConsumerConfig, Groups, Settings, member_ids};
 use crate::partitions::Partitions;
-use crate::{BrokerError, Config, blocking};
+use crate::{BrokerError, Config, blocking, data_notes, remake};
 
 mod dispatch;
 mod served;
@@ -119,6 +119,8 @@ pub struct Broker<F: Fs = RealFs> {
     /// Whether the data directory was new when this run opened it (there was no metadata database).
     #[cfg_attr(not(feature = "inspect"), allow(dead_code))]
     pub(crate) first_start: bool,
+    /// What a person must be told about the records: some set aside, topics made again.
+    pub(crate) data_notes: tokio::sync::watch::Sender<crate::DataNotes>,
     /// Counts changes to the set of topics that a waiting fetch must notice (a deletion).
     pub(crate) topics_changed: tokio::sync::watch::Sender<u64>,
     /// What the last stop vouched for.
@@ -179,15 +181,37 @@ impl<F: Fs> Broker<F> {
     /// Opens the broker's state under `config.data_dir`, making it if it is not there.
     ///
     /// # Errors
-    /// The data directory or the metadata database cannot be made or read.
-    pub fn open(fs: F, mut config: Config) -> Result<Self, BrokerError> {
+    /// The data directory or the metadata database cannot be made or read. Nothing in them was changed or removed.
+    pub fn open(fs: F, config: Config) -> Result<Self, BrokerError> {
+        kafka_storage::fs::create_dirs_durably(&fs, &config.data_dir)?;
+        let file = config.data_dir.join(META_FILE);
+        let has_meta = fs
+            .list_dir(&config.data_dir)?
+            .iter()
+            .any(|e| e.name == META_FILE);
+        Self::open_state(fs, config, has_meta).map_err(|e| match e {
+            BrokerError::Meta(source) if has_meta => BrokerError::MetaUnreadable {
+                path: file.display().to_string(),
+                source,
+            },
+            e => e,
+        })
+    }
+
+    fn open_state(fs: F, mut config: Config, has_meta: bool) -> Result<Self, BrokerError> {
         // The console's own principal is a super user of every broker; nobody else can be it.
         config
             .super_users
             .insert(kafka_auth::Principal::console().as_str().to_owned());
-        kafka_storage::fs::create_dirs_durably(&fs, &config.data_dir)?;
-        let first_start = is_new(&fs, &config.data_dir)?;
+        let remake = remake::begin(&fs, &config.data_dir, has_meta)?;
+        let first_start = !has_meta && !remake;
         let meta = Arc::new(MetaStore::open(&fs, &config.data_dir)?);
+        let remade = if remake {
+            remake::finish(&fs, &config.data_dir, &meta, config.max_partitions)?
+        } else {
+            Vec::new()
+        };
+        let data_notes = data_notes::at_start(&fs, &config.data_dir, remade);
         say_file_mode(meta.file_mode());
         // Read, and removed before anything is written: a marker that came back after a power cut would vouch for a
         // log this run was in the middle of writing.
@@ -226,6 +250,7 @@ impl<F: Fs> Broker<F> {
             streams_topic_failures: crate::handlers::StreamsTopicFailures::default(),
             started_ms: TimestampMs::now().get(),
             first_start,
+            data_notes,
             topics_changed: tokio::sync::watch::channel(0).0,
             stop,
             topic_admin: tokio::sync::Mutex::new(()),
@@ -373,15 +398,6 @@ impl<F: Fs> Broker<F> {
     }
 }
 
-/// The broker configs set before the last stop: for all brokers, and for this one.
-/// Whether `data_dir` is a new data directory: one with no metadata database, whose "last stop" is no stop at all.
-fn is_new<F: Fs>(fs: &F, data_dir: &std::path::Path) -> Result<bool, BrokerError> {
-    Ok(!fs
-        .list_dir(data_dir)?
-        .iter()
-        .any(|e| e.name.starts_with("meta.redb")))
-}
-
 /// The group coordinator's timings, from the broker's configuration.
 fn group_settings(config: &Config) -> Settings {
     let millis = |d: std::time::Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
@@ -395,6 +411,7 @@ fn group_settings(config: &Config) -> Settings {
     }
 }
 
+/// The broker configs set before the last stop: for all brokers, and for this one.
 fn stored_configs(meta: &MetaStore, node_id: i32) -> Result<crate::configs::Dynamic, BrokerError> {
     let mut out = crate::configs::Dynamic::default();
     for ((scope, name), value) in meta.broker_configs()? {

@@ -13,6 +13,7 @@ pub mod pool;
 mod retention;
 mod scan;
 mod segment;
+pub mod set_aside;
 pub mod topic_dirs;
 mod transactional;
 pub mod usage;

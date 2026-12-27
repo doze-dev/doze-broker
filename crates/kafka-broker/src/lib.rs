@@ -12,6 +12,7 @@ mod cleaner;
 mod config;
 mod configs;
 mod data;
+mod data_notes;
 mod error;
 mod group_configs;
 mod groups;
@@ -29,6 +30,7 @@ mod producers;
 mod quotas;
 mod random_id;
 mod refusal;
+mod remake;
 mod retention;
 mod share;
 mod telemetry;
@@ -49,6 +51,7 @@ pub(crate) use configs::Live;
 pub use data::{
     DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage, duration_words,
 };
+pub use data_notes::DataNotes;
 pub use error::BrokerError;
 pub use groups::{Cause, GroupState};
 pub use kafka_meta::{QuotaEntity, QuotaName};

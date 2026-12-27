@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use kafka_meta::{MetaError, Topic};
 use kafka_storage::fs::Fs;
-use kafka_storage::topic_dirs;
+use kafka_storage::{StorageError, set_aside, topic_dirs};
 use kafka_wire::ids::{PartitionCount, TopicName};
 use tracing::warn;
 
@@ -13,7 +13,7 @@ use crate::{Broker, BrokerError, blocking};
 
 impl<F: Fs> Broker<F> {
     /// Makes a topic's partition directories and then registers it, so that it is there after a restart even if nothing is
-    /// ever produced to it. The directories are cleared and made after the registry has found the name free and before
+    /// ever produced to it. What is in their place is set aside (never removed, if it holds records) and they are made after the registry has found the name free and before
     /// the topic is seen by anyone (`MetaStore::create_topic_with`): a Produce or a fetch cannot open one of its partitions
     /// while the directories are being cleared, which would hand its files to the clearing. A write of the registry that
     /// fails takes the directories back, so a failure leaves nothing.
@@ -34,8 +34,9 @@ impl<F: Fs> Broker<F> {
         let made = self
             .meta
             .create_topic_with(name, partitions, config, beside, || {
+                // Before anything is made: a failure below removes the directories, which must hold nothing old by then.
+                self.clear_the_way(name, 0)?;
                 touched = true;
-                self.clear_stray_dirs(name);
                 topic_dirs::create_partition_dirs(&self.fs, data, name, partitions)
                     .map_err(BrokerError::from)
             });
@@ -48,18 +49,18 @@ impl<F: Fs> Broker<F> {
         made
     }
 
-    /// Removes the partition directories of `name` left on disk by no topic. Run only once the registry has found the
-    /// name free (a lost metadata database leaves them): a new topic adopting one would be handed old records.
-    fn clear_stray_dirs(&self, name: &TopicName) {
-        match topic_dirs::remove_stray_dirs(&self.fs, &self.config.data_dir, name) {
-            Ok(0) => {}
-            Ok(n) => {
-                warn!(topic = %name, directories = n, "removed leftover partition directories that belonged to no topic")
-            }
-            Err(e) => {
-                warn!(topic = %name, error = %e, "could not clear leftover partition directories")
-            }
-        }
+    /// Sets aside the partition directories of `name`, from number `from` up, that hold records and belong to no topic. Run
+    /// only once the registry has said that no topic owns them: a new topic adopting one would be handed old records.
+    ///
+    /// # Errors
+    /// One could not be set aside: the directories must be left alone.
+    pub(crate) fn clear_the_way(&self, name: &TopicName, from: usize) -> Result<(), StorageError> {
+        let moved = set_aside::clear_the_way(&self.fs, &self.config.data_dir, name, from)
+            .inspect_err(|e| {
+                warn!(topic = %name, error = %e, "records that belong to no topic are in the way of this one and could not be set aside; nothing was removed");
+            })?;
+        self.note_set_aside(name.as_str(), moved);
+        Ok(())
     }
 
     /// Deletes a topic: the registry first, so that nothing new opens its partitions; then the open ones finish and
@@ -81,7 +82,7 @@ impl<F: Fs> Broker<F> {
 
     /// Removes a topic's partition directories with everything in them. A failure is logged and not reported: the
     /// topic is already gone from the registry, and what is left is out of anyone's reach (a topic of the same
-    /// name later clears it).
+    /// name later sets it aside).
     fn clear_topic_data(&self, topic: &Topic) {
         let cleared = topic_dirs::remove_topic_dirs(
             &self.fs,

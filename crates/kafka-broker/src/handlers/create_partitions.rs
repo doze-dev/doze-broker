@@ -189,6 +189,9 @@ impl<F: Fs> Broker<F> {
             warn!(topic = %topic.name, error = %e, "could not add partitions");
             Refusal::new(E::KafkaStorageError, "The partitions could not be made.")
         };
+        // The registry has no such partitions, so what is in their place is nobody's.
+        self.clear_the_way(&topic.name, from)
+            .map_err(|e| storage(&e))?;
         let undo = || {
             if let Err(e) =
                 topic_dirs::remove_partition_dirs_from(&self.fs, data, &topic.name, from, count)

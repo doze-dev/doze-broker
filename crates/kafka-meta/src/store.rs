@@ -76,7 +76,8 @@ pub(super) const TOKENS: TableDefinition<'static, &str, &[u8]> = TableDefinition
 
 pub(super) const COUNTERS: TableDefinition<'static, &str, u64> = TableDefinition::new("counters");
 
-const FILE: &str = "meta.redb";
+/// The database's file name in the data directory.
+pub const META_FILE: &str = "meta.redb";
 /// redb's page cache. Everything the broker asks often is held in memory by the registry, so this only has to
 /// carry a write's own pages.
 const CACHE_BYTES: usize = 1 << 20;
@@ -120,7 +121,7 @@ impl MetaStore {
     /// # Errors
     /// A file system or database failure, or a topic record this version cannot read.
     pub fn open<F: Fs>(fs: &F, dir: &Path) -> Result<Self, MetaError> {
-        let db = Store::open(fs, dir, FILE, CACHE_BYTES, |txn| {
+        let db = Store::open(fs, dir, META_FILE, CACHE_BYTES, |txn| {
             txn.open_table(TOPICS)?;
             txn.open_table(COUNTERS)?;
             txn.open_table(OFFSETS)?;
@@ -133,7 +134,7 @@ impl MetaStore {
             Ok(())
         })?;
         // A database an earlier build made open to others is closed to them now; one that cannot be is reported.
-        let file_mode = match fs.restrict_to_owner(&dir.join(FILE)) {
+        let file_mode = match fs.restrict_to_owner(&dir.join(META_FILE)) {
             Ok(false) => FileMode::Private,
             Ok(true) => FileMode::Narrowed,
             Err(_) => FileMode::Wide,

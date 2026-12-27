@@ -72,7 +72,7 @@ pub struct TopicUsage {
 }
 
 /// A partition directory that belongs to no topic the broker has (a metadata store that was lost or replaced leaves them).
-/// A topic of the same name made later clears them.
+/// A topic of the same name made later sets them aside.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stray {
     /// The directory's name.

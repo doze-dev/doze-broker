@@ -2,7 +2,7 @@
 //!
 //! | from | event | to | what must hold |
 //! |---|---|---|---|
-//! | absent | create | prepared (dirs cleared and made, not seen) | no one can find the topic while its directories change |
+//! | absent | create | prepared (old dirs set aside, new ones made, not seen) | no one can find the topic while its directories change |
 //! | prepared | registry written | published | the topic and its directories exist together |
 //! | prepared | making a directory fails | absent | nothing seen, nothing left on disk |
 //! | prepared | registry write fails | absent | the directories made are taken back |
@@ -151,7 +151,7 @@ fn a_topics_directories_change_only_while_no_one_can_find_it() {
     assert_eq!(dirs(&fs), ["orders-0", "orders-1", "orders-2"]);
     assert!(
         fs.sim.names(&stray).is_empty(),
-        "the stray's files are gone"
+        "the stray's files are not in the new topic"
     );
 }
 

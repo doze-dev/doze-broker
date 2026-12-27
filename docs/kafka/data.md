@@ -29,6 +29,17 @@ A clean stop leaves a file that vouches for every partition it closed, and the n
 file is missing, so the broker checks the newest records of each partition the first time it is used. If it finds one
 that is damaged, it removes that one and what follows.
 
+If `meta.redb` is gone but the partition folders are there, the broker makes the topics again from the folders, with all
+their records. What only `meta.redb` knew is lost: the topics' settings, committed offsets, ACLs, users and schemas. The
+log says so, and doze shows it. These topics keep every record (`retention.ms=-1`) until you set retention on them.
+
+If `meta.redb` is there and cannot be read, the broker does not start. The records are not touched: do not delete the
+file. Put back a copy from a backup if you have one. If you do not, move the file out of the folder, keep it, and start
+the broker, which then makes the topics again as above.
+
+The broker never deletes records it cannot place. A partition folder that belongs to no topic stays where it is. When a new
+topic of the same name needs the place, the old folder moves to `+set-aside`, and nothing removes it from there but you.
+
 Consumer groups keep their committed offsets across a restart. Their members have to join again, which clients do by
 themselves.
 
@@ -55,6 +66,7 @@ data/orders-0:
 | `meta.redb` | everything else: topics and their settings, committed offsets, groups, transactions, ACLs, users, quotas and schemas |
 | `lock` | keeps a second broker out |
 | `clean-shutdown` | the last stop was clean |
+| `+set-aside` | records that belonged to no topic, kept for you to look at |
 
 A partition folder may also hold `log-start` (records before an offset were deleted), `transactional` (it has held a
 transaction) and `cleaner-checkpoint` (how far compaction got).
