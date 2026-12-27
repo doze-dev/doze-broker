@@ -152,6 +152,9 @@ pub struct Broker<F: Fs = RealFs> {
     pub(crate) quota_admin: tokio::sync::Mutex<()>,
     /// Set when the broker is stopping: a round of cleaning that is running gives up (it is looked at between batches).
     pub(crate) stop_cleaning: Arc<std::sync::atomic::AtomicBool>,
+    /// Held for a round of cleaning, from its plan until what it wrote is in place: the cleaner's and one asked for in the
+    /// Lab would write the same files.
+    pub(crate) cleaning: tokio::sync::Mutex<()>,
     /// The background tasks, ended by a stop before it closes the partitions.
     pub(crate) background: crate::background::Background,
     /// The clients that have reported on themselves, and the gate that keeps them to their interval. Empty, and
@@ -273,6 +276,7 @@ impl<F: Fs> Broker<F> {
             quotas,
             quota_admin: tokio::sync::Mutex::new(()),
             stop_cleaning: Arc::default(),
+            cleaning: tokio::sync::Mutex::new(()),
             background: crate::background::Background::default(),
             telemetry: crate::telemetry::Telemetry::default(),
             log_notes: crate::log_notes::LogNotes::default(),

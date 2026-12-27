@@ -20,7 +20,11 @@ pub(crate) struct SegmentView<F: Fs> {
     /// Where a batch begins, as an offset and a position (see [`Self::hinted`]): where the last read ended, and where the
     /// last append began.
     hints: Arc<[AtomicU64; 2]>,
+    generation: u64,
 }
+
+/// The generation the next segment opened gets.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 impl<F: Fs> Clone for SegmentView<F> {
     fn clone(&self) -> Self {
@@ -30,6 +34,7 @@ impl<F: Fs> Clone for SegmentView<F> {
             committed: Arc::clone(&self.committed),
             index: self.index.clone(),
             hints: Arc::clone(&self.hints),
+            generation: self.generation,
         }
     }
 }
@@ -50,7 +55,13 @@ impl<F: Fs> SegmentView<F> {
             committed,
             index,
             hints: Arc::new([AtomicU64::new(NO_HINT), AtomicU64::new(NO_HINT)]),
+            generation: GENERATION.fetch_add(1, Ordering::Relaxed),
         }
+    }
+
+    /// A number that no other segment opened by this process has, one opened again from the same files included.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// The position of the batch that begins at `offset`, if it is where the last read of this segment ended or where the

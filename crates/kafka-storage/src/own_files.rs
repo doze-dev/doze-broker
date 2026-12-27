@@ -18,7 +18,9 @@ const DESKTOP: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
 /// Whether the broker writes a file of this name in a partition's folder.
 pub(crate) fn is_ours(name: &str) -> bool {
-    let name = name.strip_suffix(".tmp").unwrap_or(name);
+    let name = name.strip_suffix(".tmp").map_or(name, |unfinished| {
+        unfinished.strip_suffix(".mend").unwrap_or(unfinished)
+    });
     base_of_log(name).is_some()
         || base_of_index(name).is_some()
         || is_kept(name)

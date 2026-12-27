@@ -7,12 +7,13 @@
 //! leaves one or the other, whole.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use kafka_wire::ids::{Offset, TimestampMs};
 use tokio::sync::watch;
 
 use super::{LEADER_EPOCH, LogReader, PartitionLog, Trust};
-use crate::compact::{Replacement, Rewrite, temporary, whole_with_index};
+use crate::compact::{Beside, Rewrite, whole_with_index};
 use crate::damage::{Damage, keep};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
@@ -55,6 +56,9 @@ impl<F: Fs> PartitionLog<F> {
     /// The segment could not be read or written anew. It is as it was.
     pub fn mend(&mut self, segment: Offset) -> Result<Vec<Damage>, StorageError> {
         self.check_online()?;
+        // Before anything is looked at, and until the new segment is in place.
+        let turn = Arc::clone(&self.turn);
+        let _turn = turn.of_mend();
         if segment == self.active.base() && self.active.size() > 0 {
             self.roll()?;
         }
@@ -75,12 +79,9 @@ impl<F: Fs> PartitionLog<F> {
             self.index_again(at)?;
             return Ok(Vec::new());
         }
-        let found = self.set_apart(&view, &holes)?;
-        self.install_one(&Replacement {
-            base: segment,
-            from_size: size,
-            vanish: false,
-        })?;
+        let new = Beside::by_mend(&self.dir, segment);
+        let found = self.set_apart(&view, &holes, &new)?;
+        self.put_in_place(at, &new)?;
         // An earlier open may have kept the same bytes and been stopped before it could write the segment.
         self.damage
             .retain(|d| found.iter().all(|f| f.kept != d.kept));
@@ -122,10 +123,10 @@ impl<F: Fs> PartitionLog<F> {
         &self,
         view: &SegmentView<F>,
         holes: &[Hole],
+        new: &Beside,
     ) -> Result<Vec<Damage>, StorageError> {
         let base = view.base();
-        let (log_tmp, index_tmp) = temporary(&self.dir, base);
-        let mut out = Rewrite::new(&self.fs, view, log_tmp.clone());
+        let mut out = Rewrite::new(&self.fs, view, new.log.clone());
         let mut found = Vec::with_capacity(holes.len());
         let written = (|| -> std::io::Result<()> {
             for hole in holes {
@@ -146,14 +147,13 @@ impl<F: Fs> PartitionLog<F> {
         let interval = self.config.index_interval_bytes;
         let checked = whole_with_index(
             &self.fs,
-            (&log_tmp, &index_tmp),
+            (&new.log, &new.index),
             (base, size),
             None,
             interval,
         );
         if let Err(e) = checked {
-            self.fs.remove_file(&log_tmp).ok();
-            self.fs.remove_file(&index_tmp).ok();
+            new.remove(&self.fs);
             return Err(e);
         }
         Ok(found)

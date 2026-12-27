@@ -24,6 +24,8 @@ fn every_name_the_broker_writes_is_known_and_no_other() {
     for name in [
         LOG,
         "00000000000000000000.log.tmp",
+        "00000000000000000000.log.mend.tmp",
+        "00000000000000000007.index.mend.tmp",
         "00000000000000000007.index",
         "00000000000000000007.index.tmp",
         "00000000000000000000.log.damaged-70-1-2",
@@ -40,6 +42,8 @@ fn every_name_the_broker_writes_is_known_and_no_other() {
     for name in [
         "me.jpg",
         "notes.tmp",
+        "notes.mend.tmp",
+        "00000000000000000000.log.mend",
         "0.log",
         "server.log",
         "my.log.damaged-by-me",

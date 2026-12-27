@@ -3,6 +3,7 @@
 //! the deletions whose time has come and the records of aborted transactions are left out of a new file for the segment.
 //! Nothing here changes the log: it leaves new files beside it, for the writer to put in place.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
@@ -13,7 +14,7 @@ use super::retain::retain;
 use super::rewrite::{Rewrite, whole_with_index};
 use super::source::{Found, Source};
 use super::txn::CleanedTxns;
-use super::types::{CleanJob, Cleaned, Input, Replacement, temporary};
+use super::types::{Beside, CleanJob, Cleaned, Input, Replacement};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
 
@@ -30,11 +31,13 @@ impl<F: Fs> CleanJob<F> {
     }
 
     /// Does the round, unless `stop` is set meanwhile: it is looked at between batches, so a broker that is stopping does
-    /// not wait for the end of a round of a large log.
+    /// not wait for the end of a round of a large log. It gives up too when the log's writer has a damaged segment to mend.
     ///
     /// # Errors
     /// As for `run`, and `ErrorKind::Interrupted` if stopped; files begun are taken back.
     pub fn run_until(self, stop: &AtomicBool) -> Result<Cleaned, StorageError> {
+        let turn = Arc::clone(&self.turn);
+        let _turn = turn.of_round();
         let map = self.offset_map(stop)?;
         let first_dirty = self.plan.first_dirty;
         let mut done = Cleaned {
@@ -63,9 +66,7 @@ impl<F: Fs> CleanJob<F> {
     /// Takes back the files of replacements that will not be put in place.
     pub fn take_back(&self, replacements: &[Replacement]) {
         for r in replacements {
-            let (log, index) = temporary(&self.dir, r.base);
-            self.fs.remove_file(&log).ok();
-            self.fs.remove_file(&index).ok();
+            Beside::by_round(&self.dir, r.base).remove(&self.fs);
         }
     }
 
@@ -93,7 +94,7 @@ impl<F: Fs> CleanJob<F> {
                 .next()
                 .doing_in(input.base, "reading a segment to clean it")?
             {
-                stopped(stop)?;
+                self.stopped(stop)?;
                 let next = found.peek.next_offset().unwrap_or(i64::MAX);
                 if next <= first_dirty {
                     continue;
@@ -145,8 +146,8 @@ impl<F: Fs> CleanJob<F> {
         (txns, stop): (&mut CleanedTxns, &AtomicBool),
         done: &mut Cleaned,
     ) -> Result<Option<Replacement>, StorageError> {
-        let (log_tmp, index_tmp) = temporary(&self.dir, input.base);
-        let mut out = Rewrite::new(&self.fs, &input.view, log_tmp.clone());
+        let new = Beside::by_round(&self.dir, input.base);
+        let mut out = Rewrite::new(&self.fs, &input.view, new.log.clone());
         let mut source = Source::new(&input.view, 0);
         let size = source.size();
         let mut last_next = input.base.get();
@@ -156,7 +157,7 @@ impl<F: Fs> CleanJob<F> {
                 .next()
                 .doing_in(input.base, "reading a segment to clean it")?
             {
-                stopped(stop)?;
+                self.stopped(stop)?;
                 last_next = found.peek.next_offset().unwrap_or(last_next);
                 let last_in_segment = found.position + found.peek.total_len >= size;
                 let (fate, wanted) = self.fate(&found, last_in_segment, map, txns, done)?;
@@ -185,7 +186,7 @@ impl<F: Fs> CleanJob<F> {
             out.abandon();
             return Ok(Some(Replacement {
                 base: input.base,
-                from_size: size,
+                from: input.view.generation(),
                 vanish: true,
             }));
         }
@@ -194,19 +195,18 @@ impl<F: Fs> CleanJob<F> {
         };
         let checked = whole_with_index(
             &self.fs,
-            (&log_tmp, &index_tmp),
+            (&new.log, &new.index),
             (input.base, new_size),
             Some(last_next),
             self.index_interval,
         );
         if let Err(e) = checked {
-            self.fs.remove_file(&log_tmp).ok();
-            self.fs.remove_file(&index_tmp).ok();
+            new.remove(&self.fs);
             return Err(e);
         }
         Ok(Some(Replacement {
             base: input.base,
-            from_size: size,
+            from: input.view.generation(),
             vanish: false,
         }))
     }
@@ -264,6 +264,21 @@ impl<F: Fs> CleanJob<F> {
         Ok((fate, wanted))
     }
 
+    /// An error if the round has been told to stop, or the writer waits to mend the log.
+    fn stopped(&self, stop: &AtomicBool) -> Result<(), StorageError> {
+        let why = if stop.load(Ordering::Relaxed) {
+            "the broker is stopping"
+        } else if self.turn.mends() != self.mends {
+            "a damaged segment of the log is mended first"
+        } else {
+            return Ok(());
+        };
+        Err(StorageError::Io {
+            doing: "cleaning a segment",
+            source: std::io::Error::new(std::io::ErrorKind::Interrupted, why),
+        })
+    }
+
     fn is_a_producers_last(&self, found: &Found, control: bool) -> bool {
         let Some(p) = found.peek.producer else {
             return false;
@@ -288,17 +303,6 @@ fn parse(found: &Found) -> Result<Batch, StorageError> {
     Batch::parse_stored(found.bytes.clone())
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))
         .doing_in(found.segment, "reading a segment to clean it")
-}
-
-/// An error if the round has been told to stop.
-fn stopped(stop: &AtomicBool) -> Result<(), StorageError> {
-    if stop.load(Ordering::Relaxed) {
-        return Err(StorageError::Io {
-            doing: "cleaning a segment",
-            source: std::io::Error::from(std::io::ErrorKind::Interrupted),
-        });
-    }
-    Ok(())
 }
 
 fn unreadable(why: &str) -> StorageError {

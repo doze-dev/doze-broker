@@ -68,6 +68,7 @@ impl<F: Fs> Broker<F> {
             params.delete_retention_ms,
             params.map_bytes,
         ));
+        let _one_at_a_time = self.cleaning.lock().await;
         let upkeep = self.partitions.upkeep(topic.id, id);
         if upkeep.skips(Chore::Clean, settings, params.now_ms) {
             return Ok(());

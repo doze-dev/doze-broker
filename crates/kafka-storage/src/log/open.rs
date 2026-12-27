@@ -300,6 +300,7 @@ impl<F: Fs> PartitionLog<F> {
             offline: None,
             transactional: false,
             damage: Vec::new(),
+            turn: Arc::default(),
         }
     }
 

@@ -112,6 +112,8 @@ pub struct PartitionLog<F: Fs> {
     transactional: bool,
     /// What recovery cut off this log, now or at an earlier open that kept it.
     damage: Vec<crate::Damage>,
+    /// A round of cleaning and a mend take turns.
+    turn: Arc<crate::compact::Turn>,
 }
 
 impl<F: Fs> std::fmt::Debug for PartitionLog<F> {
