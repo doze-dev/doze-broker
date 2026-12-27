@@ -16,7 +16,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use kafka_auth::Principal;
 use kafka_broker::amounts::bytes;
-use kafka_broker::{Broker, Caller, Config, DataRefusal, GO_META_FILE, META_FILE};
+use kafka_broker::{Broker, Caller, Config, DataNotes, DataRefusal, GO_META_FILE, META_FILE};
 use kafka_storage::fs::RealFs;
 
 /// What is using the disk, and giving it back.
@@ -140,17 +140,23 @@ async fn on_stopped(
         Broker::open(RealFs, Config::new(dir.to_path_buf()))
             .with_context(|| format!("opening {}", dir.display()))?,
     );
-    let done = act(&broker, action, out).await;
+    let done = act(&broker, dir, action, out).await;
     broker.shutdown().await?;
     done
 }
 
-async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Write) -> Result<()> {
+async fn act(
+    broker: &Broker,
+    data: &Path,
+    action: Option<&Action>,
+    out: &mut dyn std::io::Write,
+) -> Result<()> {
     let caller = operator();
     let Some(usage) = broker.data_usage(&caller) else {
         bail!("the data directory could not be read");
     };
     let subjects = registry::subjects(broker);
+    let aside = data.join(DataNotes::SET_ASIDE);
     match action {
         None => report::stopped(&usage, subjects, out),
         Some(Action::Empty {
@@ -190,12 +196,13 @@ async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Wr
         Some(Action::Erase { yes: false, .. }) => {
             writeln!(
                 out,
-                "This would delete {} ({}), the committed offsets of {}, {}{}.\nACLs, users and the broker's settings stay. Run it again with --yes to go ahead.",
+                "This would delete {} ({}), the committed offsets of {}, {}{}.\nACLs, users and the broker's settings stay, and so do records that were set aside, in {}. Run it again with --yes to go ahead.",
                 count(usage.topics.len(), "topic"),
                 bytes(usage.topics_bytes() + usage.stray_bytes()),
                 count(usage.groups, "group"),
                 count(usage.transactional_ids, "transactional id"),
                 subjects.map_or_else(String::new, |n| format!(" and {n} schema subjects")),
+                aside.display(),
             )?;
             bail!("nothing was erased: --yes was not given")
         }
@@ -204,12 +211,13 @@ async fn act(broker: &Broker, action: Option<&Action>, out: &mut dyn std::io::Wr
             let gone = registry::erase(broker)?;
             writeln!(
                 out,
-                "Erased {}, {}, {}{}; {} freed. ACLs, users and the broker's settings are as they were.",
+                "Erased {}, {}, {}{}; {} freed. ACLs, users and the broker's settings are as they were, and so are records that were set aside, in {}.",
                 count(e.topics, "topic"),
                 count(e.groups, "group"),
                 count(e.transactional_ids, "transactional id"),
                 gone.map_or_else(String::new, |n| format!(", {n} schema subjects")),
-                bytes(e.freed_bytes)
+                bytes(e.freed_bytes),
+                aside.display()
             )?;
             Ok(())
         }

@@ -67,6 +67,9 @@ const EXAMPLE: &str = r#"module kafka "events" {
 
 /// The console's and the schema registry's listeners (their ports on the instance's address are `addresses`'s).
 const CONSOLE: &str = "console";
+/// How long a stop may take before the broker is killed: it flushes every partition it has open, and a killed one has to
+/// check them all at the next start.
+const STOP_GRACE_MS: u32 = 60_000;
 const REGISTRY: &str = "registry";
 
 /// Whether this process was started as the module (see the module docs).
@@ -427,7 +430,7 @@ impl Module for Kafka {
                 ready: Some(Ready::Tcp(main)),
                 hooks: vec![],
                 stop: Some(StopHow::Terminate),
-                stop_grace_ms: None,
+                stop_grace_ms: Some(STOP_GRACE_MS),
                 // The broker says when a partition goes offline (`crate::health`).
                 notify: true,
             }],

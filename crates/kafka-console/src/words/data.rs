@@ -260,6 +260,7 @@ pub(crate) fn erase_keeps() -> Vec<String> {
     vec![
         "ACLs, and the users made over the API: who may use the broker is not data. Delete them on the Access page if you want them gone.".to_owned(),
         "The broker's dynamic configs, the flags it runs with, and the registry's global compatibility level.".to_owned(),
+        "Records that were set aside: they stay in the +set-aside folder of the data directory until you delete it.".to_owned(),
         "The producer id counter and the next schema id: an id is never given out twice, so a client that remembers one is not confused.".to_owned(),
     ]
 }

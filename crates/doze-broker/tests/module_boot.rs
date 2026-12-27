@@ -399,5 +399,8 @@ async fn settings_of_a_store_from_before_the_record_are_left_alone() {
     b.module.converge(&w).await.unwrap();
     assert_eq!(topic_configs(&addr, "orders")["retention.ms"], "3600000");
     assert_eq!(topic_configs(&addr, "audit")["retention.bytes"], "1000000");
+    // Killed before it has flushed, the broker would have to check every partition at the next start.
+    let plan = b.module.plan(&w).await.unwrap();
+    assert_eq!(plan.processes[0].stop_grace_ms, Some(60_000));
     graceful(&b.stop(Duration::from_secs(10)).await);
 }
