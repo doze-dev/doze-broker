@@ -210,6 +210,16 @@ pub(crate) async fn retention(
     Ok(said)
 }
 
+/// Of the topics the broker has, those that `now` does not declare and whose settings are looked at: the ones doze.hcl
+/// declared before, and all of them when there is no record of those (`first`).
+fn undeclared<'a>(have: &[&'a str], now: &Declared, was: &Declared, first: bool) -> Vec<&'a str> {
+    let named = |d: &Declared, name: &str| d.topics().any(|t| t == name);
+    have.iter()
+        .copied()
+        .filter(|name| !named(now, name) && (first || named(was, name)))
+        .collect()
+}
+
 /// The broker-level retention keys doze.hcl declares.
 fn declared_keys(spec: &KafkaSpec) -> Result<Vec<&'static str>> {
     let (ms, bytes) = declared_retention(spec)?;
@@ -236,7 +246,9 @@ impl Converge for Kafka {
         });
         let was = recorded.clone().unwrap_or_default();
         let now = Declared::of(&cx.spec.topic);
-        if cx.spec.topic.is_empty() && keys.is_empty() && was == now {
+        // Before the record was kept, doze.hcl may have given any topic a setting that deletes. Said once, for all of them.
+        let first = recorded.is_none();
+        if !first && cx.spec.topic.is_empty() && keys.is_empty() && was == now {
             return Ok(());
         }
         let unwritten = |why| {
@@ -246,7 +258,10 @@ impl Converge for Kafka {
             )
         };
         let both = was.and(&now);
-        both.replace(recorded.as_ref(), data).map_err(unwritten)?;
+        // The first record is made at the end, so that a stop before it has the warnings said again.
+        if !first {
+            both.replace(recorded.as_ref(), data).map_err(unwritten)?;
+        }
         let mut c = Client::connect(&cx.instance).await?;
         let incremental = c.offers_incremental().await?;
         for line in retention(&mut c, &keys, incremental).await? {
@@ -259,17 +274,14 @@ impl Converge for Kafka {
                 cx.log(change.level(), change.say(&t.name));
             }
         }
-        let left_out = |name: &&String| cx.spec.topic.iter().all(|t| t.name != **name);
-        for name in was
-            .topics()
-            .filter(left_out)
-            .filter(|n| have.contains_key(*n))
-        {
+        let have: Vec<&str> = have.keys().map(String::as_str).collect();
+        for name in undeclared(&have, &now, &was, first) {
             for change in configs(&mut c, name, &BTreeMap::new(), &was, incremental).await? {
                 cx.log(change.level(), change.say(name));
             }
         }
-        now.replace(Some(&both), data).map_err(unwritten)
+        now.replace((!first).then_some(&both), data)
+            .map_err(unwritten)
     }
 }
 

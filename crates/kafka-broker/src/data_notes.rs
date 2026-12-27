@@ -8,9 +8,11 @@ use kafka_meta::MetaStore;
 use kafka_storage::Damage;
 use kafka_storage::fs::Fs;
 use kafka_storage::set_aside::{SET_ASIDE, list_set_aside};
+use kafka_wire::ids::TopicName;
 use tokio::sync::watch;
 
-use crate::Broker;
+use crate::remake::{self, RemadeTopic};
+use crate::{Broker, blocking};
 
 /// Everything there is to say now.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -18,8 +20,9 @@ pub struct DataNotes {
     /// The partition directories set aside, by this run or an earlier one, as paths from the data directory: they stay
     /// until a person moves or removes them.
     pub set_aside: Vec<PathBuf>,
-    /// The topics this start made again from their directories, because the metadata database was gone.
-    pub remade: Vec<String>,
+    /// The topics made again from their directories, by this start or an earlier one, because the metadata database was
+    /// gone: until their retention is set, they are deleted, or a person removes the file [`Self::MADE_AGAIN`].
+    pub remade: Vec<RemadeTopic>,
     /// What left partitions because it was damaged: found when a partition is first used, and
     /// again at each later start for as long as a file of it is kept.
     pub damaged: Vec<DamagedPartition>,
@@ -126,10 +129,12 @@ pub(crate) fn follow_metadata(notes: &Notes, meta: &MetaStore) {
 impl DataNotes {
     /// The directory in the data directory that holds what was set aside.
     pub const SET_ASIDE: &str = SET_ASIDE;
+    /// The file in the data directory that lists the topics made again.
+    pub const MADE_AGAIN: &str = remake::FILE;
 }
 
 /// The notes at a start.
-pub(crate) fn at_start<F: Fs>(fs: &F, data: &std::path::Path, remade: Vec<String>) -> Notes {
+pub(crate) fn at_start<F: Fs>(fs: &F, data: &std::path::Path, remade: Vec<RemadeTopic>) -> Notes {
     let set_aside = list_set_aside(fs, data).unwrap_or_else(|e| {
         tracing::warn!(error = %e, "could not look for records that were set aside earlier");
         Vec::new()
@@ -155,6 +160,20 @@ impl<F: Fs> Broker<F> {
             n.damaged.retain(|d| d.topic != topic);
             n.damaged.len() != before
         });
+    }
+
+    /// Forgets that a topic was made again, here and in the file that says so: it was deleted, or given a retention.
+    pub(crate) fn seen_to(&self, topic: &TopicName) {
+        let named = |n: &DataNotes| n.remade.iter().any(|r| r.topic == topic.as_str());
+        if !named(&self.data_notes.borrow()) {
+            return;
+        }
+        let data = &self.config.data_dir;
+        if let Err(e) = blocking::run(|| remake::seen_to(&self.fs, data, topic)) {
+            tracing::warn!(%topic, error = %e, "the list of topics made again could not be changed; the next start looks at it again");
+        }
+        self.data_notes
+            .send_modify(|n| n.remade.retain(|r| r.topic != topic.as_str()));
     }
 
     /// Says that these directories of `topic` were set aside.

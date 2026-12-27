@@ -88,6 +88,19 @@ fn every_byte_is_counted_once_under_the_kind_it_belongs_to() {
 }
 
 #[test]
+fn a_persons_folder_that_is_named_like_a_partition_is_none() {
+    let (fs, data) = data();
+    for dir in ["photos-12", "t-0"] {
+        fs.create_dir(&data.join(dir)).unwrap();
+    }
+    file(&fs, &data.join("photos-12/me.jpg"), 30);
+    let found = walk_data_dir(&fs, &data).unwrap();
+    assert_eq!(found.partitions.len(), 1);
+    assert_eq!(found.partitions[0].topic, "t");
+    assert_eq!((found.other_bytes, found.other_files), (30, 1));
+}
+
+#[test]
 fn a_data_directory_that_is_not_there_holds_nothing() {
     let (fs, data) = data();
     assert_eq!(

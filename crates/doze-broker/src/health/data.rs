@@ -62,9 +62,35 @@ fn made_again(notes: &DataNotes) -> Option<Condition> {
     if notes.remade.is_empty() {
         return None;
     }
-    let detail = format!(
-        "The metadata database (meta.redb) was gone. {}: made again from their folders, with their records. Their settings, the committed offsets, ACLs, users and schemas are lost. These topics keep every record until you set retention on them.",
-        some(notes.remade.clone())
+    let (waits, made): (Vec<_>, Vec<_>) = notes.remade.iter().partition(|t| t.waits.is_some());
+    let mut detail = "The metadata database (meta.redb) was gone.".to_owned();
+    if !made.is_empty() {
+        let names = made.iter().map(|t| t.topic.clone()).collect();
+        detail += &format!(
+            " {}: made again from their folders, with their records. Settings and committed offsets are lost. They keep every record until you set retention on them.",
+            some(names)
+        );
+    }
+    let missing: Vec<String> = made
+        .iter()
+        .flat_map(|t| t.missing.iter().map(|n| format!("{}-{n}", t.topic)))
+        .collect();
+    if !missing.is_empty() {
+        detail += &format!(" No folder for {}: now empty.", some(missing));
+    }
+    if let Some((first, why)) = waits
+        .first()
+        .and_then(|t| Some((&t.topic, t.waits.as_ref()?)))
+    {
+        let more = match waits.len() - 1 {
+            0 => String::new(),
+            n => format!(" (and {n} more)"),
+        };
+        detail += &format!(" Not made: {first}{more}, as {why}; each start tries again.");
+    }
+    detail += &format!(
+        " To hide this, remove {} from the data folder and restart.",
+        DataNotes::MADE_AGAIN
     );
     Some(
         Condition::warn(

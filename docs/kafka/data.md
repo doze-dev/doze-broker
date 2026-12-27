@@ -48,7 +48,10 @@ decided, if it still knows, else aborted. The log says so.
 
 If `meta.redb` is gone but the partition folders are there, the broker makes the topics again from the folders, with all
 their records. What only `meta.redb` knew is lost: the topics' settings, committed offsets, ACLs, users and schemas. The
-log says so, and doze shows it. These topics keep every record (`retention.ms=-1`) until you set retention on them.
+log says so, and doze shows it. These topics keep every record (`retention.ms=-1`) until you set retention on them. The
+file `topics-made-again` lists them, with any partition that had no folder and is now empty; a topic leaves it when you set
+its retention or delete it, and doze stops showing it at the next start once the file is gone. Of two names that differ in letter case alone
+one can be a topic: the other is tried again at each start.
 
 A folder from the broker's earlier Go version has a `meta.db` instead. doze takes it over when it starts the broker. Run
 by hand on such a folder, the broker does not start, and changes nothing.
@@ -144,7 +147,7 @@ Emptied orders: 6 records in 1 partition, 189 B freed. It carries on from where 
 
 $ doze-broker data erase --everything
 This would delete 1 topic (2 B), the committed offsets of 1 group, 0 transactional ids and 1 schema subjects.
-ACLs, users and the broker's settings stay. Run it again with --yes to go ahead.
+ACLs, users and the broker's settings stay, and so do records that were set aside, in ./data/+set-aside. Run it again with --yes to go ahead.
 Error: nothing was erased: --yes was not given
 ```
 

@@ -78,6 +78,7 @@ impl<F: Fs> Broker<F> {
         self.shares.forget_topic(topic.id.to_uuid());
         blocking::run(|| self.clear_topic_data(topic));
         self.forget_damage(topic.name.as_str());
+        self.seen_to(&topic.name);
         Ok(true)
     }
 

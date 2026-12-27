@@ -214,11 +214,10 @@ impl<F: Fs> Broker<F> {
         let remake = remake::begin(&fs, &config.data_dir, has_meta, config.max_partitions)?;
         let first_start = !has_meta && !remake;
         let meta = Arc::new(MetaStore::open(&fs, &config.data_dir)?);
-        let remade = if remake {
-            remake::finish(&fs, &config.data_dir, &meta, config.max_partitions)?
-        } else {
-            Vec::new()
-        };
+        if remake {
+            remake::finish(&fs, &config.data_dir, &meta, config.max_partitions)?;
+        }
+        let remade = remake::follow_up(&fs, &config.data_dir, &meta, config.max_partitions)?;
         let data_notes = data_notes::at_start(&fs, &config.data_dir, remade);
         data_notes::follow_metadata(&data_notes, &meta);
         say_file_mode(meta.file_mode());

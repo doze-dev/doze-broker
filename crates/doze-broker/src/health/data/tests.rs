@@ -1,6 +1,8 @@
 use doze_module::health::Level;
 use doze_module::proto::msg::health::{MAX_DETAIL, MAX_TITLE, id_ok};
 
+use kafka_broker::RemadeTopic;
+
 use super::*;
 
 /// What is raised for these notes; the words fit the host's limits.
@@ -45,7 +47,11 @@ fn records_set_aside_say_which_and_where_and_that_nothing_removes_them() {
 #[test]
 fn topics_made_again_say_what_was_lost_and_that_the_records_are_there() {
     let notes = DataNotes {
-        remade: vec!["orders".to_owned()],
+        remade: vec![RemadeTopic {
+            topic: "orders".to_owned(),
+            missing: vec![1, 3],
+            waits: None,
+        }],
         ..DataNotes::default()
     };
     let c = raised(&notes).remove(0);
@@ -55,6 +61,35 @@ fn topics_made_again_say_what_was_lost_and_that_the_records_are_there() {
             .contains("orders: made again from their folders, with their records")
     );
     assert!(c.title.contains("committed offsets were lost"));
+    assert!(
+        c.detail
+            .contains("No folder for orders-1, orders-3: now empty")
+    );
+    assert!(c.detail.contains("remove topics-made-again"));
+}
+
+#[test]
+fn a_topic_that_could_not_be_made_again_says_why() {
+    let topic = |name: &str, waits: Option<&str>| RemadeTopic {
+        topic: name.to_owned(),
+        missing: vec![],
+        waits: waits.map(str::to_owned),
+    };
+    let notes = DataNotes {
+        remade: vec![
+            topic("Orders", None),
+            topic(
+                "orders",
+                Some("its name differs from that of Orders in letter case alone"),
+            ),
+        ],
+        ..DataNotes::default()
+    };
+    let c = raised(&notes).remove(0);
+    assert!(c.detail.contains("Orders: made again"), "{}", c.detail);
+    assert!(c.detail.contains(
+        "Not made: orders, as its name differs from that of Orders in letter case alone;"
+    ));
 }
 
 fn cut(partition: i32, kept: bool) -> DamagedPartition {

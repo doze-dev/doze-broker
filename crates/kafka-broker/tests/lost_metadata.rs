@@ -154,6 +154,86 @@ async fn metadata_that_cannot_be_read_is_refused_with_words_that_keep_the_record
     }
 }
 
+/// What is said of the topics made again: (topic, missing partitions, whether it waits).
+fn said(rig: &Rig) -> Vec<(String, Vec<i32>, bool)> {
+    let notes = rig.broker.data_notes();
+    let all = notes.borrow().remade.clone();
+    all.into_iter()
+        .map(|t| (t.topic, t.missing, t.waits.is_some()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_topic_made_again_is_named_with_its_missing_partitions_until_its_retention_is_set() {
+    let fs = stopped().await;
+    fs.remove_file(&at("meta.redb")).unwrap();
+    fs.remove_dir(&at("orders-1")).unwrap();
+    let mut rig = open_on(fs);
+    let audit = ("audit".to_owned(), vec![], false);
+    let orders = ("orders".to_owned(), vec![1], false);
+    for _ in 0..2 {
+        assert_eq!(said(&rig), [audit.clone(), orders.clone()]);
+        rig.broker.shutdown().await.unwrap();
+        rig = open_on(rig.fs.process_restart());
+    }
+    assert_eq!(end(&rig, "orders", 1).await, 0);
+    let set = rig
+        .alter(
+            1,
+            false,
+            &[(2, "orders", vec![("retention.ms", Some("1000000"))])],
+        )
+        .await;
+    assert_eq!(set[0].0, 0);
+    assert_eq!(said(&rig), std::slice::from_ref(&audit));
+    rig.broker.shutdown().await.unwrap();
+    let rig = open_on(rig.fs.process_restart());
+    assert_eq!(said(&rig), [audit]);
+    rig.delete_by_name(&["audit"]).await;
+    assert_eq!(said(&rig), []);
+    assert_eq!(rig.fs.contents(&at("topics-made-again")), None);
+}
+
+/// A disk with a record in each of these folders, and no metadata.
+fn with_a_record_in(dirs: &[&str]) -> SimFs {
+    let fs = rig().fs.process_restart();
+    for dir in dirs {
+        fs.create_dir(&at(dir)).unwrap();
+        let (file, _) = fs.open_or_create(&at(dir).join(LOG)).unwrap();
+        file.write_all_at(&kafka_wire::batch::build::BatchBuilder::new().build(), 0)
+            .unwrap();
+    }
+    fs.remove_file(&at("meta.redb")).unwrap();
+    fs
+}
+
+/// Kafka refuses a topic beside one whose name differs in `.` against `_`, but makes both when they are asked for at once.
+#[tokio::test]
+async fn topics_that_were_made_together_though_their_names_collide_are_both_made_again() {
+    let rig = open_on(with_a_record_in(&["a.b-0", "a_b-0"]));
+    for name in ["a.b", "a_b"] {
+        assert_eq!(end(&rig, name, 0).await, 1, "{name}");
+    }
+}
+
+/// Names that differ in letter case alone are never both topics: the second is made as soon as its name is free.
+#[tokio::test]
+async fn a_topic_whose_name_is_taken_is_said_and_made_once_it_can_be() {
+    let mut rig = open_on(with_a_record_in(&["Orders-0", "orders-0"]));
+    for _ in 0..2 {
+        assert_eq!(rig.topic_names().await, ["Orders"]);
+        let both = [("Orders", false), ("orders", true)].map(|(t, w)| (t.to_owned(), vec![], w));
+        assert_eq!(said(&rig), both);
+        rig.broker.shutdown().await.unwrap();
+        rig = open_on(rig.fs.process_restart());
+    }
+    rig.delete_by_name(&["Orders"]).await;
+    rig.broker.shutdown().await.unwrap();
+    let rig = open_on(rig.fs.process_restart());
+    assert_eq!(rig.topic_names().await, ["orders"]);
+    assert_eq!(end(&rig, "orders", 0).await, 1, "its record is there");
+}
+
 /// A person's folders can be named like partitions. They become no topic, and no topic takes them along when it goes.
 #[tokio::test]
 async fn a_folder_that_only_looks_like_a_partition_is_left_alone() {

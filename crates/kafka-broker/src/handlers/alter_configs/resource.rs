@@ -219,6 +219,9 @@ impl<F: Fs> Broker<F> {
         })?
         .ok_or_else(missing)?;
         self.partitions.reconfigure(Some(changed.id)).await;
+        if r.changes.iter().any(|c| c.name.starts_with("retention.")) {
+            self.seen_to(&changed.name);
+        }
         Ok(())
     }
 

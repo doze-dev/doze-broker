@@ -7,7 +7,7 @@ use std::io;
 use std::path::Path;
 
 use crate::damage::is_kept;
-use crate::fs::Fs;
+use crate::fs::{DirEntry, Fs};
 use crate::offset_file::{CLEANER_CHECKPOINT, LOG_START};
 use crate::segment::{base_of_index, base_of_log};
 
@@ -48,7 +48,7 @@ pub enum Holds {
 pub fn holds<F: Fs>(fs: &F, dir: &Path) -> io::Result<Holds> {
     let (mut records, mut others) = (false, false);
     for entry in fs.list_dir(dir)? {
-        if entry.is_dir || !(is_ours(&entry.name) || is_desktop(&entry.name)) {
+        if is_foreign(&entry) {
             others = true;
         } else if base_of_log(&entry.name).is_some() || is_kept(&entry.name) {
             records |= fs.stat(&dir.join(&entry.name))?.bytes > 0;
@@ -60,6 +60,11 @@ pub fn holds<F: Fs>(fs: &F, dir: &Path) -> io::Result<Holds> {
         (true, true) => Holds::RecordsAndMore,
         (false, true) => Holds::Others,
     })
+}
+
+/// Whether it is something the broker did not write, and that someone may miss.
+pub(crate) fn is_foreign(entry: &DirEntry) -> bool {
+    entry.is_dir || !(is_ours(&entry.name) || is_desktop(&entry.name))
 }
 
 fn is_desktop(name: &str) -> bool {
@@ -74,9 +79,7 @@ pub(crate) fn remove_ours<F: Fs>(fs: &F, dir: &Path) -> io::Result<bool> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(true),
         Err(e) => return Err(e),
     };
-    let others = entries
-        .iter()
-        .any(|e| e.is_dir || !(is_ours(&e.name) || is_desktop(&e.name)));
+    let others = entries.iter().any(is_foreign);
     for entry in entries {
         if !entry.is_dir && (is_ours(&entry.name) || (!others && is_desktop(&entry.name))) {
             fs.remove_file(&dir.join(entry.name))?;

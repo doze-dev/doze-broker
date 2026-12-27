@@ -16,7 +16,7 @@ impl MetaStore {
     /// name already here is left alone and `false` is returned.
     ///
     /// # Errors
-    /// [`MetaError::Collides`] when the name collides with another under the `.` and `_` rule, or a failed write.
+    /// [`MetaError::Collides`] when the name differs from another's in letter case alone, or a failed write.
     pub fn import_topic(&self, topic: Topic) -> Result<bool, MetaError> {
         let _one_at_a_time = lock(&self.write);
         {
@@ -27,6 +27,8 @@ impl MetaStore {
             if let Some(collision) = registry
                 .names
                 .collision(&topic.name, &std::collections::HashSet::new())
+                // Kafka makes `a.b` and `a_b` when one request asks for both, so both can have been there.
+                .filter(|c| c.case_only)
             {
                 return Err(MetaError::Collides(collision));
             }

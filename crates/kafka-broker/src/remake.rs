@@ -24,6 +24,11 @@ use tracing::warn;
 
 use crate::BrokerError;
 
+mod list;
+
+pub(crate) use list::FILE;
+use list::List;
+
 /// There while topics are being made again.
 const MARKER: &str = "making-topics-again";
 /// Apache Kafka's own note in its data directory. Its partition directories look like ours; they are not taken over.
@@ -56,8 +61,17 @@ pub(crate) fn begin<F: Fs>(
     Ok(true)
 }
 
-/// Registers every topic that has partition directories and is not in `meta`, then removes the marker. Returns the
-/// names of the topics.
+/// A topic made again from its directories, or one that could not be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemadeTopic {
+    pub topic: String,
+    /// The partitions that had no directory, though a higher one had: they are empty now.
+    pub missing: Vec<i32>,
+    /// Why it is not a topic yet; it is tried again at each start.
+    pub waits: Option<String>,
+}
+
+/// Registers every topic that has partition directories and is not in `meta`, then removes the marker.
 ///
 /// # Errors
 /// A write failed; the next start goes on.
@@ -66,40 +80,131 @@ pub(crate) fn finish<F: Fs>(
     data: &Path,
     meta: &MetaStore,
     max_partitions: i32,
-) -> Result<Vec<String>, BrokerError> {
-    let mut remade = Vec::new();
-    for (name, found) in topics_on_disk(fs, data, max_partitions)? {
-        let Some(partitions) = PartitionCount::new(found.count()) else {
-            continue;
-        };
-        create_partition_dirs(fs, data, &name, partitions)?;
-        let keeps_all = ["retention.ms", "retention.bytes"]
-            .map(|key| (key.to_owned(), "-1".to_owned()))
-            .into();
-        match meta.import_topic(Topic::new(
-            name.clone(),
-            random_topic_id()?,
-            partitions,
-            keeps_all,
-        )) {
-            Ok(_) => remade.push(name.as_str().to_owned()),
-            Err(MetaError::Collides(why)) => {
-                warn!(topic = %name, %why, "a topic could not be made again from its directories; they are left as they are");
-            }
-            Err(e) => return Err(e.into()),
-        }
+) -> Result<(), BrokerError> {
+    let found = topics_on_disk(fs, data, max_partitions)?;
+    // Which directories are missing is written down before they are made, for a start that has to go on from here.
+    let mut list = List::read(fs, data)?;
+    for (name, on_disk) in &found {
+        let line = list.0.entry(name.clone()).or_default();
+        line.waits = true;
+        line.missing.extend(on_disk.missing());
     }
+    list.write(fs, data)?;
+    make(fs, data, meta, (&found, &mut list))?;
     // The ids given to producers are in the logs, and one given twice would have its new records taken for old ones. How
     // far the count had come is lost; it went up from 0 one by one, so today's milliseconds are far above it.
     meta.raise_producer_ids(TimestampMs::now().get())?;
     fs.remove_file(&data.join(MARKER))?;
     fs.sync_dir(data)?;
+    let made: Vec<&str> = found.keys().map(TopicName::as_str).collect();
     warn!(
-        topics = remade.len(),
-        names = remade.join(", "),
+        topics = made.len(),
+        names = made.join(", "),
         "the metadata database (meta.redb) was gone: topics were made again from their directories, with their records. Their settings, committed offsets, transactions, ACLs, users and schemas are lost; these topics keep every record until retention is set on them again"
     );
-    Ok(remade)
+    Ok(())
+}
+
+/// Makes the topics of the list that wait, from their directories, and writes the list again.
+fn make<F: Fs>(
+    fs: &F,
+    data: &Path,
+    meta: &MetaStore,
+    (found, list): (&BTreeMap<TopicName, OnDisk>, &mut List),
+) -> Result<(), BrokerError> {
+    for (name, line) in list.0.iter_mut().filter(|(_, l)| l.waits) {
+        let on_disk = found.get(name).map(OnDisk::count);
+        let Some(partitions) = on_disk.and_then(PartitionCount::new) else {
+            continue;
+        };
+        if !line.missing.is_empty() {
+            warn!(topic = %name, missing = ?line.missing, "partitions of a topic had no directory; they are made empty, and what they held is not there");
+        }
+        // First, so that a name that is taken by another has no directory made for it.
+        let keeps_all = ["retention.ms", "retention.bytes"]
+            .map(|key| (key.to_owned(), "-1".to_owned()))
+            .into();
+        let topic = Topic::new(name.clone(), random_topic_id()?, partitions, keeps_all);
+        match meta.import_topic(topic) {
+            Ok(_) => line.waits = false,
+            Err(MetaError::Collides(why)) => {
+                warn!(topic = %name, %why, "a topic could not be made again from its directories; they are left as they are, and it is tried again at the next start");
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        }
+        create_partition_dirs(fs, data, name, partitions)?;
+    }
+    list.write(fs, data)?;
+    Ok(())
+}
+
+/// What is left of the list at a start: topics that wait are tried again, and those that were deleted since, or given a
+/// retention, leave it.
+///
+/// # Errors
+/// The list or a topic could not be read or written.
+pub(crate) fn follow_up<F: Fs>(
+    fs: &F,
+    data: &Path,
+    meta: &MetaStore,
+    max_partitions: i32,
+) -> Result<Vec<RemadeTopic>, BrokerError> {
+    let before = List::read(fs, data)?;
+    let mut list = before.clone();
+    if list.0.values().any(|l| l.waits) {
+        let found = topics_on_disk(fs, data, max_partitions)?;
+        // Its directories were set aside or removed: there is nothing to make it from.
+        list.0
+            .retain(|name, l| !l.waits || found.contains_key(name));
+        make(fs, data, meta, (&found, &mut list))?;
+    }
+    list.0
+        .retain(|name, l| l.waits || meta.topic(name).is_some_and(|t| keeps_all(&t)));
+    if list != before {
+        list.write(fs, data)?;
+    }
+    let topics = meta.topics();
+    let taken = |name: &TopicName| {
+        let same = |t: &&std::sync::Arc<Topic>| t.name.as_str().eq_ignore_ascii_case(name.as_str());
+        topics.iter().find(same).map_or_else(
+            || "its name is taken".to_owned(),
+            |t| {
+                format!(
+                    "its name differs from that of {} in letter case alone",
+                    t.name
+                )
+            },
+        )
+    };
+    Ok(list
+        .0
+        .iter()
+        .map(|(name, l)| RemadeTopic {
+            topic: name.as_str().to_owned(),
+            missing: l.missing.iter().copied().collect(),
+            waits: l.waits.then(|| taken(name)),
+        })
+        .collect())
+}
+
+/// Whether the topic still has the retention it was made again with.
+fn keeps_all(topic: &Topic) -> bool {
+    ["retention.ms", "retention.bytes"]
+        .iter()
+        .all(|key| topic.config.get(*key).is_some_and(|v| v == "-1"))
+}
+
+/// Takes a topic off the list: it was deleted, or someone has said what it is to keep.
+///
+/// # Errors
+/// The list could not be read or written.
+pub(crate) fn seen_to<F: Fs>(fs: &F, data: &Path, topic: &TopicName) -> std::io::Result<()> {
+    let mut list = List::read(fs, data)?;
+    match list.0.remove(topic) {
+        Some(_) => list.write(fs, data),
+        None => Ok(()),
+    }
 }
 
 /// The directories of one topic.
