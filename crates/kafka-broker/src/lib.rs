@@ -44,7 +44,7 @@ mod users;
 mod view;
 
 pub use blocking::hand_offs;
-pub use broker::{Broker, Served};
+pub use broker::{Broker, GO_META_FILE, Served};
 pub use caller::Caller;
 pub use config::{Config, Defaults, TxnVersion};
 pub(crate) use configs::Live;

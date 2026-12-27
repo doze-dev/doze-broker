@@ -16,7 +16,8 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use kafka_auth::Principal;
 use kafka_broker::amounts::bytes;
-use kafka_broker::{Broker, Caller, Config, DataRefusal};
+use kafka_broker::{Broker, Caller, Config, DataRefusal, GO_META_FILE};
+use kafka_meta::META_FILE;
 use kafka_storage::fs::RealFs;
 
 /// What is using the disk, and giving it back.
@@ -97,8 +98,17 @@ pub(crate) fn execute(args: &DataArgs, out: &mut dyn std::io::Write) -> Result<(
                 dir.display()
             );
         }
-        return report::running(dir, out);
+        return report::files(dir, report::RUNNING, out);
     };
+    // To look is not to make: with no database here there is only what the files say.
+    if args.action.is_none() && !dir.join(META_FILE).is_file() {
+        let lead = if dir.join(GO_META_FILE).is_file() {
+            report::FROM_GO
+        } else {
+            report::NO_METADATA
+        };
+        return report::files(dir, lead, out);
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

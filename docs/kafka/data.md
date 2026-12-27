@@ -41,6 +41,9 @@ If `meta.redb` is gone but the partition folders are there, the broker makes the
 their records. What only `meta.redb` knew is lost: the topics' settings, committed offsets, ACLs, users and schemas. The
 log says so, and doze shows it. These topics keep every record (`retention.ms=-1`) until you set retention on them.
 
+A folder from the broker's earlier Go version has a `meta.db` instead. doze takes it over when it starts the broker. Run
+by hand on such a folder, the broker does not start, and changes nothing.
+
 If `meta.redb` is there and cannot be read, the broker does not start. The records are not touched: do not delete the
 file. Put back a copy from a backup if you have one. If you do not, move the file out of the folder, keep it, and start
 the broker, which then makes the topics again as above.

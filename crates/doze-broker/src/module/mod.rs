@@ -23,7 +23,7 @@ mod client;
 mod converge;
 mod declared;
 mod forms;
-mod godata;
+pub(crate) mod godata;
 mod hints;
 mod layout;
 #[cfg(test)]

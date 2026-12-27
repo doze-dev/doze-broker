@@ -177,6 +177,9 @@ fn say_file_mode(mode: FileMode) {
     }
 }
 
+/// The metadata database of this broker's earlier Go version. The doze module takes it over before it starts the broker.
+pub const GO_META_FILE: &str = "meta.db";
+
 impl<F: Fs> Broker<F> {
     /// Opens the broker's state under `config.data_dir`, making it if it is not there.
     ///
@@ -185,10 +188,15 @@ impl<F: Fs> Broker<F> {
     pub fn open(fs: F, config: Config) -> Result<Self, BrokerError> {
         kafka_storage::fs::create_dirs_durably(&fs, &config.data_dir)?;
         let file = config.data_dir.join(META_FILE);
-        let has_meta = fs
-            .list_dir(&config.data_dir)?
-            .iter()
-            .any(|e| e.name == META_FILE);
+        let entries = fs.list_dir(&config.data_dir)?;
+        let there = |name: &str| entries.iter().any(|e| !e.is_dir && e.name == name);
+        let has_meta = there(META_FILE);
+        // A new database beside it would hide what it holds, and doze would find nothing left to take over.
+        if !has_meta && there(GO_META_FILE) {
+            return Err(BrokerError::GoData {
+                path: config.data_dir.join(GO_META_FILE).display().to_string(),
+            });
+        }
         Self::open_state(fs, config, has_meta).map_err(|e| match e {
             BrokerError::Meta(source) if has_meta => BrokerError::MetaUnreadable {
                 path: file.display().to_string(),

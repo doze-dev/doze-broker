@@ -22,6 +22,14 @@ pub enum BrokerError {
         /// What was wrong with it.
         source: MetaError,
     },
+    /// The directory was written by this broker's earlier Go version, and its metadata has not been taken over.
+    #[error(
+        "{path} holds the topics and committed offsets of the earlier Go version of this broker, which this one does not read. Nothing was changed. Start the broker through doze, which takes that data over first, or use another data directory"
+    )]
+    GoData {
+        /// The Go database.
+        path: String,
+    },
     /// A partition's files could not be made, read or removed.
     #[error(transparent)]
     Storage(#[from] StorageError),
