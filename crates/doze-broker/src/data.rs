@@ -16,8 +16,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use kafka_auth::Principal;
 use kafka_broker::amounts::bytes;
-use kafka_broker::{Broker, Caller, Config, DataRefusal, GO_META_FILE};
-use kafka_meta::META_FILE;
+use kafka_broker::{Broker, Caller, Config, DataRefusal, GO_META_FILE, META_FILE};
 use kafka_storage::fs::RealFs;
 
 /// What is using the disk, and giving it back.

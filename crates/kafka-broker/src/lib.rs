@@ -54,7 +54,7 @@ pub use data::{
 pub use data_notes::{DamagedPartition, DataNotes};
 pub use error::BrokerError;
 pub use groups::{Cause, GroupState};
-pub use kafka_meta::{QuotaEntity, QuotaName};
+pub use kafka_meta::{META_FILE, QuotaEntity, QuotaName};
 #[cfg(feature = "inspect")]
 pub use lab::{CleanOutcome, ConsoleLab, LabOutcome};
 pub use listener::Listener;
