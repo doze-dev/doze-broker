@@ -171,14 +171,16 @@ pub(crate) fn holes<L: FsFile>(
     size: u64,
     (base, next): (Offset, Offset),
 ) -> io::Result<Vec<Hole>> {
+    let mut window = Window::new(log, size);
     let (mut pos, mut at) = (0, base);
     let mut out = Vec::new();
     while pos < size {
-        let run = scan_from(log, size, (pos, at), next)?;
+        let run = scan_from(&mut window, size, (pos, at), next)?;
         if run.valid_end == size {
             break;
         }
-        let (to, resumes_at) = first_good(log, (run.valid_end, size), (run.next_offset, next))?;
+        let (to, resumes_at) =
+            first_good(&mut window, (run.valid_end, size), (run.next_offset, next))?;
         out.push(Hole {
             from: run.valid_end,
             to,
@@ -194,18 +196,17 @@ pub(crate) fn holes<L: FsFile>(
 /// The first batch after the damage at `from` that is whole and at an offset that can be, and that offset; the end of the
 /// segment if there is none.
 fn first_good<L: FsFile>(
-    log: &L,
+    window: &mut Window<'_, L>,
     (from, size): (u64, u64),
     (expected, next): (Offset, Offset),
 ) -> io::Result<(u64, Offset)> {
-    let mut window = Window::new(log, size);
     let mut pos = from;
-    while let Some((at, peek)) = next_whole(&mut window, pos, size)? {
+    while let Some((at, peek)) = next_whole(window, pos, size)? {
         let after = at.saturating_add(peek.total_len);
         let inside = peek.base_offset >= expected.get()
             && peek.next_offset().is_some_and(|end| end <= next.get());
         if inside {
-            let following = whole_at(&mut window, after, size)?;
+            let following = whole_at(window, after, size)?;
             let denied = following.is_some_and(|f| contradicts(&f, &peek, expected.get()));
             if let (false, Some(offset)) = (denied, Offset::new(peek.base_offset)) {
                 return Ok((at, offset));

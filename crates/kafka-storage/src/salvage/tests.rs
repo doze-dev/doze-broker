@@ -58,3 +58,28 @@ fn the_search_reads_the_file_once_however_many_batches_it_holds() {
     assert_eq!(found, 1_999);
     assert!(fs.count(crate::sim::Op::Read) - before < 5);
 }
+
+#[test]
+fn a_segment_with_many_holes_is_read_once() {
+    let mut bytes = run(0, &[1; 400]);
+    let one = bytes.len() / 400;
+    for damaged in (0..400).step_by(2) {
+        bytes[damaged * one + 8..][..20].fill(0xff);
+    }
+    let fs = SimFs::new();
+    let (file, _) = crate::fs::Fs::open_or_create(&fs, std::path::Path::new("/log")).unwrap();
+    file.write_all_at(&bytes, 0).unwrap();
+    let size = bytes.len() as u64;
+    let offset = |o| Offset::new(o).unwrap();
+    let before = fs.count(crate::sim::Op::Read);
+    assert_eq!(
+        holes(&file, size, (offset(0), offset(400))).unwrap().len(),
+        200
+    );
+    let reads = fs.count(crate::sim::Op::Read) - before;
+    assert!(reads < 5, "{reads} reads for the holes");
+    let end = end_of_later_batches(&file, (0, size), offset(0)).unwrap();
+    assert_eq!(end, Some(offset(400)));
+    let reads = fs.count(crate::sim::Op::Read) - before - reads;
+    assert!(reads < 5, "{reads} reads for the end");
+}
