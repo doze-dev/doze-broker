@@ -15,6 +15,7 @@ use kafka_storage::{PartitionLog, StorageError};
 use kafka_wire::batch::{Batch, Marker, TimestampType};
 use kafka_wire::ids::{ProducerEpoch, ProducerId, TimestampMs};
 
+use crate::data_notes::DamageNotes;
 use crate::txn_index::{Open, TxnIndex};
 
 /// Ends them, in the log and in `index`. One that cannot be ended now stays open until the partition is opened again.
@@ -22,8 +23,9 @@ pub(super) fn end<F: Fs>(
     log: &mut PartitionLog<F>,
     index: &mut TxnIndex,
     meta: &MetaStore,
-    at: (&str, i32),
+    notes: &DamageNotes,
 ) {
+    let at = (notes.topic.as_str(), notes.partition);
     let open = index.open();
     if open.is_empty() {
         return;
@@ -38,20 +40,25 @@ pub(super) fn end<F: Fs>(
     };
     let mut ended = false;
     for txn in open {
-        let Some(outcome) = outcome(&records, &txn) else {
+        let Some(end) = outcome(&records, &txn) else {
             continue;
         };
+        let outcome = end.marker();
         match write(log, &txn, outcome) {
             Ok(offset) => {
                 index.marker(txn.producer, offset, outcome);
                 ended = true;
+                if end == End::Unknown {
+                    notes.given_up(txn.first, offset);
+                }
                 tracing::warn!(
                     topic = at.0,
                     partition = at.1,
                     producer = txn.producer,
                     epoch = txn.epoch,
                     first = txn.first,
-                    ?outcome,
+                    marker = offset,
+                    outcome = ?end,
                     "a transaction in the log had no end and nobody left to end it: it is ended"
                 );
             }
@@ -66,19 +73,35 @@ pub(super) fn end<F: Fs>(
     }
 }
 
+/// How a transaction with nobody left to end it is ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// As the coordinator says it was decided.
+    Decided(Marker),
+    /// Aborted, as nothing says how it was decided.
+    Unknown,
+}
+
+impl End {
+    fn marker(self) -> Marker {
+        match self {
+            Self::Decided(outcome) => outcome,
+            Self::Unknown => Marker::Abort,
+        }
+    }
+}
+
 /// How a transaction open in the log is to be ended; `None`: its producer's next marker will do it.
-fn outcome(records: &[TxnRecord], txn: &Open) -> Option<Marker> {
+fn outcome(records: &[TxnRecord], txn: &Open) -> Option<End> {
     if txn.overtaken || records.iter().any(|r| has_one_to_end(r, txn.producer)) {
         return None;
     }
     let raised = txn.epoch.saturating_add(1);
-    let committed = records
-        .iter()
-        .any(|r| r.state == TxnState::CompleteCommit && was_last(r, txn, raised));
-    Some(if committed {
-        Marker::Commit
-    } else {
-        Marker::Abort
+    let decided = records.iter().find(|r| was_last(r, txn, raised));
+    Some(match decided.map(|r| r.state) {
+        Some(TxnState::CompleteCommit) => End::Decided(Marker::Commit),
+        Some(TxnState::CompleteAbort) => End::Decided(Marker::Abort),
+        _ => End::Unknown,
     })
 }
 

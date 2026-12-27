@@ -1,5 +1,5 @@
 //! What a person must be told about the records in the data directory: that some were set aside, that topics were made
-//! again without their settings, that a partition was damaged, or that the metadata takes no changes. Whoever tells them (the doze module's health report) waits on the watch; the log says
+//! again without their settings, that a partition was damaged, that a transaction was aborted because nothing said how it ended, or that the metadata takes no changes. Whoever tells them (the doze module's health report) waits on the watch; the log says
 //! each thing when it happens.
 
 use std::path::PathBuf;
@@ -26,6 +26,8 @@ pub struct DataNotes {
     /// What left partitions because it was damaged: found when a partition is first used, and
     /// again at each later start for as long as a file of it is kept.
     pub damaged: Vec<DamagedPartition>,
+    /// The transactions this run aborted because nothing says how they ended.
+    pub given_up: Vec<GivenUp>,
     /// Why the metadata database takes no writes, although it was opened again; `None` once it does.
     pub metadata_refused: Option<String>,
 }
@@ -44,6 +46,17 @@ pub struct DamagedPartition {
     pub kept: Option<String>,
 }
 
+/// A transaction in a partition's log that had lost its end, and was aborted because the broker had no outcome for it
+/// either. It may have been committed: `read_committed` readers no longer get its records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GivenUp {
+    pub topic: String,
+    pub partition: i32,
+    /// Its first offset, and the last before the marker that ends it: other producers' records between are not concerned.
+    pub first: i64,
+    pub last: i64,
+}
+
 /// The broker's notes, written by whoever finds something to say.
 pub(crate) type Notes = watch::Sender<DataNotes>;
 
@@ -56,6 +69,19 @@ pub(crate) struct DamageNotes {
 }
 
 impl DamageNotes {
+    /// Says, in the notes, that the transaction that began at `first` was aborted by the marker at `marker` for want of its
+    /// outcome.
+    pub(crate) fn given_up(&self, first: i64, marker: i64) {
+        self.notes.send_modify(|n| {
+            n.given_up.push(GivenUp {
+                topic: self.topic.clone(),
+                partition: self.partition,
+                first,
+                last: marker - 1,
+            });
+        });
+    }
+
     /// Says, in the log and the notes, what left the partition's log because it was damaged.
     pub(crate) fn tell(&self, damage: &[Damage]) {
         for d in damage {
@@ -156,9 +182,10 @@ impl<F: Fs> Broker<F> {
     /// Forgets what was said of a topic's partitions, which went with it.
     pub(crate) fn forget_damage(&self, topic: &str) {
         self.data_notes.send_if_modified(|n| {
-            let before = n.damaged.len();
+            let before = (n.damaged.len(), n.given_up.len());
             n.damaged.retain(|d| d.topic != topic);
-            n.damaged.len() != before
+            n.given_up.retain(|t| t.topic != topic);
+            (n.damaged.len(), n.given_up.len()) != before
         });
     }
 

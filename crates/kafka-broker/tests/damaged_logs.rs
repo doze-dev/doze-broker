@@ -177,6 +177,35 @@ async fn a_transaction_left_open_in_a_topic_that_is_made_again_does_not_hide_wha
     assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, 13);
 }
 
+/// The marker of a transaction that was committed is damaged, and it was not its producer's last: nothing says any more that
+/// it was committed, so it is aborted, and a person is told which records `read_committed` readers no longer get.
+#[tokio::test]
+async fn a_transaction_that_is_aborted_for_want_of_its_outcome_is_named() {
+    let r = rig();
+    r.create(vec![topic("t", 1), topic("u", 1)], false).await;
+    let (t, marker) = left_open(&r).await;
+    assert_eq!(r.end_txn(TX, t, true).await, 0);
+    r.produce(-1, "t", 0, records(1)).await;
+    let later = r.init_txn(TX, 60_000).await.unwrap();
+    r.add_partitions(TX, later, "u", &[0]).await;
+    r.produce_txn(TX, later, ("u", 0), 0, 1).await;
+    assert_eq!(r.end_txn(TX, later, true).await, 0);
+    let fs = killed(r).await;
+    spoil(&fs, marker + 65, &[0xff]);
+    let r = open_on(fs);
+    assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, 6);
+    let said = r.broker.data_notes().borrow().given_up.clone();
+    let expected = kafka_broker::GivenUp {
+        topic: "t".to_owned(),
+        partition: 0,
+        first: 0,
+        last: 4,
+    };
+    assert_eq!(said, [expected]);
+    r.delete_by_name(&["t"]).await;
+    assert_eq!(r.broker.data_notes().borrow().given_up, []);
+}
+
 /// A restart alone changes nothing about an open transaction: its producer goes on with it.
 #[tokio::test]
 async fn a_transaction_the_coordinator_knows_stays_open_over_a_restart() {
@@ -211,6 +240,7 @@ async fn a_transaction_whose_marker_was_damaged_is_ended_as_it_was() {
             commit,
             "{commit}: as it was decided"
         );
+        assert_eq!(r.broker.data_notes().borrow().given_up, []);
     }
 }
 

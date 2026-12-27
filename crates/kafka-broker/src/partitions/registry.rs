@@ -349,8 +349,7 @@ impl<F: Fs> Partitions<F> {
             blocking::run(|| {
                 let mut index =
                     actor::mending(&mut log, &damage, |log| actor::read_index(&log.reader()))?;
-                let at = (topic.name.as_str(), partition.get());
-                super::orphans::end(&mut log, &mut index, &self.meta, at);
+                super::orphans::end(&mut log, &mut index, &self.meta, &damage);
                 Ok::<_, StorageError>(index)
             })?
         } else {

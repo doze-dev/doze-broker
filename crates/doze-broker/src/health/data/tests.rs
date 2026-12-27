@@ -1,7 +1,7 @@
 use doze_module::health::Level;
 use doze_module::proto::msg::health::{MAX_DETAIL, MAX_TITLE, id_ok};
 
-use kafka_broker::RemadeTopic;
+use kafka_broker::{GivenUp, RemadeTopic};
 
 use super::*;
 
@@ -127,6 +127,30 @@ fn a_cut_names_its_partition_offset_and_size_and_says_whether_records_followed()
         c.detail
             .starts_with("orders-0 from offset 10 (67320 bytes): not a whole record batch")
     );
+}
+
+#[test]
+fn a_transaction_aborted_for_want_of_its_outcome_names_its_partition_and_offsets() {
+    let given_up = |partition| GivenUp {
+        topic: "orders".to_owned(),
+        partition,
+        first: 10,
+        last: 19,
+    };
+    let notes = |given_up| DataNotes {
+        given_up,
+        ..DataNotes::default()
+    };
+    let c = raised(&notes(vec![given_up(3)])).remove(0);
+    assert_eq!(c.id, TRANSACTIONS_GIVEN_UP);
+    assert_eq!(c.level, Some(Level::Warn));
+    assert!(
+        c.detail.starts_with("orders-3 offsets 10 to 19: "),
+        "{}",
+        c.detail
+    );
+    let c = raised(&notes((0..9).map(given_up).collect())).remove(0);
+    assert!(c.detail.contains("4 more: "), "{}", c.detail);
 }
 
 #[test]

@@ -17,7 +17,7 @@ const TXN: Open = Open {
 };
 
 /// What is done with a transaction of producer 1000 at epoch 4, given what the coordinator has.
-fn judged(rec: TxnRecord) -> Option<Marker> {
+fn judged(rec: TxnRecord) -> Option<End> {
     outcome(&[rec], &TXN)
 }
 
@@ -58,16 +58,18 @@ fn one_that_a_later_one_follows_in_the_log_is_left_to_the_marker_of_that() {
 
 #[test]
 fn one_it_will_not_end_gets_the_outcome_it_has_or_is_aborted() {
-    let abort = Some(Marker::Abort);
+    let abort = Some(End::Unknown);
     let mut other = rec(TxnState::Ongoing, 4);
     other.producer_id = 7;
     assert_eq!(judged(other), abort);
     assert_eq!(judged(rec(TxnState::Empty, 4)), abort);
-    assert_eq!(judged(rec(TxnState::CompleteAbort, 4)), abort);
-    assert_eq!(
-        judged(rec(TxnState::CompleteCommit, 4)),
-        Some(Marker::Commit)
-    );
+    for (state, outcome) in [
+        (TxnState::CompleteAbort, Marker::Abort),
+        (TxnState::CompleteCommit, Marker::Commit),
+    ] {
+        let decided = Some(End::Decided(outcome));
+        assert_eq!(judged(rec(state, 4)), decided);
+    }
     assert_eq!(judged(rec(TxnState::CompleteCommit, 5)), abort);
 }
 
@@ -76,13 +78,14 @@ fn an_end_that_raised_the_epoch_or_changed_the_producer_id_is_known_again() {
     let mut raised = rec(TxnState::CompleteCommit, 5);
     raised.client_version = TxnVersion::EpochBump;
     raised.last_epoch = 4;
-    assert_eq!(judged(raised.clone()), Some(Marker::Commit));
+    let committed = Some(End::Decided(Marker::Commit));
+    assert_eq!(judged(raised.clone()), committed);
     raised.last_epoch = 5;
     raised.epoch = 6;
-    assert_eq!(judged(raised.clone()), Some(Marker::Abort), "a later one");
+    assert_eq!(judged(raised.clone()), Some(End::Unknown), "a later one");
     raised.producer_id = 1_001;
     raised.prev_producer_id = 1_000;
     raised.epoch = 0;
     raised.last_epoch = 4;
-    assert_eq!(judged(raised), Some(Marker::Commit));
+    assert_eq!(judged(raised), committed);
 }

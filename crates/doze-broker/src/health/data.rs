@@ -3,7 +3,7 @@
 //! The exception is metadata that takes no writes, which a restart opens afresh.
 
 use doze_module::health::{Condition, Fix};
-use kafka_broker::{DamagedPartition, DataNotes};
+use kafka_broker::{DamagedPartition, DataNotes, GivenUp};
 
 use super::DOC;
 
@@ -13,17 +13,20 @@ pub(crate) const RECORDS_SET_ASIDE: &str = "records_set_aside";
 pub(crate) const TOPICS_MADE_AGAIN: &str = "topics_made_again";
 /// A partition's log was cut at damage.
 pub(crate) const RECORDS_DAMAGED: &str = "records_damaged";
+/// Transactions were aborted because nothing says how they ended.
+pub(crate) const TRANSACTIONS_GIVEN_UP: &str = "transactions_given_up";
 /// The metadata database takes no writes.
 pub(crate) const METADATA_OFFLINE: &str = "metadata_offline";
 /// The most names in a detail; the rest are counted.
 const NAMED: usize = 5;
 
 /// Each condition about the data by its id, and what it says now (`None`: nothing is wrong).
-pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 4] {
+pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 5] {
     [
         (RECORDS_SET_ASIDE, set_aside(notes)),
         (TOPICS_MADE_AGAIN, made_again(notes)),
         (RECORDS_DAMAGED, damaged(notes)),
+        (TRANSACTIONS_GIVEN_UP, given_up(notes)),
         (METADATA_OFFLINE, metadata(notes)),
     ]
 }
@@ -136,6 +139,30 @@ fn damaged(notes: &DataNotes) -> Option<Condition> {
             .detail(detail)
             .doc(DOC)
     })
+}
+
+fn given_up(notes: &DataNotes) -> Option<Condition> {
+    if notes.given_up.is_empty() {
+        return None;
+    }
+    let place = |t: &GivenUp| {
+        format!(
+            "{}-{} offsets {} to {}",
+            t.topic, t.partition, t.first, t.last
+        )
+    };
+    let detail = format!(
+        "{}: the end of a transaction there was lost, to damage or with the metadata, so it counts as aborted, even if it was committed. The records are still in the log, but read_committed consumers skip them. The broker's log says this too.",
+        some(notes.given_up.iter().map(place).collect())
+    );
+    Some(
+        Condition::warn(
+            TRANSACTIONS_GIVEN_UP,
+            "A transaction was aborted because its outcome was lost",
+        )
+        .detail(detail)
+        .doc(DOC),
+    )
 }
 
 /// The first few names, and how many more there are.
