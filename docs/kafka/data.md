@@ -37,9 +37,17 @@ that is damaged with nothing whole after it, that was a write the crash interrup
 follow, only the damaged part leaves the log: it moves to a file in the partition's folder, named `….log.damaged-…`, and
 an empty batch takes its offsets, so a consumer reads past the place without a setting or a restart, and no offset is
 used twice. The broker never removes that file, but deleting the topic does. Older segments were flushed when they were
-finished and are not checked at a start. If a read finds damage in one, that read fails, the damaged part moves to such a
-file, and the next try gets the records before and after it. The log names every cut, with its topic, partition, offset
-and size, and doze shows it.
+finished and are not checked at a start. The log names every cut, with its topic, partition, offset and size, and doze
+shows it.
+
+In the older segments the broker finds only some damage. A read looks at the header of each batch, as in Kafka. If that
+makes no sense, the read fails, the damaged part moves to such a file, and the next try gets the records before and after
+it. If the damage is in the records themselves, the broker sends them as they are and does not notice: the consumer does,
+because it checks the checksum of each batch, unless you turned that off (`check.crcs`). In a compacted topic the
+compaction checks whole batches, and what it finds damaged leaves the log the same way.
+
+An idempotent producer sends again what it has no answer for. If a power cut tore one of its last batches and kept a later
+one, the broker takes both again, so the later one can be in the log twice.
 
 A transaction that is open in a log stays open over a restart, for its producer to go on with. If the broker has no
 record of it any more (`meta.redb` was lost), or the batch that ended it was damaged, nobody would ever end it, and a

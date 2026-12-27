@@ -102,8 +102,9 @@ A clean stop writes a file that names the partitions it closed, and the next sta
 crash there is none. A partition that is not named is checked when it is first opened: the broker reads its last segment
 from the beginning, cuts off a last batch that is not whole, and makes the index again. Damage with whole batches after it is
 mended instead. The segments before
-it were flushed when they were finished, so they are not read. If a read later finds bytes in one that are no batch, the
-partition's task writes the segment anew without them (`kafka-storage/src/log/mend.rs`). After such a start a task opens each of these partitions
+it were flushed when they were finished, so they are not read. If a read later comes upon a batch header in one that makes no
+sense, the partition's task writes the segment anew without the damage (`kafka-storage/src/log/mend.rs`). A read does not work
+out checksums, so it passes over damage inside a batch, as Kafka does; compaction finds it. After such a start a task opens each of these partitions
 once, flushes what the killed broker had left, and closes it again.
 
 The broker then reads the end of the log, at least 16 MiB of it, to learn again which batches each producer wrote last.
