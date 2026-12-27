@@ -106,9 +106,52 @@ pub(crate) fn scan<L: FsFile>(
     interval: u64,
     crc_from: u64,
 ) -> io::Result<Scanned> {
+    walk(
+        log,
+        size,
+        (0, base),
+        interval,
+        Checks {
+            crc_from,
+            before: i64::MAX,
+        },
+    )
+}
+
+/// Like [`scan`], every checksum checked, from the batch at `pos`, which is to be at the offset `base` or later; no batch
+/// that goes on past the offset `before` is good.
+pub(crate) fn scan_from<L: FsFile>(
+    log: &L,
+    size: u64,
+    (pos, base): (u64, Offset),
+    before: Offset,
+) -> io::Result<Scanned> {
+    let checks = Checks {
+        crc_from: 0,
+        before: before.get(),
+    };
+    walk(log, size, (pos, base), u64::MAX, checks)
+}
+
+/// What a walk holds a batch to besides its shape.
+#[derive(Clone, Copy)]
+struct Checks {
+    /// Checksums, and offsets that no checksum covers, are checked from this position on.
+    crc_from: u64,
+    /// The offset where the log is known to have ended.
+    before: i64,
+}
+
+fn walk<L: FsFile>(
+    log: &L,
+    size: u64,
+    (pos, base): (u64, Offset),
+    interval: u64,
+    checks: Checks,
+) -> io::Result<Scanned> {
     let mut window = Window::new(log, size);
     let mut found = Scanned {
-        valid_end: 0,
+        valid_end: pos,
         next_offset: base,
         index: Vec::new(),
         since_index: 0,
@@ -116,7 +159,7 @@ pub(crate) fn scan<L: FsFile>(
     };
     while found.valid_end < size {
         let pos = found.valid_end;
-        let Some(peek) = next_good(&mut window, pos, size, found.next_offset, crc_from)? else {
+        let Some(peek) = next_good(&mut window, pos, size, found.next_offset, checks)? else {
             break;
         };
         found.since_index += peek.total_len;
@@ -145,7 +188,7 @@ fn next_good<L: FsFile>(
     pos: u64,
     size: u64,
     expect_at_least: Offset,
-    crc_from: u64,
+    checks: Checks,
 ) -> io::Result<Option<Peek>> {
     let Ok(peek) = Peek::read(window.read(pos, HEADER)?) else {
         return Ok(None);
@@ -154,11 +197,11 @@ fn next_good<L: FsFile>(
         .checked_add(peek.total_len)
         .is_some_and(|end| end <= size);
     let forwards = peek.base_offset >= expect_at_least.get();
-    let advances = peek.next_offset();
-    if !(fits && forwards && advances.is_some()) {
+    let advances = peek.next_offset().is_some_and(|end| end <= checks.before);
+    if !(fits && forwards && advances) {
         return Ok(None);
     }
-    if pos >= crc_from {
+    if pos >= checks.crc_from {
         let whole = window.read(pos, usize::try_from(peek.total_len).unwrap_or(usize::MAX))?;
         if Peek::read_verified(whole).is_err()
             || misplaced(window, pos, size, &peek, expect_at_least)?
@@ -207,6 +250,10 @@ pub(crate) fn scan_tail<L: FsFile>(log: &L, size: u64, last: Entry) -> io::Resul
     if last.position >= size {
         return Ok(None);
     }
+    let checks = Checks {
+        crc_from: 0,
+        before: i64::MAX,
+    };
     let mut window = Window::new(log, size);
     let (mut pos, mut next, mut since) = (last.position, last.offset, 0u64);
     let mut first = true;
@@ -214,7 +261,7 @@ pub(crate) fn scan_tail<L: FsFile>(log: &L, size: u64, last: Entry) -> io::Resul
         let Some(offset) = Offset::new(next) else {
             return Ok(None);
         };
-        let Some(peek) = next_good(&mut window, pos, size, offset, 0)? else {
+        let Some(peek) = next_good(&mut window, pos, size, offset, checks)? else {
             return Ok(None);
         };
         // The batch the entry is for does not count towards the next entry: it is the entry.

@@ -77,3 +77,75 @@ async fn a_consumer_gets_past_what_was_cut_before_anything_new_is_written() {
     assert_eq!(consume(&r, true).await, whole);
     assert_eq!(r.list_offset(7, "t", 0, -1).await.offset, 20);
 }
+
+/// A batch of `n` records from an idempotent producer.
+fn from_producer(id: i64, sequence: i32, n: u32) -> bytes::Bytes {
+    kafka_wire::batch::build::BatchBuilder::new()
+        .records(n)
+        .timestamps(1_000, 1_000)
+        .producer(id, 0, sequence)
+        .build()
+}
+
+/// The last batch of a finished segment is damaged and nothing was written after it.
+#[tokio::test]
+async fn a_finished_segment_with_a_damaged_end_is_read_and_written_on_and_reported() {
+    let r = rig();
+    r.create(vec![topic("t", 1)], false).await;
+    for i in 0..6 {
+        r.produce(-1, "t", 0, from_producer(7, i, 1)).await;
+    }
+    let fs = killed(r).await;
+    for ext in ["log", "index"] {
+        fs.open_or_create(&at(&format!("t-0/{:020}.{ext}", 6)))
+            .unwrap();
+    }
+    let one = fs.contents(&at(LOG0)).unwrap().len() as u64 / 6;
+    spoil(&fs, 5 * one + 8, &[0xff; 8]);
+    let r = open_on(fs);
+    assert_eq!(consume(&r, false).await, (0..5).collect::<Vec<_>>());
+    let said = r.broker.data_notes().borrow().damaged.clone();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!((said[0].offset, said[0].resumes_at), (5, 6));
+    let wrote = r.produce(-1, "t", 0, from_producer(9, 0, 1)).await;
+    assert_eq!((wrote.error_code, wrote.base_offset), (0, 6));
+}
+
+/// A broker that was stopped cleanly, so that it looks only at the end of its log, with a batch of 100 records damaged
+/// well before that: the one from offset 500 of 2,000.
+async fn damaged_where_nobody_looks() -> Rig {
+    let r = rig();
+    r.create(vec![topic("t", 1)], false).await;
+    for i in 0..20 {
+        r.produce(-1, "t", 0, from_producer(7, i * 100, 100)).await;
+    }
+    r.broker.shutdown().await.unwrap();
+    let fs = r.fs.process_restart();
+    let one = fs.contents(&at(LOG0)).unwrap().len() as u64 / 20;
+    spoil(&fs, 5 * one + 8, &[0xff; 8]);
+    open_on(fs)
+}
+
+/// Damage in the middle of a segment the broker had no reason to look at: the first read finds it, and a retry gets every
+/// good record on both sides.
+#[tokio::test]
+async fn damage_found_by_a_read_is_mended_and_the_read_works_when_it_is_tried_again() {
+    let r = damaged_where_nobody_looks().await;
+    let first = r.fetch_now(&[("t", 0, 0, 1 << 20)]).await.remove(0);
+    assert_ne!(first.error_code, 0);
+    let mut notes = r.broker.data_notes();
+    notes.wait_for(|n| !n.damaged.is_empty()).await.unwrap();
+    let whole: Vec<i64> = (0..2_000).filter(|o| o / 100 != 5).collect();
+    assert_eq!(consume(&r, false).await, whole);
+    let retried = r.produce(-1, "t", 0, from_producer(7, 1_900, 100)).await;
+    assert_eq!((retried.error_code, retried.base_offset), (0, 1_900));
+}
+
+/// The writer reads the log itself, to learn what its producers wrote: it mends what it finds.
+#[tokio::test]
+async fn an_idempotent_producer_is_not_refused_for_damage_in_the_log() {
+    let r = damaged_where_nobody_looks().await;
+    let wrote = r.produce(-1, "t", 0, from_producer(9, 0, 1)).await;
+    assert_eq!((wrote.error_code, wrote.base_offset), (0, 2_000));
+    assert_eq!(r.broker.data_notes().borrow().damaged.len(), 1);
+}

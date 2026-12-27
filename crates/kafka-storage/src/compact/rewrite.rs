@@ -2,9 +2,14 @@
 //! from the old file, so a segment that cleaning leaves alone is never written.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use kafka_wire::ids::Offset;
+
+use crate::error::{Doing, StorageError};
 use crate::fs::{Fs, FsFile};
+use crate::index::IndexWriter;
+use crate::scan::scan;
 use crate::segment::SegmentView;
 
 /// How much is held before it is written, and how much is copied at a time.
@@ -107,4 +112,28 @@ impl<'a, F: Fs> Rewrite<'a, F> {
         }
         Ok(())
     }
+}
+
+/// Checks that the new log of the segment `base` is made of whole batches and, if `ends_at` is given, ends at that offset,
+/// and writes its index.
+pub(crate) fn whole_with_index<F: Fs>(
+    fs: &F,
+    (log, index): (&Path, &Path),
+    (base, size): (Offset, u64),
+    ends_at: Option<i64>,
+    interval: u64,
+) -> Result<(), StorageError> {
+    let file = fs
+        .open_existing(log)
+        .doing("checking a segment written anew")?;
+    let scanned = scan(&file, size, base, interval, 0).doing("checking a segment written anew")?;
+    let elsewhere = ends_at.is_some_and(|end| end != scanned.next_offset.get());
+    if scanned.valid_end != size || elsewhere {
+        let why = "it is not whole or ends elsewhere";
+        return Err(io::Error::other(why)).doing("checking a segment written anew");
+    }
+    let (index, _) = fs.open_or_create(index).doing("writing an index")?;
+    let mut writer = IndexWriter::<F>::new(index).doing("writing an index")?;
+    writer.rewrite(&scanned.index).doing("writing an index")?;
+    writer.sync().doing("writing an index")
 }

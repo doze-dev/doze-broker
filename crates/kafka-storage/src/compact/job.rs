@@ -3,7 +3,6 @@
 //! the deletions whose time has come and the records of aborted transactions are left out of a new file for the segment.
 //! Nothing here changes the log: it leaves new files beside it, for the writer to put in place.
 
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
@@ -11,14 +10,12 @@ use kafka_wire::batch::{Batch, Marker, Rules};
 
 use super::offset_map::OffsetMap;
 use super::retain::retain;
-use super::rewrite::Rewrite;
+use super::rewrite::{Rewrite, whole_with_index};
 use super::source::{Found, Source};
 use super::txn::CleanedTxns;
 use super::types::{CleanJob, Cleaned, Input, Replacement, temporary};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
-use crate::index::IndexWriter;
-use crate::scan;
 
 /// The most a batch may inflate to while it is cleaned.
 const MOST_INFLATED: u64 = 256 << 20;
@@ -92,7 +89,10 @@ impl<F: Fs> CleanJob<F> {
                 0
             };
             let mut source = Source::new(&input.view, from);
-            while let Some(found) = source.next().doing("reading a segment to clean it")? {
+            while let Some(found) = source
+                .next()
+                .doing_in(input.base, "reading a segment to clean it")?
+            {
                 stopped(stop)?;
                 let next = found.peek.next_offset().unwrap_or(i64::MAX);
                 if next <= first_dirty {
@@ -125,7 +125,7 @@ impl<F: Fs> CleanJob<F> {
         if txns.on_batch(producer, peek.attributes.is_transactional(), last_offset) {
             return Ok(true);
         }
-        let batch = parse(&found.bytes)?;
+        let batch = parse(&found)?;
         let mut room = true;
         batch
             .each_record(MOST_INFLATED, |seen| {
@@ -152,7 +152,10 @@ impl<F: Fs> CleanJob<F> {
         let mut last_next = input.base.get();
         let mut needed = false;
         let walked = (|| -> Result<(), StorageError> {
-            while let Some(found) = source.next().doing("reading a segment to clean it")? {
+            while let Some(found) = source
+                .next()
+                .doing_in(input.base, "reading a segment to clean it")?
+            {
                 stopped(stop)?;
                 last_next = found.peek.next_offset().unwrap_or(last_next);
                 let last_in_segment = found.position + found.peek.total_len >= size;
@@ -189,7 +192,14 @@ impl<F: Fs> CleanJob<F> {
         let Some(new_size) = out.finish(size).doing("writing a cleaned segment")? else {
             return Ok(None);
         };
-        if let Err(e) = self.check_and_index(input, &log_tmp, &index_tmp, new_size, last_next) {
+        let checked = whole_with_index(
+            &self.fs,
+            (&log_tmp, &index_tmp),
+            (input.base, new_size),
+            Some(last_next),
+            self.index_interval,
+        );
+        if let Err(e) = checked {
             self.fs.remove_file(&log_tmp).ok();
             self.fs.remove_file(&index_tmp).ok();
             return Err(e);
@@ -221,7 +231,7 @@ impl<F: Fs> CleanJob<F> {
         } else {
             txns.on_batch(producer, peek.attributes.is_transactional(), last_offset)
         };
-        let batch = parse(&found.bytes)?;
+        let batch = parse(&found)?;
         let now = self.params.now_ms;
         let horizon = batch.delete_horizon();
         let discard_records = if control {
@@ -266,35 +276,6 @@ impl<F: Fs> CleanJob<F> {
             None => control && p.epoch.get() == last.marker_epoch,
         }
     }
-
-    /// Checks the new log is made of whole batches and ends where the old one did, and writes its index.
-    fn check_and_index(
-        &self,
-        input: &Input<F>,
-        log_tmp: &Path,
-        index_tmp: &Path,
-        new_size: u64,
-        old_next: i64,
-    ) -> Result<(), StorageError> {
-        let file = self
-            .fs
-            .open_existing(log_tmp)
-            .doing("checking a cleaned segment")?;
-        let scanned = scan::scan(&file, new_size, input.base, self.index_interval, 0)
-            .doing("checking a cleaned segment")?;
-        if scanned.valid_end != new_size || scanned.next_offset.get() != old_next {
-            return Err(unreadable(
-                "a cleaned segment is not whole or ends elsewhere",
-            ));
-        }
-        let (index, _) = self
-            .fs
-            .open_or_create(index_tmp)
-            .doing("writing an index")?;
-        let mut writer = IndexWriter::<F>::new(index).doing("writing an index")?;
-        writer.rewrite(&scanned.index).doing("writing an index")?;
-        writer.sync().doing("writing an index")
-    }
 }
 
 enum Fate {
@@ -303,8 +284,10 @@ enum Fate {
     Replace(Bytes),
 }
 
-fn parse(bytes: &Bytes) -> Result<Batch, StorageError> {
-    Batch::parse_stored(bytes.clone()).map_err(|e| unreadable(&e.to_string()))
+fn parse(found: &Found) -> Result<Batch, StorageError> {
+    Batch::parse_stored(found.bytes.clone())
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))
+        .doing_in(found.segment, "reading a segment to clean it")
 }
 
 /// An error if the round has been told to stop.

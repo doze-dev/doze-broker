@@ -276,8 +276,17 @@ fn damage_at_the_end_of_a_sealed_segment_does_not_take_the_end_of_the_log_back()
     }
     let file = fs.open_existing(&dir.join(LOG0)).unwrap();
     file.write_all_at(&[0xff; 8], 5 * one() + 8).unwrap();
-    let before = fs.contents(&dir.join(LOG0)).unwrap();
+    let last = fs.contents(&dir.join(LOG0)).unwrap();
     let mut log = reopen(&fs, &dir);
+    // What is left is read to the end, before anything is appended, and what was damaged is kept and said.
+    assert_eq!(records(&log), (0..5).collect::<Vec<_>>());
+    assert_eq!(read_from(&log, 5), (vec![(5, 0)], 6));
+    let files = kept(&fs, &dir);
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].1, last[usize::try_from(5 * one()).unwrap()..]);
+    let [said] = log.damage() else {
+        panic!("one cut: {:?}", log.damage())
+    };
+    assert_eq!((said.offset, said.resumes_at), (offset(5), offset(6)));
     assert_eq!(append(&mut log), offset(6));
-    assert_eq!(fs.contents(&dir.join(LOG0)).unwrap(), before);
 }

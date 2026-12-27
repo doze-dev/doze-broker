@@ -169,7 +169,7 @@ impl<F: Fs> PartitionLog<F> {
         self.fs.remove_file(&index).ok();
     }
 
-    fn install_one(&mut self, r: &Replacement) -> Result<bool, StorageError> {
+    pub(super) fn install_one(&mut self, r: &Replacement) -> Result<bool, StorageError> {
         let Some(at) = self
             .sealed
             .iter()

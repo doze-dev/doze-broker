@@ -70,7 +70,7 @@ fn note(index: &mut TxnIndex, batch: &Batch, offset: i64) {
 
 /// The open transactions and the producers the partition remembers.
 pub(super) fn view<F: Fs>(
-    log: &PartitionLog<F>,
+    log: &mut PartitionLog<F>,
     memory: &mut Memory,
 ) -> Result<TxnView, StorageError> {
     if !memory.loaded {
@@ -89,7 +89,7 @@ pub(super) fn view<F: Fs>(
 
 /// Each producer's window of recent batches (reads the log's history the first time, like [`view`]).
 pub(super) fn windows<F: Fs>(
-    log: &PartitionLog<F>,
+    log: &mut PartitionLog<F>,
     memory: &mut Memory,
 ) -> Result<Vec<crate::producers::Window>, StorageError> {
     if !memory.loaded {
@@ -185,6 +185,11 @@ mod tests {
                 ),
                 "t",
             ),
+            damage: crate::data_notes::DamageNotes {
+                notes: tokio::sync::watch::Sender::default(),
+                topic: "t".into(),
+                partition: 0,
+            },
         }
     }
 

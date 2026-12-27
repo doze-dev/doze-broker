@@ -169,6 +169,7 @@ impl<F: Fs> PartitionLog<F> {
         log.dir_dirty = found.tidied;
         log.cover_up_to(resumes_at(&damage))?;
         log.damage = damage;
+        log.mend_the_end()?;
         log.carry_on_from(recorded)?;
         log.finish_interrupted_deletes()?;
         if trust == Trust::Unvouched {

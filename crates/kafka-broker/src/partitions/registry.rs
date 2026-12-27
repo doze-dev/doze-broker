@@ -15,6 +15,7 @@ mod closing;
 mod reconfigure;
 
 use super::{Partition, QUEUE, Upkeep, actor};
+use crate::data_notes::DamageNotes;
 use crate::txn_index::TxnIndex;
 use crate::{Config, blocking, topic_config};
 
@@ -335,20 +336,23 @@ impl<F: Fs> Partitions<F> {
             .get(&name)
             .copied()
             .unwrap_or_else(|| self.stop.trust(&name));
-        let log = blocking::run(|| PartitionLog::open(self.fs.clone(), dir, log_config, trust))?;
-        crate::data_notes::note_damage(
-            &self.notes,
-            topic.name.as_str(),
-            partition.get(),
-            log.damage(),
-        );
-        let reader = log.reader();
+        let mut log =
+            blocking::run(|| PartitionLog::open(self.fs.clone(), dir, log_config, trust))?;
+        let damage = DamageNotes {
+            notes: self.notes.clone(),
+            topic: topic.name.as_str().to_owned(),
+            partition: partition.get(),
+        };
+        damage.tell(log.damage());
         // A log that holds transactions is read once, now, for the open and aborted ones; one that does not is not read.
         let index = if log.holds_transactions() {
-            blocking::run(|| actor::read_index(&reader))?
+            blocking::run(|| {
+                actor::mending(&mut log, &damage, |log| actor::read_index(&log.reader()))
+            })?
         } else {
             TxnIndex::default()
         };
+        let reader = log.reader();
         let txns = actor::shared(index);
         self.opened.notify_one();
         let (commands, queue) = mpsc::channel(QUEUE);
@@ -361,6 +365,7 @@ impl<F: Fs> Partitions<F> {
                 (topic.id, partition),
                 topic.name.as_str(),
             ),
+            damage,
         };
         tokio::spawn(actor::run(log, queue, self.config.fsync_interval, ties));
         Ok(Arc::new(Partition {

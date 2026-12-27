@@ -44,27 +44,37 @@ pub struct DamagedPartition {
 /// The broker's notes, written by whoever finds something to say.
 pub(crate) type Notes = watch::Sender<DataNotes>;
 
-/// Says, in the log and the notes, what recovery cut off a partition's log.
-pub(crate) fn note_damage(notes: &Notes, topic: &str, partition: i32, damage: &[Damage]) {
-    for d in damage {
-        let found = DamagedPartition {
-            topic: topic.to_owned(),
-            partition,
-            offset: d.offset.get(),
-            resumes_at: d.resumes_at.get(),
-            bytes: d.bytes,
-            kept: d.kept.clone(),
-        };
-        if d.now {
-            say_cut(&found);
-        }
-        notes.send_if_modified(|n| {
-            let new = !n.damaged.contains(&found);
-            if new {
-                n.damaged.push(found);
+/// Where damage in one partition is said.
+#[derive(Debug, Clone)]
+pub(crate) struct DamageNotes {
+    pub(crate) notes: Notes,
+    pub(crate) topic: String,
+    pub(crate) partition: i32,
+}
+
+impl DamageNotes {
+    /// Says, in the log and the notes, what left the partition's log because it was damaged.
+    pub(crate) fn tell(&self, damage: &[Damage]) {
+        for d in damage {
+            let found = DamagedPartition {
+                topic: self.topic.clone(),
+                partition: self.partition,
+                offset: d.offset.get(),
+                resumes_at: d.resumes_at.get(),
+                bytes: d.bytes,
+                kept: d.kept.clone(),
+            };
+            if d.now {
+                say_cut(&found);
             }
-            new
-        });
+            self.notes.send_if_modified(|n| {
+                let new = !n.damaged.contains(&found);
+                if new {
+                    n.damaged.push(found);
+                }
+                new
+            });
+        }
     }
 }
 
@@ -78,7 +88,7 @@ fn say_cut(d: &DamagedPartition) {
             bytes,
             file,
             resumes_at = d.resumes_at,
-            "a damaged record batch was found; it and what follows it left the log and are kept in a file in the partition's folder"
+            "damaged records were found; they, and at the end of the log what follows them, left the log and are kept in a file in the partition's folder"
         ),
         None => tracing::warn!(
             topic,

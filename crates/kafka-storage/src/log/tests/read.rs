@@ -79,7 +79,7 @@ fn damage_in_committed_bytes_is_an_error_and_never_a_gap_to_read_past() {
     );
     let err = reader.read(offset(3), usize::MAX, None).unwrap_err();
     assert!(
-        matches!(&err, StorageError::Io { source, .. } if source.kind() == std::io::ErrorKind::InvalidData),
+        matches!(&err, StorageError::Damaged { segment: 3, .. }),
         "{err:?}"
     );
     assert!(

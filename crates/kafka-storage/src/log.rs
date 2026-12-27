@@ -10,6 +10,7 @@ mod append;
 mod compact;
 mod files;
 mod history;
+mod mend;
 mod open;
 mod read;
 mod shared;

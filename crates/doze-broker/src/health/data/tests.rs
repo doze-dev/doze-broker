@@ -85,7 +85,7 @@ fn a_cut_names_its_partition_offset_and_size_and_says_whether_records_followed()
         "{}",
         c.detail
     );
-    assert!(c.detail.contains("go on at offset 1000"));
+    assert!(c.detail.contains("goes on at offset 1000"));
     let c = of(vec![cut(0, false)]);
     assert_eq!(c.level, Some(Level::Warn));
     assert!(

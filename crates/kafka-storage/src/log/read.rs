@@ -118,9 +118,12 @@ impl<F: Fs> LogReader<F> {
         // follow are in the next one: carry on there rather than saying the reader has caught up.
         for (i, segment) in segments.iter().enumerate().skip(first) {
             let at = if i == first { from } else { segment.base() };
-            if let Some(found) =
-                read_segment(segment, at, max_bytes, (limit, bounded)).doing("reading the log")?
-            {
+            let read = read_segment(segment, at, max_bytes, (limit, bounded))
+                .doing_in(segment.base(), "reading the log");
+            if matches!(read, Err(StorageError::Damaged { .. })) {
+                self.report_damage(segment.base());
+            }
+            if let Some(found) = read? {
                 return self.still_held(from, found);
             }
         }

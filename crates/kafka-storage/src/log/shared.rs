@@ -23,12 +23,14 @@ pub(crate) struct SyncState {
 }
 
 /// The state readers use without asking the writer: the segment list (replaced whole when it changes, which
-/// is rare), the log-start offset, and channels that announce the end offset and the flushes.
+/// is rare), the log-start offset, and channels that announce the end offset, the flushes and damage.
 pub(crate) struct Shared<F: Fs> {
     pub segments: ArcSwap<Vec<SegmentView<F>>>,
     start: AtomicI64,
     pub end: watch::Sender<Offset>,
     pub sync: watch::Sender<SyncState>,
+    /// The segment a reader found damaged, until the writer has seen to it.
+    pub damaged: watch::Sender<Option<Offset>>,
 }
 
 impl<F: Fs> Shared<F> {
@@ -42,6 +44,7 @@ impl<F: Fs> Shared<F> {
                 through: Some(end),
                 failed: None,
             }),
+            damaged: watch::Sender::new(None),
         }
     }
 

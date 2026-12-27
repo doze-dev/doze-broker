@@ -21,6 +21,7 @@ pub fn checkpoint_of<F: crate::fs::Fs>(fs: &F, dir: &std::path::Path) -> i64 {
         .get()
 }
 pub use plan::{Facts, Limit, Params, Plan, Reading, judge, next_due, reading};
+pub(crate) use rewrite::{Rewrite, whole_with_index};
 pub use txn::AbortedTxn;
 pub use types::{CleanJob, Cleaned, LastOf, Planned, Replacement};
 pub(crate) use types::{Input, temporary};
