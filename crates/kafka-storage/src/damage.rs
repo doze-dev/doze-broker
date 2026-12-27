@@ -13,15 +13,15 @@
 use std::io;
 use std::path::Path;
 
-use kafka_wire::batch::{HEADER_LEN, Peek};
 use kafka_wire::ids::Offset;
 
 use crate::fs::{Fs, FsFile};
+use crate::salvage::{Furthest, next_whole};
 use crate::scan::Window;
 
 /// Between a segment's file name and the numbers.
 const MARK: &str = ".log.damaged-";
-/// How much is copied, or looked through, at a time.
+/// How much is copied at a time.
 const STEP: usize = 1 << 20;
 
 /// Bytes that recovery cut off a log.
@@ -78,8 +78,8 @@ pub(crate) fn before_cut<F: Fs>(
         resumes_at: next,
         now: true,
     };
-    if let Some(after) = end_of_later_batches(log, from, size)? {
-        damage.resumes_at = after.max(next);
+    if let Some(after) = end_of_later_batches(log, (from, size), next)? {
+        damage.resumes_at = after;
         let name = format!(
             "{:020}{MARK}{from}-{next}-{}",
             base.get(),
@@ -91,49 +91,22 @@ pub(crate) fn before_cut<F: Fs>(
     Ok(damage)
 }
 
-/// Looks for whole batches after the damage at `from`: the offset after the furthest one, or `None` if there is none.
-///
-/// The damage may have hit a length, so where the next batch begins is not known: every position is tried. A batch is one
-/// if its checksum says so. (Its offset is outside the checksum, so one that seems to go backwards still counts: the batch
-/// before it may be the one whose offset is wrong.)
-fn end_of_later_batches<L: FsFile>(log: &L, from: u64, size: u64) -> io::Result<Option<Offset>> {
+/// Looks for whole batches among the bytes from `from` to `size`: the offset after all of them, or `None` if there is
+/// none. The bytes at `from` count too: a batch can be whole and only its offset false.
+fn end_of_later_batches<L: FsFile>(
+    log: &L,
+    (from, size): (u64, u64),
+    next: Offset,
+) -> io::Result<Option<Offset>> {
     let mut window = Window::new(log, size);
-    let mut furthest = None;
-    let mut pos = from.saturating_add(1);
-    while pos.saturating_add(HEADER_LEN as u64) <= size {
-        let ahead = window.read(pos, STEP)?;
-        let Some(step) = ahead.windows(HEADER_LEN).position(may_begin_batch) else {
-            // The last positions of this stretch did not have a whole header in it.
-            pos += (ahead.len().saturating_sub(HEADER_LEN) + 1) as u64;
-            continue;
-        };
-        pos += step as u64;
-        let whole = match Peek::read(window.read(pos, HEADER_LEN)?) {
-            Ok(peek) if pos.saturating_add(peek.total_len) <= size => Some(peek),
-            _ => None,
-        };
-        let mut found = None;
-        if let Some(peek) = whole {
-            let len = usize::try_from(peek.total_len).unwrap_or(usize::MAX);
-            if Peek::read_verified(window.read(pos, len)?).is_ok() {
-                found = Some(peek);
-            }
-        }
-        match found {
-            Some(peek) => {
-                furthest = furthest.max(peek.next_offset().and_then(Offset::new));
-                pos += peek.total_len.max(1);
-            }
-            None => pos += 1,
-        }
+    let mut furthest = Furthest::new(from, next.get());
+    let (mut pos, mut any) = (from, false);
+    while let Some((at, peek)) = next_whole(&mut window, pos, size)? {
+        furthest.found(at, peek);
+        any = true;
+        pos = at.saturating_add(peek.total_len);
     }
-    Ok(furthest)
-}
-
-/// Whether a batch could begin with these bytes: the format's number, 2, is where it should be. Almost every wrong
-/// position is passed over by this alone.
-fn may_begin_batch(header: &[u8]) -> bool {
-    header.get(16) == Some(&2)
+    Ok(any.then(|| Offset::new(furthest.offset()).unwrap_or(next)))
 }
 
 /// Copies a stretch of `log` to the file `name` in `dir`, whole and flushed or not there at all.

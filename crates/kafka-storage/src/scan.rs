@@ -11,6 +11,7 @@ use kafka_wire::ids::{Offset, TimestampMs};
 
 use crate::fs::FsFile;
 use crate::index::Entry;
+use crate::salvage::{can_be_at, contradicts, whole_at};
 
 const HEADER: usize = kafka_wire::batch::HEADER_LEN;
 /// How much a scan reads at a time: a read per batch header and another per body would be two system calls a
@@ -54,6 +55,14 @@ impl<'a, L: FsFile> Window<'a, L> {
         }
     }
 
+    /// All that is held from `pos` on, at least `n` bytes (fewer at the end of the file): for a search, which would
+    /// otherwise read the file again for every step it takes.
+    pub(crate) fn ahead(&mut self, pos: u64, n: usize) -> io::Result<&[u8]> {
+        self.read(pos, n)?;
+        let from = usize::try_from(pos.saturating_sub(self.at)).unwrap_or(usize::MAX);
+        Ok(self.buf.get(from..self.valid).unwrap_or_default())
+    }
+
     /// Up to `n` bytes at `pos`, fewer at the end of the file.
     pub(crate) fn read(&mut self, pos: u64, n: usize) -> io::Result<&[u8]> {
         let end = pos + n as u64;
@@ -86,7 +95,8 @@ impl<'a, L: FsFile> Window<'a, L> {
 // fuzz:parser fuzz_recovery
 /// Walks the log of `size` bytes whose first offset is `base`. A batch is good when its header is whole, it is
 /// format v2, it fits in the file, it holds at least one record, its offsets do not go backwards, and its shape
-/// is consistent; its checksum is verified too if it starts at or after `crc_from`. The walk stops at the first
+/// is consistent; its checksum is verified too if it starts at or after `crc_from`, and so is that the offset it claims
+/// can be and is not contradicted by the batch after it. The walk stops at the first
 /// batch that is not good: that covers an interrupted append, a zero-filled tail after a power cut, and a body
 /// that never fully reached the disk.
 pub(crate) fn scan<L: FsFile>(
@@ -150,11 +160,33 @@ fn next_good<L: FsFile>(
     }
     if pos >= crc_from {
         let whole = window.read(pos, usize::try_from(peek.total_len).unwrap_or(usize::MAX))?;
-        if Peek::read_verified(whole).is_err() {
+        if Peek::read_verified(whole).is_err()
+            || misplaced(window, pos, size, &peek, expect_at_least)?
+        {
             return Ok(None);
         }
     }
     Ok(Some(peek))
+}
+
+/// Whether the whole batch `peek` at `pos` is not at the offset it claims, which its checksum does not cover. One that
+/// carries on where the log had got to is; one that leaves a gap (compaction does) is judged by the batch after it.
+fn misplaced<L: FsFile>(
+    window: &mut Window<'_, L>,
+    pos: u64,
+    size: u64,
+    peek: &Peek,
+    expected: Offset,
+) -> io::Result<bool> {
+    let expected = expected.get();
+    if peek.base_offset == expected {
+        return Ok(false);
+    }
+    if !can_be_at(peek, expected, 0) {
+        return Ok(true);
+    }
+    let following = whole_at(window, pos + peek.total_len, size)?;
+    Ok(following.is_some_and(|f| contradicts(&f, peek, expected)))
 }
 
 /// What a walk of only the end of a log found.

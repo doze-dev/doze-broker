@@ -138,6 +138,45 @@ fn a_torn_tail_after_the_damage_does_not_hide_the_batches_between() {
     assert_eq!(bytes, 10 * one() + 40, "the torn bytes too");
 }
 
+/// A batch's offset is outside its checksum: one that is false must not carry the end of the log off with it.
+#[test]
+fn a_flipped_bit_in_an_offset_does_not_move_the_end_of_the_log() {
+    // The batch at 10 says it is far away; those after it carry on from 11.
+    for (byte, bits) in [(0, 0x7f), (1, 0x01), (5, 0x01), (7, 0x7f)] {
+        let (fs, dir) = written(20, NEVER);
+        let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+        file.write_all_at(&[bits], 10 * one() + byte).unwrap();
+        let mut log = reopen(&fs, &dir);
+        let [cut] = log.damage() else {
+            panic!("one cut: {:?}", log.damage())
+        };
+        assert_eq!((cut.offset, cut.resumes_at), (offset(10), offset(20)));
+        assert_eq!(
+            cut.bytes,
+            10 * one(),
+            "from the batch with the false offset"
+        );
+        assert_eq!(append(&mut log), offset(20), "byte {byte}");
+    }
+    // So does one among those behind the damage.
+    let (fs, dir, _) = damaged();
+    let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+    file.write_all_at(&[0x01], 15 * one() + 1).unwrap();
+    assert_eq!(reopen(&fs, &dir).end_offset(), offset(20));
+}
+
+/// Nothing follows it, so nothing contradicts it, but no batch can have taken the log that far. It is a whole batch, so
+/// it is kept, and its offset is not given again.
+#[test]
+fn the_last_batch_at_an_impossible_offset_is_kept_and_counted() {
+    let (fs, dir) = written(20, NEVER);
+    let file = fs.open_existing(&dir.join(LOG0)).unwrap();
+    file.write_all_at(&[0x7f], 19 * one()).unwrap();
+    let mut log = reopen(&fs, &dir);
+    assert_eq!(kept(&fs, &dir).len(), 1);
+    assert_eq!(append(&mut log), offset(20));
+}
+
 #[test]
 fn a_torn_tail_alone_is_cut_without_a_file() {
     let (fs, dir) = written(3, NEVER);

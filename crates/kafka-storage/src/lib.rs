@@ -14,6 +14,7 @@ mod offset_file;
 mod ordered;
 pub mod pool;
 mod retention;
+mod salvage;
 mod scan;
 mod segment;
 pub mod set_aside;
