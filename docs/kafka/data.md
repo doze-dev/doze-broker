@@ -70,6 +70,7 @@ data/orders-0:
 | `lock` | keeps a second broker out |
 | `clean-shutdown` | the last stop was clean |
 | `+set-aside` | records that belonged to no topic, kept for you to look at |
+| `declared.json` | under doze: the topic settings that came from `doze.hcl` |
 
 A partition folder may also hold `log-start` (records before an offset were deleted), `transactional` (it has held a
 transaction) and `cleaner-checkpoint` (how far compaction got).
@@ -83,7 +84,8 @@ By default nothing is: a topic keeps its records until you delete them.
 - **Retention.** Set `retention.ms` or `retention.bytes` on a topic, or `--retention-ms` and `--retention-bytes` for all
   topics that have none of their own. The broker looks every 5 minutes and deletes whole segments, oldest first. A
   partition may therefore hold up to one segment more than `retention.bytes`. Age is counted from the records' own
-  timestamps, so old records you import today can be gone at the next look.
+  timestamps, so old records you import today can be gone at the next look. Under doze, a setting you take out of
+  `doze.hcl` is taken off the topic too. One set elsewhere stays, and the log warns if it deletes records.
 - **Compaction.** With `cleanup.policy=compact` a topic keeps the newest record of each key. The broker looks every 15
   seconds, but never at the newest segment, so a small topic keeps its duplicates. To watch it work, set
   `segment.ms=1000` on the topic: a write more than a second later starts a new segment, and the older ones are

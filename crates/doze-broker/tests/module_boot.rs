@@ -334,3 +334,70 @@ fn the_module_face_run_by_hand_says_what_it_is_and_how_it_is_run() {
     }
     assert!(!said.contains("os error"), "{said:?}");
 }
+
+const KEEPING: &str = r#"kafka "keep" {
+  version = VERSION
+  topic "orders" {
+    config = { "retention.ms" = 3600000, "segment.ms" = 600000 }
+  }
+  topic "audit" {
+    config = { "retention.bytes" = 1000000 }
+  }
+}
+"#;
+
+/// A setting taken out of doze.hcl is taken off the topic, so a retention nobody can see any more does not go on
+/// deleting; one that someone else set, or changed since, is theirs. On Kafka 1 (no IncrementalAlterConfigs) and 3.
+#[tokio::test(flavor = "current_thread")]
+async fn a_setting_taken_out_of_doze_hcl_is_taken_off_the_topic() {
+    for version in ["1", "3"] {
+        let text = KEEPING.replace("VERSION", version);
+        let b = harness().boot(&text).await.unwrap();
+        let addr = backend(&b);
+        let spec = |text: &str| {
+            let mut w = with(&b);
+            w.instance.spec = hcl::parse_block(text, &b.module.manifest.schema)
+                .unwrap()
+                .spec;
+            w
+        };
+        // The console sets one of its own, and changes one that doze.hcl declares.
+        let mut configs = topic_configs(&addr, "orders");
+        configs.insert("retention.bytes".into(), "5000000".into());
+        configs.insert("segment.ms".into(), "700000".into());
+        set_topic_configs(&addr, "orders", &configs);
+        // The settings of `orders` go, and the whole of `audit`.
+        let less =
+            format!("kafka \"keep\" {{\n  version = {version}\n  topic \"orders\" {{}}\n}}\n");
+        b.module.converge(&spec(&less)).await.unwrap();
+        let now = topic_configs(&addr, "orders");
+        assert_eq!(now.get("retention.ms"), None, "Kafka {version}");
+        assert_eq!(now["segment.ms"], "700000", "changed since: it is theirs");
+        assert_eq!(now["retention.bytes"], "5000000", "never declared");
+        assert_eq!(topic_configs(&addr, "audit").get("retention.bytes"), None);
+        assert_eq!(
+            find(&resources(&b).await, "topic", "audit").info["partitions"],
+            "1",
+            "the topic itself stays"
+        );
+        graceful(&b.stop(Duration::from_secs(10)).await);
+    }
+}
+
+/// A store from before doze kept which settings it declared: nobody knows whose they are, so none is taken off.
+#[tokio::test(flavor = "current_thread")]
+async fn settings_of_a_store_from_before_the_record_are_left_alone() {
+    let text = KEEPING.replace("VERSION", "3");
+    let b = harness().boot(&text).await.unwrap();
+    let addr = backend(&b);
+    std::fs::remove_file(std::path::Path::new(&b.instance.data_dir).join("declared.json")).unwrap();
+    let mut w = with(&b);
+    let less = "kafka \"keep\" {\n  version = 3\n  topic \"orders\" {}\n}\n";
+    w.instance.spec = hcl::parse_block(less, &b.module.manifest.schema)
+        .unwrap()
+        .spec;
+    b.module.converge(&w).await.unwrap();
+    assert_eq!(topic_configs(&addr, "orders")["retention.ms"], "3600000");
+    assert_eq!(topic_configs(&addr, "audit")["retention.bytes"], "1000000");
+    graceful(&b.stop(Duration::from_secs(10)).await);
+}

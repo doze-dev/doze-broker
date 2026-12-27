@@ -2,9 +2,10 @@
 //!
 //! Converge creates a missing topic with its partitions and configs. A topic that
 //! exists is brought to what is declared: fewer partitions than declared are raised, and declared configs that differ
-//! are set (the topic's other configs are kept). Nothing is ever deleted: Kafka cannot remove partitions, so a topic
-//! with more than declared keeps them and the log says so; a topic left out of the block keeps its data, because the
-//! module offers no prune.
+//! are set. A config that doze.hcl gave a topic and declares no longer is taken off it (`declared.rs`); one that someone
+//! else set is kept, and the log warns if it deletes records. No topic is ever deleted: Kafka cannot remove partitions, so a topic
+//! with more than declared keeps them and the log says so; a topic left out of the block keeps its data (and
+//! loses the configs doze.hcl gave it), because the module offers no prune.
 //!
 //! doze.hcl owns the retention it declares (`retention`, `retention_bytes`): the broker is started with it, and a
 //! broker-level `log.retention.ms` or `log.retention.bytes` set while it ran (from the console, or a client), which
@@ -12,12 +13,15 @@
 //! change, and is kept.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use doze_module::caps::{Converge, Health, Objects};
+use doze_module::proto::msg::error::{Error, ErrorKind};
 use doze_module::proto::msg::instance::{Object, Toolchain};
 use doze_module::{Cx, Result, help};
 
 use super::client::{Client, Resource};
+use super::declared::{Declared, deletes};
 use super::{Kafka, KafkaSpec, Topic, declared_retention};
 
 /// Log levels of the module protocol.
@@ -40,12 +44,16 @@ pub(crate) enum Change {
         declared: i32,
     },
     Configs(Vec<(String, String)>),
+    /// Given by doze.hcl once, and declared no longer: taken off.
+    LetGo(Vec<(String, String)>),
+    /// On the topic, deleting its records, and not in doze.hcl: left as they are.
+    Hidden(Vec<(String, String)>),
 }
 
 impl Change {
     fn level(&self) -> u8 {
         match self {
-            Change::Kept { .. } => WARN,
+            Change::Kept { .. } | Change::Hidden(_) => WARN,
             _ => INFO,
         }
     }
@@ -61,12 +69,22 @@ impl Change {
             Change::Kept { has, declared } => format!(
                 "topic {topic}: has {has} partitions and declares {declared}; Kafka cannot remove partitions, so it keeps {has}"
             ),
-            Change::Configs(set) => {
-                let set: Vec<String> = set.iter().map(|(k, v)| format!("{k}={v}")).collect();
-                format!("topic {topic}: config set: {}", set.join(", "))
-            }
+            Change::Configs(set) => format!("topic {topic}: config set: {}", list(set)),
+            Change::LetGo(gone) => format!(
+                "topic {topic}: config removed: {}; doze.hcl declares it no longer",
+                list(gone)
+            ),
+            Change::Hidden(set) => format!(
+                "topic {topic}: {} deletes records and is not in doze.hcl; it was left as it is. Declare it there, or remove it from the topic",
+                list(set)
+            ),
         }
     }
+}
+
+fn list(configs: &[(String, String)]) -> String {
+    let all: Vec<String> = configs.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    all.join(", ")
 }
 
 /// Brings one topic to what is declared; what was changed. `incremental`: the broker offers IncrementalAlterConfigs.
@@ -74,6 +92,7 @@ pub(crate) async fn topic(
     c: &mut Client,
     t: &Topic,
     has: Option<usize>,
+    was: &Declared,
     incremental: bool,
 ) -> Result<Vec<Change>> {
     let want = t.configs();
@@ -105,25 +124,50 @@ pub(crate) async fn topic(
             declared: t.partitions,
         });
     }
-    if !want.is_empty() {
-        let on = Resource::topic(&t.name);
-        let own = c.own_configs(on, None).await?;
-        let set: Vec<(String, String)> = want
-            .iter()
-            .filter(|(k, v)| own.get(*k) != Some(*v))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        if !set.is_empty() {
-            // Only the keys declared: the topic's other configs are not sent, so none set meanwhile is undone.
-            let changing = set
-                .iter()
-                .map(|(k, v)| (k.clone(), Some(v.clone())))
-                .collect();
-            c.change_configs(on, incremental, &changing).await?;
-            changes.push(Change::Configs(set));
-        }
-    }
+    changes.extend(configs(c, &t.name, &want, was, incremental).await?);
     Ok(changes)
+}
+
+/// Brings a topic's configs to what is declared (`want`), given what doze.hcl declared before (`was`).
+async fn configs(
+    c: &mut Client,
+    topic: &str,
+    want: &BTreeMap<String, String>,
+    was: &Declared,
+    incremental: bool,
+) -> Result<Vec<Change>> {
+    let on = Resource::topic(topic);
+    let own = c.own_configs(on, None).await?;
+    let set: Vec<(String, String)> = want
+        .iter()
+        .filter(|(k, v)| own.get(*k) != Some(*v))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let gone = was.no_longer(topic, &own, want);
+    let hidden: Vec<(String, String)> = own
+        .into_iter()
+        .filter(|(k, v)| !want.contains_key(k) && deletes(k, v))
+        .filter(|kv| !gone.contains(kv))
+        .collect();
+    // Only the keys declared, now or before: the topic's other configs are not sent, so none set meanwhile is undone.
+    let changing: BTreeMap<String, Option<String>> = set
+        .iter()
+        .map(|(k, v)| (k.clone(), Some(v.clone())))
+        .chain(gone.iter().map(|(k, _)| (k.clone(), None)))
+        .collect();
+    if !changing.is_empty() {
+        c.change_configs(on, incremental, &changing).await?;
+    }
+    let said = [
+        (set, Change::Configs as fn(_) -> _),
+        (gone, Change::LetGo),
+        (hidden, Change::Hidden),
+    ];
+    Ok(said
+        .into_iter()
+        .filter(|(configs, _)| !configs.is_empty())
+        .map(|(configs, change)| change(configs))
+        .collect())
 }
 
 /// Removes the broker-level overrides of the retention keys doze.hcl declares (`keys`), for every broker and for this
@@ -170,9 +214,28 @@ fn declared_keys(spec: &KafkaSpec) -> Result<Vec<&'static str>> {
 impl Converge for Kafka {
     async fn converge(&self, cx: &Cx<KafkaSpec>, _tc: &Toolchain) -> Result<()> {
         let keys = declared_keys(&cx.spec)?;
-        if cx.spec.topic.is_empty() && keys.is_empty() {
+        let data = Path::new(&cx.instance.data_dir);
+        // Without a record, or with one that cannot be read, nobody knows which configs doze.hcl gave: none is taken off.
+        let recorded = Declared::read(data).unwrap_or_else(|why| {
+            cx.log(
+                WARN,
+                format!("the record of what doze.hcl declared cannot be read ({why}); no topic config is removed"),
+            );
+            None
+        });
+        let was = recorded.clone().unwrap_or_default();
+        let now = Declared::of(&cx.spec.topic);
+        if cx.spec.topic.is_empty() && keys.is_empty() && was == now {
             return Ok(());
         }
+        let unwritten = |why| {
+            Error::new(
+                ErrorKind::Internal,
+                format!("recording what doze.hcl declares: {why}"),
+            )
+        };
+        let both = was.and(&now);
+        both.replace(recorded.as_ref(), data).map_err(unwritten)?;
         let mut c = Client::connect(&cx.instance).await?;
         let incremental = c.offers_incremental().await?;
         for line in retention(&mut c, &keys, incremental).await? {
@@ -181,11 +244,21 @@ impl Converge for Kafka {
         let have = c.topics().await?;
         for t in &cx.spec.topic {
             let has = have.get(&t.name).map(|i| i.partitions.len());
-            for change in topic(&mut c, t, has, incremental).await? {
+            for change in topic(&mut c, t, has, &was, incremental).await? {
                 cx.log(change.level(), change.say(&t.name));
             }
         }
-        Ok(())
+        let left_out = |name: &&String| cx.spec.topic.iter().all(|t| t.name != **name);
+        for name in was
+            .topics()
+            .filter(left_out)
+            .filter(|n| have.contains_key(*n))
+        {
+            for change in configs(&mut c, name, &BTreeMap::new(), &was, incremental).await? {
+                cx.log(change.level(), change.say(name));
+            }
+        }
+        now.replace(Some(&both), data).map_err(unwritten)
     }
 }
 

@@ -10,8 +10,8 @@
 //! - what the broker would refuse is refused before boot at its line ([`check`]): topic names, partition counts, topic
 //!   configs (by the broker's own table, with a "did you mean"), a version that is not 1 to 4, a negative retention;
 //!   retention also takes days (`7d`);
-//! - converge keeps topics as declared: it raises partitions and sets changed configs on topics that exist, and
-//!   makes missing ones (and never deletes: a topic left out of the block keeps its data, and Kafka cannot
+//! - converge keeps topics as declared: it raises partitions and sets changed configs on topics that exist, takes
+//!   off the configs doze.hcl gave them and no longer declares ([`declared`]), and makes missing ones (and never deletes: a topic left out of the block keeps its data, and Kafka cannot
 //!   remove partitions, which is said, not done);
 //! - the topics are the instance's objects, so `doze plan` shows them;
 //! - the console answers on the instance's name (`--console-allow-host`) and the app can open it (`web_url`).
@@ -21,6 +21,7 @@ mod browse;
 mod check;
 mod client;
 mod converge;
+mod declared;
 mod forms;
 mod godata;
 mod hints;
