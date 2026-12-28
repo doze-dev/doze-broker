@@ -1,12 +1,14 @@
-//! What a read hands back: the batches from an offset, without a lead of batches that hold no records.
+//! What a read hands back: the batches from an offset, without a lead of batches that hold no records, or the way over
+//! offsets that no batch covers.
 
 use bytes::Bytes;
 use kafka_wire::batch::Peek;
-use kafka_wire::ids::Offset;
+use kafka_wire::ids::{Offset, TimestampMs};
 
 use super::LogReader;
-use crate::error::StorageError;
+use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
+use crate::gap::fill_bytes;
 
 impl<F: Fs> LogReader<F> {
     /// Whole batches starting at the one that holds `from`, up to `max_bytes` (but always the first one, if
@@ -18,6 +20,11 @@ impl<F: Fs> LogReader<F> {
     /// and librdkafka, given a run of those, gives up on the partition ("might be too large to fetch"). They are only
     /// returned when nothing follows them in what may be read, so that a reader at the end of the log still moves past them.
     ///
+    /// The last offsets before the end or the limit may be in no batch (a damaged offset took the end further on, or the gap
+    /// was too wide to fill). A client given nothing there would ask again for ever, so it gets a batch that is not in the
+    /// log, of no records, at the last of those offsets. A client goes on after the batch it was given, as it does over what
+    /// compaction removed, so one is enough for any width.
+    ///
     /// # Errors
     /// [`StorageError::OutOfRange`] below the log start or above the end; a failed read.
     pub fn read(
@@ -26,9 +33,15 @@ impl<F: Fs> LogReader<F> {
         max_bytes: usize,
         limit: Option<Offset>,
     ) -> Result<Bytes, StorageError> {
+        // Taken before the segments are looked at, so that what is written meanwhile is not taken for a gap.
+        let end = self.end_offset();
+        let bound = limit.map_or(end, |l| l.min(end));
         let mut at = from;
         loop {
             let found = self.read_once(at, max_bytes, limit)?;
+            if found.is_empty() && at < bound {
+                return self.still_held(from, over_to(bound)?);
+            }
             let Some((after_empties, rest)) = skip_empty(&found) else {
                 return Ok(found);
             };
@@ -36,13 +49,19 @@ impl<F: Fs> LogReader<F> {
                 return Ok(rest);
             }
             // Only empty batches were read. Past them there is more to read unless the log (or the limit) ends there.
-            let bound = limit.map_or(self.end_offset(), |l| l.min(self.end_offset()));
             match Offset::new(after_empties) {
                 Some(next) if next < bound => at = next,
                 _ => return Ok(found),
             }
         }
     }
+}
+
+/// A batch of no records at the offset before `next`: what takes a client to `next`.
+fn over_to(next: Offset) -> Result<Bytes, StorageError> {
+    let last = Offset::new(next.get() - 1).unwrap_or(Offset::ZERO);
+    let batch = fill_bytes(last, next, TimestampMs::from_wire(-1)).doing("passing over a gap")?;
+    Ok(Bytes::from(batch))
 }
 
 /// If `bytes` begin with batches that hold no records: the offset after them and what follows them. `None` if they do not.

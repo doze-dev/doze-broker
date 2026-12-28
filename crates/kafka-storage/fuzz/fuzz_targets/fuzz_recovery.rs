@@ -43,6 +43,7 @@ fn served(log: &PartitionLog<SimFs>) -> Vec<u8> {
             from = batch.next_offset().unwrap();
             any = true;
         }
+        // Offsets that no batch in the log covers are passed over with one that is not in it: a consumer gets to the end.
         assert!(any, "a hole before the end");
         out.extend_from_slice(&got);
     }

@@ -120,6 +120,60 @@ impl<F: Fs> Broker<F> {
         })
     }
 
+    /// After a stop that was not clean, opens each partition it does not vouch for and closes it again, one at a time and
+    /// once: the close flushes what the killed broker had written, and damage is found and told now, not when the
+    /// partition is first used. After a clean stop there is none.
+    pub fn start_unvouched_flush(self: &Arc<Self>) -> tokio::task::JoinHandle<()>
+    where
+        F: Send + Sync + 'static,
+    {
+        let broker = Arc::downgrade(self);
+        self.background.spawn(|stop| async move {
+            let Some(topics) = broker.upgrade().map(|b| b.meta.topics()) else {
+                return;
+            };
+            for topic in topics {
+                for id in (0..topic.partitions.get()).filter_map(PartitionId::new) {
+                    let Some(b) = broker.upgrade() else {
+                        return;
+                    };
+                    if b.vouched(&format!("{}-{id}", topic.name)) {
+                        continue;
+                    }
+                    // The one under way is finished when the broker stops; the rest stay as they were for the next start.
+                    if stop.unless_stopping(std::future::ready(())).await.is_none() {
+                        return;
+                    }
+                    b.flush_unvouched(&topic, id).await;
+                }
+            }
+        })
+    }
+
+    async fn flush_unvouched(&self, topic: &kafka_meta::Topic, id: PartitionId) {
+        // One that is open flushes itself (`partitions/actor.rs`).
+        if self.partitions.is_open(topic.id, id) {
+            return;
+        }
+        match self
+            .partitions
+            .get_unless_empty_in_background(topic, id)
+            .await
+        {
+            Ok(Some(partition)) => {
+                drop(partition);
+                self.partitions.release_if_idle(topic.id, id).await;
+            }
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                topic = %topic.name,
+                partition = id.get(),
+                %error,
+                "a partition the last stop did not flush could not be opened to flush it"
+            ),
+        }
+    }
+
     /// Applies retention now and then, as long as the broker lives.
     pub fn start_log_sweeper(self: &Arc<Self>) -> tokio::task::JoinHandle<()>
     where

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::fs::{Fs, write_durably};
 
-const FILE: &str = "transactional";
+pub(crate) const FILE: &str = "transactional";
 
 fn path(dir: &Path) -> PathBuf {
     dir.join(FILE)

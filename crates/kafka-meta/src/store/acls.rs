@@ -1,7 +1,7 @@
 //! The ACLs, kept for the next start. The broker holds the set it enforces in memory and changes it only after
 //! the change here has committed.
 
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 use super::{ACLS, MetaStore, lock};
 use crate::MetaError;
@@ -13,7 +13,7 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read, or holds a record this version cannot read.
     pub fn acls(&self) -> Result<Vec<AclRecord>, MetaError> {
-        let table = match self.db.begin_read()?.open_table(ACLS) {
+        let table = match self.begin_read()?.open_table(ACLS) {
             Ok(table) => table,
             // A database made before ACLs existed.
             Err(TableError::TableDoesNotExist(_)) => return Ok(Vec::new()),

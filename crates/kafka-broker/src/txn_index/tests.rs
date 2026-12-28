@@ -15,6 +15,24 @@ fn the_last_stable_offset_is_the_oldest_open_transactions_first_or_the_end() {
 }
 
 #[test]
+fn a_transaction_with_a_batch_of_a_newer_epoch_after_it_is_overtaken() {
+    let mut t = TxnIndex::default();
+    t.write(7, 3, 4);
+    t.write(7, 3, 5);
+    assert!(!t.open()[0].overtaken);
+    t.write(7, 4, 6);
+    let open = t.open()[0];
+    assert!(open.overtaken);
+    assert_eq!((open.epoch, open.first), (3, 4));
+    t.marker(7, 7, Marker::Commit);
+    assert_eq!(t.joined(), [(4, 7)]);
+    t.write(7, 5, 8);
+    assert!(!t.open()[0].overtaken, "the marker came between");
+    t.marker(7, 9, Marker::Commit);
+    assert_eq!(t.joined(), [(4, 7)]);
+}
+
+#[test]
 fn an_abort_is_remembered_until_the_log_start_passes_it_and_a_commit_is_not() {
     let mut t = TxnIndex::default();
     t.write(7, 0, 2);

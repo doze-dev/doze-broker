@@ -35,9 +35,10 @@ struct Producer {
     /// Ascending by sequence; the newest last.
     recent: VecDeque<Seen>,
     last_used_ms: i64,
-    /// Only a marker of this epoch is known, found in the log when the partition was opened: the batches it ended were
-    /// not read back (retention or DeleteRecords took them, or they are older than the tail that is read), so where the
-    /// producer's sequences stand is not known and its next batch is its baseline.
+    /// Where the producer's sequences stand is not known, and its next batch is its baseline. Either only a marker of this
+    /// epoch was found in the log when the partition was opened: the batches it ended were not read back (retention or
+    /// DeleteRecords took them, or they are older than the tail that is read). Or the log has a hole where some of its last
+    /// batches were ([`Producers::unsure_since`]).
     sequences_lost: bool,
 }
 
@@ -155,6 +156,9 @@ impl Producers {
                 timestamp: seen.max_timestamp,
             };
         }
+        if p.sequences_lost && anywhere {
+            return Verdict::Accept;
+        }
         Verdict::OutOfOrder
     }
 
@@ -181,6 +185,11 @@ impl Producers {
                 })
                 .into_mut(),
         };
+        if std::mem::take(&mut p.sequences_lost)
+            && p.recent.back().is_some_and(|s| next(s.last) != first)
+        {
+            p.recent.clear();
+        }
         p.recent.push_back(Seen {
             first,
             last,
@@ -243,6 +252,33 @@ impl Producers {
     /// thing known of the producer, the batches it ended may be gone from the log, so its sequences are not known.
     pub(crate) fn marked_in_history(&mut self, id: i64, epoch: i16, now_ms: i64) {
         self.mark(id, epoch, now_ms, true);
+    }
+
+    /// Whether the producer of `w`, a batch read back from the log and not recorded yet, has batches missing before it where
+    /// the log has one of `holes`: what was damaged and left it.
+    pub(crate) fn misses_some(&self, w: &Stored, holes: &[kafka_storage::Damage]) -> bool {
+        let known = self.by_id.get(&w.id).filter(|p| p.epoch == w.epoch);
+        let (expected, after) = known
+            .and_then(|p| p.recent.back())
+            .map_or((0, -1), |s| (next(s.last), s.base_offset));
+        w.first != expected
+            && holes
+                .iter()
+                .any(|h| h.offset.get() > after && h.resumes_at.get() <= w.base_offset)
+    }
+
+    /// The producer misses batches before the one at `offset`, where the log has a hole. If a power cut made it, the
+    /// producer may have had no answer for them, and sends them again: they are taken, as from a producer that is not
+    /// known. It sends those after the hole again too, and they may then be in the log twice, as they would be with Kafka's
+    /// own client: told that its sequence is out of order (error 45), it takes a new epoch and sends all it has no answer
+    /// for.
+    ///
+    /// Only while the batch at `offset` is among the last ones: a producer has five batches without an answer at most, so
+    /// one that wrote more after the hole had its answer for what is missing.
+    pub(crate) fn unsure_since(&mut self, id: i64, offset: i64) {
+        if let Some(p) = self.by_id.get_mut(&id) {
+            p.sequences_lost |= p.recent.iter().any(|s| s.base_offset == offset);
+        }
     }
 
     fn mark(&mut self, id: i64, epoch: i16, now_ms: i64, from_history: bool) {

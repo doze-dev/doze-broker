@@ -1,7 +1,7 @@
 //! The client quotas, kept for the next start. The broker holds the ones it enforces in memory and changes them only after
 //! the change here has committed.
 
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 use super::{MetaStore, QUOTAS, lock};
 use crate::MetaError;
@@ -13,7 +13,7 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read, or holds a record this version cannot read.
     pub fn quotas(&self) -> Result<Vec<(QuotaEntity, QuotaValues)>, MetaError> {
-        let table = match self.db.begin_read()?.open_table(QUOTAS) {
+        let table = match self.begin_read()?.open_table(QUOTAS) {
             Ok(table) => table,
             // A database made before quotas could be kept.
             Err(TableError::TableDoesNotExist(_)) => return Ok(Vec::new()),

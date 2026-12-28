@@ -10,8 +10,8 @@ use crate::names::Collision;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum MetaError {
-    /// The database refused: a failed write or flush, or a file it cannot make sense of. After a failed
-    /// commit the database refuses everything until the process starts again, as a partition does.
+    /// The database refused: a failed write or flush, or a file it cannot make sense of. A write
+    /// that failed is not stored; the store then opens the database again for the next (`store/mend.rs`).
     #[error("metadata database: {0}")]
     Database(redb::Error),
     /// The file system refused while the database was being made.

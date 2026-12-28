@@ -4,6 +4,7 @@ use std::io;
 
 use bytes::Bytes;
 use kafka_wire::batch::Peek;
+use kafka_wire::ids::Offset;
 
 use crate::fs::Fs;
 use crate::segment::SegmentView;
@@ -13,6 +14,8 @@ const WINDOW: usize = 1 << 20;
 
 /// A batch and where it is in the segment.
 pub(crate) struct Found {
+    /// The first offset of the segment.
+    pub segment: Offset,
     pub position: u64,
     pub bytes: Bytes,
     pub peek: Peek,
@@ -66,6 +69,7 @@ impl<'a, F: Fs> Source<'a, F> {
                 let bytes = self.held.split_to(total);
                 self.at += peek.total_len;
                 return Ok(Some(Found {
+                    segment: self.view.base(),
                     position,
                     bytes,
                     peek,

@@ -13,7 +13,7 @@ use super::{Memory, relearn};
 
 /// A round of cleaning for the log, if it is due one; if not, when it could next be.
 pub(super) fn plan<F: Fs>(
-    log: &PartitionLog<F>,
+    log: &mut PartitionLog<F>,
     memory: &mut Memory,
     params: &Params,
 ) -> Result<Planned<F>, StorageError> {

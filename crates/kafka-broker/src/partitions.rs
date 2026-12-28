@@ -9,6 +9,7 @@
 
 mod actor;
 mod offline;
+mod orphans;
 mod registry;
 mod upkeep;
 

@@ -1,5 +1,6 @@
 //! The task that owns a partition's writer.
 
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -14,6 +15,7 @@ use tokio::time::{Instant, sleep_until};
 use super::offline::Mark;
 use super::upkeep::Upkeep;
 use crate::blocking;
+use crate::data_notes::DamageNotes;
 use crate::producers::{FirstSequence, Producers, Stored, Verdict, last_of};
 use crate::txn_index::{Open, TxnIndex};
 
@@ -136,6 +138,24 @@ struct Memory {
     config_round: u64,
     /// Its place in the broker's set of offline partitions.
     offline: Mark,
+    /// Where damage found in the log is said.
+    damage: DamageNotes,
+}
+
+impl Memory {
+    /// Of a log whose history has not been read.
+    fn new(ties: Ties) -> Self {
+        Self {
+            producers: Producers::default(),
+            loaded: false,
+            txns: ties.txns,
+            cleaned_to: 0,
+            upkeep: ties.upkeep,
+            config_round: ties.config_round,
+            offline: ties.offline,
+            damage: ties.damage,
+        }
+    }
 }
 
 /// What a writer shares with the registry, handed over when it starts.
@@ -144,6 +164,7 @@ pub(super) struct Ties {
     pub(super) upkeep: Arc<Upkeep>,
     pub(super) config_round: u64,
     pub(super) offline: Mark,
+    pub(super) damage: DamageNotes,
 }
 
 /// The writer's state, moved to the blocking pool and back for work that may block.
@@ -176,34 +197,32 @@ pub(super) async fn run<F: Fs>(
     fsync_interval: Duration,
     ties: Ties,
 ) {
-    let mut unflushed_since: Option<Instant> = None;
-    let memory = Memory {
-        producers: Producers::default(),
-        loaded: false,
-        txns: ties.txns,
-        cleaned_to: 0,
-        upkeep: ties.upkeep,
-        config_round: ties.config_round,
-        offline: ties.offline,
-    };
+    // What a killed broker left is read back and may not be on disk: it is flushed as if written now.
+    let mut unflushed_since = log.unflushed().then(Instant::now);
+    let memory = Memory::new(ties);
+    let mut finds = Finds::new(log.reader());
     let mut w = Writer {
         log,
         memory,
         group: Vec::new(),
     };
     loop {
-        let next = match unflushed_since {
-            Some(since) => tokio::select! {
-                c = queue.recv() => c,
-                () = sleep_until(since + fsync_interval) => {
-                    (w, ()) = blocking::with_moved(w, |w| flush(&mut w.log))
-                    .await;
-                    w.memory.offline.look(&w.log);
-                    unflushed_since = None;
-                    continue;
+        let flush_at = unflushed_since.map(|since| since + fsync_interval);
+        let next = tokio::select! {
+            c = queue.recv() => c,
+            () = sleep_until(flush_at.unwrap_or_else(Instant::now)), if flush_at.is_some() => {
+                (w, ()) = blocking::with_moved(w, |w| flush(&mut w.log)).await;
+                w.memory.offline.look(&w.log);
+                unflushed_since = None;
+                continue;
+            }
+            segment = finds.next() => {
+                w = finds.mend(w, segment).await;
+                if w.log.unflushed() {
+                    unflushed_since.get_or_insert_with(Instant::now);
                 }
-            },
-            None => queue.recv().await,
+                continue;
+            }
         };
         let Some(first) = next else { break };
         w.group.push(first);
@@ -233,6 +252,7 @@ pub(super) async fn run<F: Fs>(
             let clean = blocking::in_background(move || w.log.close()).await.is_ok();
             // Out of the offline set before the close is answered: the next open reads the files afresh.
             drop(w.memory);
+            drop(finds);
             done.send(clean).ok();
             return;
         }
@@ -439,8 +459,13 @@ fn append_one<F: Fs>(
 
 /// Reads the producers' recent batches back from the log, once: a producer retrying a batch whose acknowledgement was
 /// lost in a stop must be recognised, not written twice.
-fn relearn<F: Fs>(log: &PartitionLog<F>, memory: &mut Memory) -> Result<(), StorageError> {
-    for batch in log.reader().producer_history(HISTORY_BYTES)? {
+fn relearn<F: Fs>(log: &mut PartitionLog<F>, memory: &mut Memory) -> Result<(), StorageError> {
+    let history = mending(log, &memory.damage, |log| {
+        log.reader().producer_history(HISTORY_BYTES)
+    })?;
+    // The batch after a hole that a producer misses some in, by producer.
+    let mut gaps = HashMap::new();
+    for batch in history {
         let Some(p) = batch.producer else { continue };
         let Some(first) = p.base_sequence.and_then(|s| i32::try_from(s).ok()) else {
             // A marker: the producer is at least at its epoch (a fence raised it), and starts its sequences again. If it is
@@ -452,24 +477,32 @@ fn relearn<F: Fs>(log: &PartitionLog<F>, memory: &mut Memory) -> Result<(), Stor
             );
             continue;
         };
-        memory.producers.record(
-            Stored {
-                id: p.id.get(),
-                epoch: p.epoch.get(),
-                first,
-                // The span of sequences is the span of offsets, whatever compaction left in the batch.
-                last: last_of(first, batch.last_offset_delta.saturating_add(1)),
-                base_offset: batch.base_offset,
-                max_timestamp: batch.max_timestamp.get(),
-            },
-            batch.max_timestamp.get(),
-        );
+        let stored = Stored {
+            id: p.id.get(),
+            epoch: p.epoch.get(),
+            first,
+            // The span of sequences is the span of offsets, whatever compaction left in the batch.
+            last: last_of(first, batch.last_offset_delta.saturating_add(1)),
+            base_offset: batch.base_offset,
+            max_timestamp: batch.max_timestamp.get(),
+        };
+        if memory.producers.misses_some(&stored, log.damage()) {
+            gaps.insert(stored.id, stored.base_offset);
+        }
+        let at = batch.max_timestamp.get();
+        memory.producers.record(stored, at);
+    }
+    for (producer, offset) in gaps {
+        memory.producers.unsure_since(producer, offset);
     }
     memory.loaded = true;
     Ok(())
 }
 
 mod cleaning;
+mod mending;
 mod transactions;
+use mending::Finds;
+pub(super) use mending::mending;
 pub(super) use transactions::{read_index, shared};
 use transactions::{trim, view, write};

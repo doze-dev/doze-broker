@@ -74,17 +74,23 @@ async fn the_next_start_trusts_a_clean_stop_and_not_a_killed_process() {
     killed
         .remove_file(&Path::new(DATA).join("clean-shutdown"))
         .unwrap();
-    let next =
-        |fs: SimFs| async move { open_on(fs).produce(1, "t", 0, records(1)).await.base_offset };
+    // The offset the next record gets, and where the log was cut.
+    let next = |fs: SimFs| async move {
+        let rig = open_on(fs);
+        let next = rig.produce(1, "t", 0, records(1)).await.base_offset;
+        let notes = rig.broker.data_notes().borrow().clone();
+        let cuts: Vec<i64> = notes.damaged.iter().map(|d| d.offset).collect();
+        (next, cuts)
+    };
     assert_eq!(
         next(clean).await,
-        30,
+        (30, vec![]),
         "the start that trusts the stop does not look inside the log"
     );
     assert_eq!(
         next(killed).await,
-        4,
-        "the start that does not scans it, and cuts the log at the damage"
+        (30, vec![4]),
+        "the start that does not scans it, cuts the log at the damage, and gives no offset out again"
     );
 }
 

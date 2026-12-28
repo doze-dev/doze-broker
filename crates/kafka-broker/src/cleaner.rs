@@ -2,7 +2,7 @@
 //! cleaned (its writer says, knowing what the log holds), the round is run away from the writer on the segments' own
 //! readers, and the writer puts what it made in place.
 
-use kafka_wire::ids::TimestampMs;
+use kafka_wire::ids::{Offset, TimestampMs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -68,6 +68,7 @@ impl<F: Fs> Broker<F> {
             params.delete_retention_ms,
             params.map_bytes,
         ));
+        let _one_at_a_time = self.cleaning.lock().await;
         let upkeep = self.partitions.upkeep(topic.id, id);
         if upkeep.skips(Chore::Clean, settings, params.now_ms) {
             return Ok(());
@@ -130,7 +131,13 @@ impl<F: Fs> Broker<F> {
             .map_err(|e| StorageError::Io {
                 doing: "cleaning a log",
                 source: std::io::Error::other(e.to_string()),
-            })??;
+            })?;
+        if let Err(StorageError::Damaged { segment, .. }) = &cleaned {
+            // The writer mends it, and a later round finds it whole.
+            let segment = Offset::new(*segment).unwrap_or(Offset::ZERO);
+            partition.reader().report_damage(segment);
+        }
+        let cleaned = cleaned?;
         let (read, kept, clean_to) = (cleaned.records_read, cleaned.records_kept, cleaned.clean_to);
         let replaced = partition.install_clean(cleaned).await?;
         self.log_notes.round(
@@ -173,3 +180,6 @@ impl<F: Fs> Broker<F> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

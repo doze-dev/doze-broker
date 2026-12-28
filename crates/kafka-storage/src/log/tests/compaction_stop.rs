@@ -12,15 +12,15 @@ use super::*;
 use crate::fs::{DirEntry, Fs, FsFile};
 use crate::sim::SimFile;
 
-/// A disk that sets a flag at the `n`th write after it is armed, as a broker that is stopping would.
+/// A disk that does `tripped` at the `n`th write after it is armed: sets a flag, as a broker that is stopping would, say.
 #[derive(Clone)]
-struct Tripwire {
-    disk: SimFs,
-    writes_left: Arc<AtomicU64>,
-    flag: Arc<AtomicBool>,
+pub(super) struct Tripwire {
+    pub(super) disk: SimFs,
+    pub(super) writes_left: Arc<AtomicU64>,
+    pub(super) tripped: Arc<dyn Fn() + Send + Sync>,
 }
 
-struct TripFile {
+pub(super) struct TripFile {
     file: SimFile,
     trip: Tripwire,
 }
@@ -80,7 +80,7 @@ impl FsFile for TripFile {
         if left > 0 {
             self.trip.writes_left.store(left - 1, Ordering::SeqCst);
             if left == 1 {
-                self.trip.flag.store(true, Ordering::SeqCst);
+                (self.trip.tripped)();
             }
         }
         self.file.write_all_at(data, pos)
@@ -121,10 +121,12 @@ fn contents(disk: &SimFs, dir: &Path) -> Vec<(String, Option<Vec<u8>>)> {
 fn a_round_told_to_stop_while_it_writes_gives_up_and_leaves_no_files_and_the_log_as_it_was() {
     let seg = kv("a", Some("v")).len() as u64;
     let (disk, dir) = disk();
+    let flag = Arc::new(AtomicBool::new(false));
+    let set = Arc::clone(&flag);
     let trip = Tripwire {
         disk: disk.clone(),
         writes_left: Arc::new(AtomicU64::new(0)),
-        flag: Arc::new(AtomicBool::new(false)),
+        tripped: Arc::new(move || set.store(true, Ordering::SeqCst)),
     };
     let mut log =
         PartitionLog::open(trip.clone(), dir.clone(), config(3 * seg), Trust::Unvouched).unwrap();
@@ -141,8 +143,8 @@ fn a_round_told_to_stop_while_it_writes_gives_up_and_leaves_no_files_and_the_log
     // The flag is clear through the walk that reads the keys; it is set by the first write of the new segments, with the
     // rest of the log still to be gone through.
     trip.writes_left.store(1, Ordering::SeqCst);
-    let outcome = job.run_until(&trip.flag);
-    assert!(trip.flag.load(Ordering::SeqCst), "the round wrote nothing");
+    let outcome = job.run_until(&flag);
+    assert!(flag.load(Ordering::SeqCst), "the round wrote nothing");
     match outcome {
         Err(crate::StorageError::Io { source, .. }) => {
             assert_eq!(source.kind(), io::ErrorKind::Interrupted);

@@ -2,7 +2,7 @@
 //! group's topology), and what the offsets retention reads to know when a group became empty.
 
 use kafka_wire::ids::GroupId;
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 use super::{GROUP_LIVES, MetaStore, lock};
 use crate::MetaError;

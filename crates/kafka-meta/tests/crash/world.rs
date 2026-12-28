@@ -131,7 +131,7 @@ impl World {
                 9..=11 => self.commit(),
                 12..=13 => self.life(),
                 14 => self.delete_offsets(),
-                15 => self.delete_group_offsets(),
+                15 => self.delete_group(),
                 16 => self.forget_life(),
                 18..=19 => self.txn(),
                 20 => self.forget_txn(),

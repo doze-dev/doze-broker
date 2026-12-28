@@ -20,7 +20,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use doze_bolt::Db;
-use kafka_meta::{MetaStore, OffsetCommit, StoredOffset, Topic};
+use kafka_broker::GO_META_FILE;
+use kafka_meta::{META_FILE, MetaStore, OffsetCommit, StoredOffset, Topic};
 use kafka_storage::fs::RealFs;
 use kafka_wire::ids::{GroupId, PartitionCount, PartitionId, TopicId, TopicName};
 use serde::Deserialize;
@@ -64,11 +65,7 @@ fn rename_note(dir: &Path) -> std::io::Result<()> {
 
 /// Whether `data` holds a Go broker's data that has not been taken over.
 pub(crate) fn pending(data: &Path) -> bool {
-    data.join("meta.db").is_file()
-        && !std::fs::read_dir(data).is_ok_and(|d| {
-            d.flatten()
-                .any(|e| e.file_name().to_string_lossy().starts_with("meta.redb"))
-        })
+    data.join(GO_META_FILE).is_file() && !data.join(META_FILE).is_file()
 }
 
 /// Takes over the Go data in `data`, if there is any; `None` when there was nothing to do.

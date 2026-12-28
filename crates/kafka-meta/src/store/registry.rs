@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use kafka_wire::ids::{TopicId, TopicName};
-use redb::{Database, ReadableDatabase, ReadableTable};
+use redb::ReadableTable;
 
 use super::TOPICS;
+use super::mend::Db;
 use crate::names::NameIndex;
 use crate::{MetaError, Topic};
 
@@ -49,7 +50,7 @@ pub(super) struct Shared(RwLock<Registry>);
 
 impl Shared {
     /// Reads every topic out of the database.
-    pub(super) fn load(db: &Database) -> Result<Self, MetaError> {
+    pub(super) fn load(db: &Db) -> Result<Self, MetaError> {
         let txn = db.begin_read()?;
         let table = txn.open_table(TOPICS)?;
         let mut registry = Registry::default();

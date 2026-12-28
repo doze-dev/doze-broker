@@ -105,7 +105,7 @@ pub(crate) fn kinds(u: &DataUsage, subjects: Option<usize>) -> Vec<DataKindRow> 
             label: "Belonging to no topic".to_owned(),
             bytes: u.stray_bytes(),
             note: format!(
-                "{} left by a metadata store that was lost or replaced. Erase everything removes them; so does a topic made with the same name.",
+                "{} left by a metadata store that was lost or replaced. Erase everything removes them. A topic made with the same name sets them aside, in +set-aside.",
                 count(u.strays.len(), "partition directory", "partition directories")
             ),
         });
@@ -116,7 +116,7 @@ pub(crate) fn kinds(u: &DataUsage, subjects: Option<usize>) -> Vec<DataKindRow> 
             label: "Other files".to_owned(),
             bytes: u.other_bytes,
             note: format!(
-                "{}: the lock, the record of the last clean stop, anything else put here.",
+                "{}: the lock, the record of the last clean stop, records that were set aside, anything else put here.",
                 count(
                     usize::try_from(u.other_files).unwrap_or(usize::MAX),
                     "file",
@@ -260,6 +260,7 @@ pub(crate) fn erase_keeps() -> Vec<String> {
     vec![
         "ACLs, and the users made over the API: who may use the broker is not data. Delete them on the Access page if you want them gone.".to_owned(),
         "The broker's dynamic configs, the flags it runs with, and the registry's global compatibility level.".to_owned(),
+        "Records that were set aside: they stay in the +set-aside folder of the data directory until you delete it.".to_owned(),
         "The producer id counter and the next schema id: an id is never given out twice, so a client that remembers one is not confused.".to_owned(),
     ]
 }

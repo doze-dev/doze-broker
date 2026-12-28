@@ -3,13 +3,13 @@
 //! Partition `n` of topic `t` is the directory `<data>/<t>-<n>`. A topic name cannot hold a path separator
 //! (see `TopicName`), so a name cannot name a directory outside the data directory.
 
-use std::io;
 use std::path::{Path, PathBuf};
 
 use kafka_wire::ids::{PartitionCount, PartitionId, TopicName};
 
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
+use crate::own_files::remove_ours;
 
 /// The directory of one partition.
 #[must_use]
@@ -50,8 +50,8 @@ pub fn create_partition_dirs_from<F: Fs>(
     fs.sync_dir(data).doing("flushing the data directory")
 }
 
-/// Removes the directories of a topic's partitions with everything in them, and flushes the data directory.
-/// Directories that are not there are not an error. It carries on past a failure and reports the first.
+/// Removes the directories of a topic's partitions with what the broker wrote in them, and flushes the data directory.
+/// Anything else in one stays, and the directory with it: those are returned. Directories that are not there are not an error. It carries on past a failure and reports the first.
 ///
 /// # Errors
 /// The first removal or flush that failed.
@@ -60,7 +60,7 @@ pub fn remove_topic_dirs<F: Fs>(
     data: &Path,
     topic: &TopicName,
     count: PartitionCount,
-) -> Result<(), StorageError> {
+) -> Result<Vec<PathBuf>, StorageError> {
     remove_partition_dirs_from(fs, data, topic, 0, count)
 }
 
@@ -74,15 +74,19 @@ pub fn remove_partition_dirs_from<F: Fs>(
     topic: &TopicName,
     from: usize,
     count: PartitionCount,
-) -> Result<(), StorageError> {
-    let mut first = None;
+) -> Result<Vec<PathBuf>, StorageError> {
+    let (mut first, mut stay) = (None, Vec::new());
     for partition in count.ids().skip(from) {
-        let removed = remove_dir_and_files(fs, &partition_dir(data, topic, partition));
-        first = first.or(removed.err());
+        let dir = partition_dir(data, topic, partition);
+        match remove_ours(fs, &dir) {
+            Ok(true) => {}
+            Ok(false) => stay.push(dir),
+            Err(e) => first = first.or(Some(e)),
+        }
     }
     let flushed = fs.sync_dir(data);
     match first.or(flushed.err()) {
-        None => Ok(()),
+        None => Ok(stay),
         Some(source) => Err(StorageError::Io {
             doing: "removing a topic's partitions",
             source,
@@ -90,9 +94,10 @@ pub fn remove_partition_dirs_from<F: Fs>(
     }
 }
 
-/// Removes directories named like partitions of `topic` (`<topic>-<digits>`) that no topic owns. The caller has
-/// just been told the name is free, so what is there belongs to no one (a lost metadata database leaves them),
-/// and a new topic must not adopt another one's records. Returns how many it removed.
+/// Removes directories named like partitions of `topic` (`<topic>-<digits>`) that no topic owns, with their records
+/// (what the broker did not write stays, and the directory with it):
+/// only for a person who asked for everything to be erased. (A new topic of the name sets them aside instead:
+/// `set_aside.rs`.) Returns how many it removed.
 ///
 /// # Errors
 /// The listing or a removal failed.
@@ -101,38 +106,44 @@ pub fn remove_stray_dirs<F: Fs>(
     data: &Path,
     topic: &TopicName,
 ) -> Result<usize, StorageError> {
+    let strays = stray_dirs(fs, data, topic, 0)?;
+    let mut removed = 0;
+    for name in &strays {
+        let gone =
+            remove_ours(fs, &data.join(name)).doing("removing a stray partition directory")?;
+        removed += usize::from(gone);
+    }
+    if !strays.is_empty() {
+        fs.sync_dir(data).doing("flushing the data directory")?;
+    }
+    Ok(removed)
+}
+
+/// The names of the directories in `data` that are named like partitions of `topic` from number `from` up.
+pub(crate) fn stray_dirs<F: Fs>(
+    fs: &F,
+    data: &Path,
+    topic: &TopicName,
+    from: usize,
+) -> Result<Vec<String>, StorageError> {
     let prefix = format!("{topic}-");
-    let strays: Vec<_> = fs
+    let mut names: Vec<String> = fs
         .list_dir(data)
         .doing("listing the data directory")?
         .into_iter()
         .filter(|e| {
             e.is_dir
-                && e.name
-                    .strip_prefix(&prefix)
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                && e.name.strip_prefix(&prefix).is_some_and(|n| {
+                    !n.is_empty()
+                        && n.bytes().all(|b| b.is_ascii_digit())
+                        // A number too big to read is above every partition.
+                        && n.parse::<usize>().map_or(true, |n| n >= from)
+                })
         })
+        .map(|e| e.name)
         .collect();
-    for dir in &strays {
-        remove_dir_and_files(fs, &data.join(&dir.name))
-            .doing("removing a stray partition directory")?;
-    }
-    if !strays.is_empty() {
-        fs.sync_dir(data).doing("flushing the data directory")?;
-    }
-    Ok(strays.len())
-}
-
-fn remove_dir_and_files<F: Fs>(fs: &F, dir: &Path) -> io::Result<()> {
-    let entries = match fs.list_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
-    for entry in entries {
-        fs.remove_file(&dir.join(entry.name))?;
-    }
-    fs.remove_dir(dir).map(drop)
+    names.sort();
+    Ok(names)
 }
 
 #[cfg(test)]

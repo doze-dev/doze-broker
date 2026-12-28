@@ -74,7 +74,9 @@ broker works out the assignment itself for all but the classic one, where a clie
 **Transactions.** A transaction can touch many partitions, and a crash can come between any two of them. So the decision
 is stored first: commit or abort, and which partitions. Then a marker is written to each partition and flushed, then the
 offsets that belong to the transaction are applied, and then it is marked complete. After a crash the broker looks for
-decisions that were not carried out and finishes them. Each step may be done twice without harm.
+decisions that were not carried out and finishes them. Each step may be done twice without harm. A transaction open in a log
+that has no decision to come (the metadata was lost, or its marker was damaged) is ended when the partition is opened
+(`kafka-broker/src/partitions/orphans.rs`), unless a later one of its producer is still going there: one marker ends both.
 
 ## What is in memory
 
@@ -98,14 +100,19 @@ plus a few short-lived ones for flushes and other calls that wait for the disk.
 
 A clean stop writes a file that names the partitions it closed, and the next start reads it and removes it. After a
 crash there is none. A partition that is not named is checked when it is first opened: the broker reads its last segment
-from the beginning, cuts it at the first batch whose checksum is wrong, and makes the index again. The segments before
-it were flushed when they were finished, so they are not read.
+from the beginning, cuts off a last batch that is not whole, and makes the index again. Damage with whole batches after it is
+mended instead. The segments before
+it were flushed when they were finished, so they are not read. If a read later comes upon a batch header in one that makes no
+sense, the partition's task writes the segment anew without the damage (`kafka-storage/src/log/mend.rs`). A read does not work
+out checksums, so it passes over damage inside a batch, as Kafka does; compaction finds it. After such a start a task opens each of these partitions
+once, flushes what the killed broker had left, and closes it again.
 
 The broker then reads the end of the log, at least 16 MiB of it, to learn again which batches each producer wrote last.
 A producer that retries across the crash is recognised, and its batch is not written twice.
 
 If a flush fails, the partition stops taking writes until a restart, which reads what is really in the file. Flushing
-again would prove nothing: some systems report the error once and drop the data.
+again would prove nothing: some systems report the error once and drop the data. The metadata database is copied to a new
+file, flushed and opened again instead: it is small, and every partition needs it (`kafka-meta/src/store/mend.rs`).
 
 These rules are tested on a simulated disk (`doze_fs`), which can fail at any file operation or lose power and forget
 whatever was not flushed. The tests run random workloads on it, crash it, and compare what is left with what was

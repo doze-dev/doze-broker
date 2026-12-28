@@ -10,8 +10,8 @@
 //! - what the broker would refuse is refused before boot at its line ([`check`]): topic names, partition counts, topic
 //!   configs (by the broker's own table, with a "did you mean"), a version that is not 1 to 4, a negative retention;
 //!   retention also takes days (`7d`);
-//! - converge keeps topics as declared: it raises partitions and sets changed configs on topics that exist, and
-//!   makes missing ones (and never deletes: a topic left out of the block keeps its data, and Kafka cannot
+//! - converge keeps topics as declared: it raises partitions and sets changed configs on topics that exist, takes
+//!   off the configs doze.hcl gave them and no longer declares ([`declared`]), and makes missing ones (and never deletes: a topic left out of the block keeps its data, and Kafka cannot
 //!   remove partitions, which is said, not done);
 //! - the topics are the instance's objects, so `doze plan` shows them;
 //! - the console answers on the instance's name (`--console-allow-host`) and the app can open it (`web_url`).
@@ -21,8 +21,9 @@ mod browse;
 mod check;
 mod client;
 mod converge;
+mod declared;
 mod forms;
-mod godata;
+pub(crate) mod godata;
 mod hints;
 mod layout;
 #[cfg(test)]
@@ -66,6 +67,9 @@ const EXAMPLE: &str = r#"module kafka "events" {
 
 /// The console's and the schema registry's listeners (their ports on the instance's address are `addresses`'s).
 const CONSOLE: &str = "console";
+/// How long a stop may take before the broker is killed: it flushes every partition it has open, and a killed one has to
+/// check them all at the next start.
+const STOP_GRACE_MS: u32 = 60_000;
 const REGISTRY: &str = "registry";
 
 /// Whether this process was started as the module (see the module docs).
@@ -248,6 +252,10 @@ pub(crate) fn broker_args(
         instance.data_dir.clone(),
         "--kafka-version".into(),
         major.to_string(),
+        // A stack may sleep for weeks, and its consumers' places must be there when it wakes: they are never taken for
+        // those of a group that has gone.
+        "--offsets-retention".into(),
+        "0".into(),
     ];
     // Clients bootstrap at the address doze gives them and then dial what Metadata advertises: that same address.
     if let Some(g) = instance.listeners.get(doze_module::proto::network::MAIN) {
@@ -422,7 +430,7 @@ impl Module for Kafka {
                 ready: Some(Ready::Tcp(main)),
                 hooks: vec![],
                 stop: Some(StopHow::Terminate),
-                stop_grace_ms: None,
+                stop_grace_ms: Some(STOP_GRACE_MS),
                 // The broker says when a partition goes offline (`crate::health`).
                 notify: true,
             }],

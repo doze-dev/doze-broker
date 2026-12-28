@@ -3,10 +3,13 @@
 //! The key is the group, a NUL, the topic, a NUL and the partition as four big-endian bytes, so everything of one
 //! group lies together in order and a range finds it. Neither a group id nor a topic name can hold a NUL.
 
+use std::collections::HashSet;
+
 use kafka_wire::ids::{GroupId, PartitionId, TopicName};
-use redb::{ReadableDatabase, ReadableTable, TableError, WriteTransaction};
+use redb::{ReadableTable, TableError, WriteTransaction};
 
 use super::together::{Applied, Txn, Write};
+use super::undo::{Taken, all, take};
 use super::{MetaStore, OFFSETS, lock};
 use crate::MetaError;
 use crate::offsets::{Committed, GroupOffset, OffsetCommit, StoredOffset};
@@ -56,19 +59,13 @@ pub(super) fn split(key: &[u8]) -> Result<(&str, TopicName, PartitionId), MetaEr
 
 /// Removes every offset of `topic`, in the transaction that deletes the topic, so that a topic made again under
 /// the same name does not meet offsets from its past.
-pub(super) fn remove_topic(txn: &WriteTransaction, topic: &TopicName) -> Result<(), MetaError> {
-    let mut table = txn.open_table(OFFSETS)?;
-    let mut doomed: Vec<Vec<u8>> = Vec::new();
-    for entry in table.iter()? {
-        let (k, _) = entry?;
-        if split(k.value())?.1 == *topic {
-            doomed.push(k.value().to_vec());
-        }
-    }
-    for k in doomed {
-        table.remove(k.as_slice())?;
-    }
-    Ok(())
+pub(super) fn remove_topic(txn: &WriteTransaction, topic: &TopicName) -> Result<Taken, MetaError> {
+    take(txn, OFFSETS, &all(), |k| Ok(split(k)?.1 == *topic))
+}
+
+/// Removes every offset of `group`, in the transaction that deletes the group.
+pub(super) fn remove_group(txn: &WriteTransaction, group: &GroupId) -> Result<Taken, MetaError> {
+    take(txn, OFFSETS, &(prefix(group)..past(group)), |_| Ok(true))
 }
 
 impl MetaStore {
@@ -245,18 +242,15 @@ impl MetaStore {
         which: &[(TopicName, PartitionId)],
     ) -> Result<usize, MetaError> {
         let _one_at_a_time = lock(&self.write);
-        let txn = self.begin()?;
-        let mut removed = 0;
-        {
-            let mut table = txn.open_table(OFFSETS)?;
-            for (topic, partition) in which {
-                let k = key(group, topic, *partition);
-                removed += usize::from(table.remove(k.as_slice())?.is_some());
-            }
-        }
+        let mut txn = self.begin()?;
+        let keys: HashSet<Vec<u8>> = which.iter().map(|(t, p)| key(group, t, *p)).collect();
+        let range = prefix(group)..past(group);
+        let taken = take(&txn, OFFSETS, &range, |k| Ok(keys.contains(k)))?;
+        let removed = taken.len();
         if removed == 0 {
             return Ok(0);
         }
+        txn.or_put_back([taken]);
         txn.commit()?;
         Ok(removed)
     }
@@ -295,35 +289,9 @@ impl MetaStore {
         Ok(removed)
     }
 
-    /// Forgets every offset of `group`; returns how many there were.
-    ///
-    /// # Errors
-    /// A failed write, in which case none was forgotten.
-    pub fn delete_group_offsets(&self, group: &GroupId) -> Result<usize, MetaError> {
-        let _one_at_a_time = lock(&self.write);
-        let txn = self.begin()?;
-        let removed = {
-            let mut table = txn.open_table(OFFSETS)?;
-            let (from, to) = (prefix(group), past(group));
-            let keys: Vec<Vec<u8>> = table
-                .range(from.as_slice()..to.as_slice())?
-                .map(|e| e.map(|(k, _)| k.value().to_vec()))
-                .collect::<Result<_, _>>()?;
-            for k in &keys {
-                table.remove(k.as_slice())?;
-            }
-            keys.len()
-        };
-        if removed == 0 {
-            return Ok(0);
-        }
-        txn.commit()?;
-        Ok(removed)
-    }
-
     /// The offsets table, or `None` if no offset has ever been committed (a database made before the table was).
     fn offsets_table(&self) -> Result<Option<OffsetsTable>, MetaError> {
-        match self.db.begin_read()?.open_table(OFFSETS) {
+        match self.begin_read()?.open_table(OFFSETS) {
             Ok(table) => Ok(Some(table)),
             Err(TableError::TableDoesNotExist(_)) => Ok(None),
             Err(e) => Err(e.into()),

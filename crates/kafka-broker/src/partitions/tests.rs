@@ -46,6 +46,7 @@ pub(super) fn setup_full(
             crate::Live::new(config.defaults, Default::default()),
             Default::default(),
             Arc::clone(&meta),
+            Default::default(),
         ),
         topic,
         meta,

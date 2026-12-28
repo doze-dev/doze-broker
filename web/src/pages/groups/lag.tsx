@@ -95,6 +95,15 @@ function RetentionWindow({ v }: { v: GroupLagView }) {
   const first = Math.min(...v.topics.flatMap((t) => t.rows.map((r) => r.expires_ms ?? Infinity)));
   const hours = Math.floor(v.retention_ms / 3_600_000);
   const flag = <code className="font-mono">--offsets-retention {hours}h</code>;
+  if (v.retention_ms <= 0) {
+    return (
+      <Panel title="Retention window" className="mb-6">
+        <p className="text-[13.5px] text-muted-foreground">
+          None: committed offsets are kept for ever (<code className="font-mono">--offsets-retention 0</code>).
+        </p>
+      </Panel>
+    );
+  }
   if (!Number.isFinite(first)) {
     return (
       <Panel title="Retention window" className="mb-6">

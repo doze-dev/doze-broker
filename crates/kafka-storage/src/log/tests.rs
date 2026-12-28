@@ -8,8 +8,12 @@ mod compaction_read;
 mod compaction_segments;
 mod compaction_stop;
 mod compaction_txn;
+mod damage;
 mod durability;
 mod history;
+mod hole;
+mod mend;
+mod mend_and_round;
 mod open;
 mod producer_last;
 mod read;
@@ -85,11 +89,7 @@ pub(super) fn all(reader: &LogReader<SimFs>) -> bytes::Bytes {
             return bytes::Bytes::from(out);
         };
         let last = last.unwrap();
-        from = last
-            .base_offset()
-            .unwrap()
-            .checked_add(last.record_count())
-            .unwrap();
+        from = last.next_offset().unwrap();
         out.extend_from_slice(&got);
     }
 }

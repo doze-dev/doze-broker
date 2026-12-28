@@ -118,9 +118,12 @@ impl<F: Fs> LogReader<F> {
         // follow are in the next one: carry on there rather than saying the reader has caught up.
         for (i, segment) in segments.iter().enumerate().skip(first) {
             let at = if i == first { from } else { segment.base() };
-            if let Some(found) =
-                read_segment(segment, at, max_bytes, (limit, bounded)).doing("reading the log")?
-            {
+            let read = read_segment(segment, at, max_bytes, (limit, bounded))
+                .doing_in(segment.base(), "reading the log");
+            if matches!(read, Err(StorageError::Damaged { .. })) {
+                self.report_damage(segment.base());
+            }
+            if let Some(found) = read? {
                 return self.still_held(from, found);
             }
         }
@@ -317,7 +320,7 @@ fn peek_at<F: Fs>(
 impl<F: Fs> LogReader<F> {
     /// Retention may have moved the start past `from` while the bytes were being read: then they are not
     /// the offset asked for any more, and the reader is told so rather than handed what follows.
-    fn still_held(&self, from: Offset, found: Bytes) -> Result<Bytes, StorageError> {
+    pub(super) fn still_held(&self, from: Offset, found: Bytes) -> Result<Bytes, StorageError> {
         let start = self.start_offset();
         if from < start {
             return Err(StorageError::OutOfRange {

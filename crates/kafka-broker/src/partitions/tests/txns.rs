@@ -71,12 +71,19 @@ async fn open_and_aborted_transactions_are_seen_as_they_are_appended_and_after_a
     // A third is left open, and the process dies: the view is the same, read back from the log.
     assert_eq!(append(&p, data(9, 0)).await, 5);
     drop(p);
+    // The coordinator knows of it, as of every transaction it let write here.
+    let mut rec = kafka_meta::TxnRecord::new("nine");
+    (rec.producer_id, rec.epoch) = (9, 0);
+    rec.state = kafka_meta::TxnState::Ongoing;
+    rec.partitions = vec![(topic.name.as_str().to_owned(), 0)];
+    meta.put_txn(&rec).unwrap();
     let restarted = Partitions::new(
         fs.process_restart(),
         Config::new("/data".into()),
         crate::Live::new(Default::default(), Default::default()),
         Default::default(),
         meta,
+        Default::default(),
     );
     let q = restarted.get(&topic, id).await.unwrap();
     assert_eq!(q.stability().last_stable.get(), 5);
@@ -133,6 +140,7 @@ async fn reads_on_reopening(transactional: bool) -> u64 {
         crate::Live::new(Default::default(), Default::default()),
         Default::default(),
         meta,
+        Default::default(),
     );
     let q = restarted.get(&topic, id).await.unwrap();
     // Asking what a committed reader may read costs the log nothing, whatever it holds.
@@ -218,6 +226,7 @@ async fn the_epoch_a_marker_raised_is_still_the_producers_after_the_partition_is
         crate::Live::new(Default::default(), Default::default()),
         Default::default(),
         meta,
+        Default::default(),
     );
     let q = restarted.get(&topic, id).await.unwrap();
     assert_eq!(

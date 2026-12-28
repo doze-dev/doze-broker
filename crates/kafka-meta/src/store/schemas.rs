@@ -2,7 +2,7 @@
 //! restart without a second store. They are opaque here: keys and values the registry encodes and reads back, written in
 //! one transaction per registry operation.
 
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 /// Records as key and value.
 pub type Records = Vec<(Vec<u8>, Vec<u8>)>;
@@ -16,7 +16,7 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read.
     pub fn registry_records(&self) -> Result<Records, MetaError> {
-        let table = match self.db.begin_read()?.open_table(SCHEMAS) {
+        let table = match self.begin_read()?.open_table(SCHEMAS) {
             Ok(table) => table,
             // A database made before the registry kept anything here.
             Err(TableError::TableDoesNotExist(_)) => return Ok(Vec::new()),

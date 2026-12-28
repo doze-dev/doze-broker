@@ -7,14 +7,13 @@
 //! index that is right or absent.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use kafka_wire::ids::Offset;
 
 use super::PartitionLog;
 use crate::compact::plan::{self, Facts, Params};
-use crate::compact::{
-    AbortedTxn, CleanJob, Cleaned, Input, LastOf, Planned, Replacement, temporary,
-};
+use crate::compact::{AbortedTxn, Beside, CleanJob, Cleaned, Input, LastOf, Planned, Replacement};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
 use crate::offset_file::CLEANER_CHECKPOINT;
@@ -35,7 +34,7 @@ impl<F: Fs> PartitionLog<F> {
     ) -> Result<Option<CleanJob<F>>, StorageError> {
         Ok(
             match self.plan_clean(params, last_stable, aborted, producers)? {
-                Planned::Due(job) => Some(job),
+                Planned::Due(job) => Some(*job),
                 Planned::NotDue { .. } => None,
             },
         )
@@ -84,7 +83,7 @@ impl<F: Fs> PartitionLog<F> {
         }
         // A checkpoint past the end of the log (the log was cut back, or the file is not this log's) is no place to go on from:
         // cleaning begins again from the start (source: `LogCleanerManager.cleanableOffsets`).
-        let recorded = CLEANER_CHECKPOINT.read(&self.fs, &self.dir);
+        let recorded = CLEANER_CHECKPOINT.read_or_zero(&self.fs, &self.dir);
         let checkpoint = if recorded > self.end {
             self.start
         } else {
@@ -112,7 +111,7 @@ impl<F: Fs> PartitionLog<F> {
                 view: s.view(),
             });
         }
-        Ok(Planned::Due(CleanJob {
+        Ok(Planned::Due(Box::new(CleanJob {
             fs: self.fs.clone(),
             dir: self.dir.clone(),
             segments,
@@ -121,7 +120,9 @@ impl<F: Fs> PartitionLog<F> {
             index_interval: self.config.index_interval_bytes,
             aborted,
             producers,
-        }))
+            turn: Arc::clone(&self.turn),
+            mends: self.turn.mends(),
+        })))
     }
 
     /// Puts a round's new segments in place, one at a time, and records how far cleaning got. A segment that is no
@@ -146,7 +147,7 @@ impl<F: Fs> PartitionLog<F> {
         }
         result?;
         if let (true, Some(to)) = (
-            cleaned.clean_to > CLEANER_CHECKPOINT.read(&self.fs, &self.dir).get(),
+            cleaned.clean_to > CLEANER_CHECKPOINT.read_or_zero(&self.fs, &self.dir).get(),
             Offset::new(cleaned.clean_to),
         ) {
             CLEANER_CHECKPOINT
@@ -164,16 +165,14 @@ impl<F: Fs> PartitionLog<F> {
     }
 
     fn discard(&self, r: &Replacement) {
-        let (log, index) = temporary(&self.dir, r.base);
-        self.fs.remove_file(&log).ok();
-        self.fs.remove_file(&index).ok();
+        Beside::by_round(&self.dir, r.base).remove(&self.fs);
     }
 
     fn install_one(&mut self, r: &Replacement) -> Result<bool, StorageError> {
         let Some(at) = self
             .sealed
             .iter()
-            .position(|s| s.base() == r.base && s.size() == r.from_size)
+            .position(|s| s.base() == r.base && s.view().generation() == r.from)
         else {
             self.discard(r);
             return Ok(false);
@@ -181,19 +180,27 @@ impl<F: Fs> PartitionLog<F> {
         if r.vanish {
             return self.remove_emptied(at);
         }
-        let (log_tmp, index_tmp) = temporary(&self.dir, r.base);
+        self.put_in_place(at, &Beside::by_round(&self.dir, r.base))?;
+        Ok(true)
+    }
+
+    /// Puts the files of a segment written anew in the place of those of the segment at `at`.
+    pub(super) fn put_in_place(&mut self, at: usize, new: &Beside) -> Result<(), StorageError> {
+        let Some(base) = self.sealed.get(at).map(SealedSegment::base) else {
+            return Ok(());
+        };
         let dir = self.dir.clone();
         let swapped = (|| -> std::io::Result<()> {
-            self.fs.remove_file(&index_path(&dir, r.base))?;
+            self.fs.remove_file(&index_path(&dir, base))?;
             self.fs.sync_dir(&dir)?;
-            self.fs.rename(&log_tmp, &log_path(&dir, r.base))?;
+            self.fs.rename(&new.log, &log_path(&dir, base))?;
             self.fs.sync_dir(&dir)?;
-            self.fs.rename(&index_tmp, &index_path(&dir, r.base))?;
+            self.fs.rename(&new.index, &index_path(&dir, base))?;
             self.fs.sync_dir(&dir)
         })();
         // Whatever happened, the files are whole: open the segment from them as they are.
         let interval = self.config.index_interval_bytes;
-        match SealedSegment::open(&self.fs, &self.dir, r.base, interval) {
+        match SealedSegment::open(&self.fs, &self.dir, base, interval) {
             Ok(fresh) => {
                 if let Some(slot) = self.sealed.get_mut(at) {
                     *slot = fresh;
@@ -206,13 +213,12 @@ impl<F: Fs> PartitionLog<F> {
             Err(e) => {
                 self.dir_dirty = true;
                 return Err(StorageError::Io {
-                    doing: "opening a cleaned segment",
+                    doing: "opening a segment written anew",
                     source: e,
                 });
             }
         }
-        swapped.doing("putting a cleaned segment in place")?;
-        Ok(true)
+        swapped.doing("putting a segment written anew in place")
     }
 
     /// Removes a sealed segment that cleaning left with nothing the log needs. The offsets it covered are a gap, as

@@ -15,6 +15,7 @@ mod closing;
 mod reconfigure;
 
 use super::{Partition, QUEUE, Upkeep, actor};
+use crate::data_notes::DamageNotes;
 use crate::txn_index::TxnIndex;
 use crate::{Config, blocking, topic_config};
 
@@ -84,6 +85,8 @@ pub(crate) struct Partitions<F: Fs> {
     config_round: std::sync::atomic::AtomicU64,
     /// The partitions a failed flush has taken offline, kept by their writers ([`super::offline`]).
     offline: super::offline::Set,
+    /// Where damage found in a partition's log is said.
+    notes: crate::data_notes::Notes,
 }
 
 impl<F: Fs> Drop for Partitions<F> {
@@ -100,6 +103,7 @@ impl<F: Fs> Partitions<F> {
         defaults: crate::Live,
         stop: StopState,
         meta: Arc<MetaStore>,
+        notes: crate::data_notes::Notes,
     ) -> Self {
         Self {
             fs,
@@ -110,6 +114,7 @@ impl<F: Fs> Partitions<F> {
             opened: Arc::default(),
             config_round: std::sync::atomic::AtomicU64::new(0),
             offline: super::offline::set(),
+            notes,
             registry: Mutex::new(Registry {
                 open: HashMap::new(),
                 clock: 0,
@@ -331,14 +336,26 @@ impl<F: Fs> Partitions<F> {
             .get(&name)
             .copied()
             .unwrap_or_else(|| self.stop.trust(&name));
-        let log = blocking::run(|| PartitionLog::open(self.fs.clone(), dir, log_config, trust))?;
-        let reader = log.reader();
+        let mut log =
+            blocking::run(|| PartitionLog::open(self.fs.clone(), dir, log_config, trust))?;
+        let damage = DamageNotes {
+            notes: self.notes.clone(),
+            topic: topic.name.as_str().to_owned(),
+            partition: partition.get(),
+        };
+        damage.tell(log.damage());
         // A log that holds transactions is read once, now, for the open and aborted ones; one that does not is not read.
         let index = if log.holds_transactions() {
-            blocking::run(|| actor::read_index(&reader))?
+            blocking::run(|| {
+                let mut index =
+                    actor::mending(&mut log, &damage, |log| actor::read_index(&log.reader()))?;
+                super::orphans::end(&mut log, &mut index, &self.meta, &damage);
+                Ok::<_, StorageError>(index)
+            })?
         } else {
             TxnIndex::default()
         };
+        let reader = log.reader();
         let txns = actor::shared(index);
         self.opened.notify_one();
         let (commands, queue) = mpsc::channel(QUEUE);
@@ -351,6 +368,7 @@ impl<F: Fs> Partitions<F> {
                 (topic.id, partition),
                 topic.name.as_str(),
             ),
+            damage,
         };
         tokio::spawn(actor::run(log, queue, self.config.fsync_interval, ties));
         Ok(Arc::new(Partition {

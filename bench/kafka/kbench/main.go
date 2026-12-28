@@ -283,6 +283,39 @@ func main() {
 		sort.Slice(took, func(a, b int) bool { return took[a] < took[b] })
 		at := func(q float64) time.Duration { return took[int(q*float64(len(took)-1))] }
 		fmt.Printf("latency acks=%s: %d records, p50 %v p99 %v max %v\n", *acks, *n, at(0.5), at(0.99), took[len(took)-1])
+	case "commits":
+		// N offset commits from each of -parts groups at once, each to a new offset and waited for: what a flush of the
+		// broker's metadata costs. All of a second's commits over the groups, and how long one takes.
+		cl, err := kgo.NewClient(kgo.SeedBrokers(*brokers))
+		must(err)
+		adm := kadm.NewClient(cl)
+		took := make([][]time.Duration, *parts)
+		var wg sync.WaitGroup
+		start := time.Now()
+		for g := range took {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				group := fmt.Sprintf("commits-%d", g)
+				for i := 0; i < *n; i++ {
+					var at kadm.Offsets
+					at.AddOffset(*topic, 0, int64(i+1), -1)
+					one := time.Now()
+					must(adm.CommitAllOffsets(ctx, group, at))
+					took[g] = append(took[g], time.Since(one))
+				}
+			}()
+		}
+		wg.Wait()
+		all := time.Since(start)
+		cl.Close()
+		var each []time.Duration
+		for _, t := range took {
+			each = append(each, t...)
+		}
+		sort.Slice(each, func(a, b int) bool { return each[a] < each[b] })
+		at := func(q float64) time.Duration { return each[int(q*float64(len(each)-1))] }
+		fmt.Printf("commits: %d groups, %.0f commits/s, p50 %v p99 %v\n", *parts, float64(len(each))/all.Seconds(), at(0.5), at(0.99))
 	case "consume":
 		cl, err := kgo.NewClient(kgo.SeedBrokers(*brokers), kgo.ConsumeTopics(*topic), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 		must(err)

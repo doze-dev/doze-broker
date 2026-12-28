@@ -4,8 +4,10 @@ mod acls;
 mod broker_configs;
 mod credentials;
 mod group_configs;
+mod groups;
 mod import;
 mod lives;
+mod mend;
 mod offsets;
 mod producer_ids;
 mod quotas;
@@ -16,8 +18,10 @@ mod together;
 mod tokens;
 mod topics;
 mod txns;
+mod undo;
 mod zk_offsets;
 
+pub use groups::DeletedGroup;
 pub use schemas::Records;
 pub use shares::ShareStateWrite;
 pub use topics::random_topic_id;
@@ -27,7 +31,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use doze_store::Store;
 use kafka_storage::fs::Fs;
-use redb::{TableDefinition, WriteTransaction};
+use redb::TableDefinition;
 
 use crate::MetaError;
 use registry::Shared;
@@ -76,7 +80,8 @@ pub(super) const TOKENS: TableDefinition<'static, &str, &[u8]> = TableDefinition
 
 pub(super) const COUNTERS: TableDefinition<'static, &str, u64> = TableDefinition::new("counters");
 
-const FILE: &str = "meta.redb";
+/// The database's file name in the data directory.
+pub const META_FILE: &str = "meta.redb";
 /// redb's page cache. Everything the broker asks often is held in memory by the registry, so this only has to
 /// carry a write's own pages.
 const CACHE_BYTES: usize = 1 << 20;
@@ -98,7 +103,11 @@ pub enum FileMode {
 /// share-partition states that arrive together share one transaction and one flush (`store/together.rs`).
 #[derive(Debug)]
 pub struct MetaStore {
-    db: Store,
+    db: mend::Db,
+    /// Whoever wants to know when the database takes no writes.
+    trouble: mend::Trouble,
+    /// What refused deletions may have taken out of the file, until it is put back.
+    owed: Mutex<Vec<undo::Taken>>,
     /// Who could read the file at open.
     file_mode: FileMode,
     /// What the topics are, in memory, changed only by a write that has committed.
@@ -120,20 +129,9 @@ impl MetaStore {
     /// # Errors
     /// A file system or database failure, or a topic record this version cannot read.
     pub fn open<F: Fs>(fs: &F, dir: &Path) -> Result<Self, MetaError> {
-        let db = Store::open(fs, dir, FILE, CACHE_BYTES, |txn| {
-            txn.open_table(TOPICS)?;
-            txn.open_table(COUNTERS)?;
-            txn.open_table(OFFSETS)?;
-            txn.open_table(GROUP_LIVES)?;
-            txn.open_table(TXNS)?;
-            txn.open_table(BROKER_CONFIGS)?;
-            txn.open_table(ACLS)?;
-            txn.open_table(CREDENTIALS)?;
-            txn.open_table(QUOTAS)?;
-            Ok(())
-        })?;
+        let db = mend::Db::open(fs, dir)?;
         // A database an earlier build made open to others is closed to them now; one that cannot be is reported.
-        let file_mode = match fs.restrict_to_owner(&dir.join(FILE)) {
+        let file_mode = match fs.restrict_to_owner(&dir.join(META_FILE)) {
             Ok(false) => FileMode::Private,
             Ok(true) => FileMode::Narrowed,
             Err(_) => FileMode::Wide,
@@ -141,6 +139,8 @@ impl MetaStore {
         let shared = Shared::load(&db)?;
         Ok(Self {
             db,
+            trouble: mend::Trouble::default(),
+            owed: Mutex::default(),
             file_mode,
             shared,
             write: Mutex::new(()),
@@ -162,13 +162,24 @@ impl MetaStore {
     /// # Errors
     /// A failed flush.
     pub fn close(self) -> Result<(), MetaError> {
-        Ok(self.db.close()?)
+        self.db.close()
     }
+}
 
-    pub(super) fn begin(&self) -> Result<WriteTransaction, MetaError> {
-        // Flushed at commit, whatever the library's default says.
-        Ok(self.db.begin()?)
-    }
+fn open_file<F: Fs>(fs: &F, dir: &Path) -> Result<Store, MetaError> {
+    let store = Store::open(fs, dir, META_FILE, CACHE_BYTES, |txn| {
+        txn.open_table(TOPICS)?;
+        txn.open_table(COUNTERS)?;
+        txn.open_table(OFFSETS)?;
+        txn.open_table(GROUP_LIVES)?;
+        txn.open_table(TXNS)?;
+        txn.open_table(BROKER_CONFIGS)?;
+        txn.open_table(ACLS)?;
+        txn.open_table(CREDENTIALS)?;
+        txn.open_table(QUOTAS)?;
+        Ok(())
+    })?;
+    Ok(store)
 }
 
 /// A lock held for a short step; one that a panicking thread poisoned is still taken (the data under it is

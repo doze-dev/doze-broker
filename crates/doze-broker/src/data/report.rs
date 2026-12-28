@@ -174,8 +174,15 @@ fn why(u: &DataUsage, out: &mut dyn Write) -> Result<()> {
     Ok(())
 }
 
-/// With the broker running: the files alone, nothing opened for writing, the metadata store not opened at all.
-pub(super) fn running(dir: &Path, out: &mut dyn Write) -> Result<()> {
+/// Why only the files are read: a broker holds the metadata store.
+pub(super) const RUNNING: &str = "doze-broker is running on this data directory, so this is what its files say. What each topic keeps and why, and emptying or erasing, are on the console's Data page (/data).";
+/// The same, where the earlier Go version's metadata waits to be taken over.
+pub(super) const FROM_GO: &str = "This directory was written by the earlier Go version of this broker (meta.db), so this is what its files say. doze takes the data over when it next starts this broker.";
+/// The same, where there is no metadata store.
+pub(super) const NO_METADATA: &str = "There is no metadata database (meta.redb) in this directory, so this is what its files say. If it holds topics, the next start makes them again from their directories.";
+
+/// The files alone, after a `lead` that says why: nothing opened for writing, the metadata store not opened at all.
+pub(super) fn files(dir: &Path, lead: &str, out: &mut dyn Write) -> Result<()> {
     let walked = walk_data_dir(&RealFs, dir)?;
     // Each topic its name says: (bytes, partitions, segments), largest first.
     let mut topics: BTreeMap<&str, (u64, i32, usize)> = BTreeMap::new();
@@ -188,10 +195,7 @@ pub(super) fn running(dir: &Path, out: &mut dyn Write) -> Result<()> {
     let mut by_size: Vec<(&str, (u64, i32, usize))> = topics.into_iter().collect();
     by_size.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
     let total = walked.total();
-    writeln!(
-        out,
-        "doze-broker is running on this data directory, so this is what its files say. What each topic keeps and why, and emptying or erasing, are on the console's Data page (/data).\n"
-    )?;
+    writeln!(out, "{lead}\n")?;
     head(out, dir, total)?;
     let partition_bytes: u64 = walked.partitions.iter().map(|p| p.bytes).sum();
     kinds_table(
@@ -219,6 +223,7 @@ pub(super) fn running(dir: &Path, out: &mut dyn Write) -> Result<()> {
         ],
     )?;
     if by_size.is_empty() {
+        writeln!(out, "\nNo topics.")?;
         return Ok(());
     }
     let rows: Vec<Vec<String>> = by_size

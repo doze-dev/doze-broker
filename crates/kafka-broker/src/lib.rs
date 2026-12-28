@@ -12,6 +12,7 @@ mod cleaner;
 mod config;
 mod configs;
 mod data;
+mod data_notes;
 mod error;
 mod group_configs;
 mod groups;
@@ -29,6 +30,7 @@ mod producers;
 mod quotas;
 mod random_id;
 mod refusal;
+mod remake;
 mod retention;
 mod share;
 mod telemetry;
@@ -42,22 +44,24 @@ mod users;
 mod view;
 
 pub use blocking::hand_offs;
-pub use broker::{Broker, Served};
+pub use broker::{Broker, GO_META_FILE, Served};
 pub use caller::Caller;
 pub use config::{Config, Defaults, TxnVersion};
 pub(crate) use configs::Live;
 pub use data::{
     DataRefusal, DataUsage, Emptied, EmptiedAll, Erased, Keeps, Stray, TopicUsage, duration_words,
 };
+pub use data_notes::{DamagedPartition, DataNotes, LostEnd};
 pub use error::BrokerError;
 pub use groups::{Cause, GroupState};
-pub use kafka_meta::{QuotaEntity, QuotaName};
+pub use kafka_meta::{META_FILE, QuotaEntity, QuotaName};
 #[cfg(feature = "inspect")]
 pub use lab::{CleanOutcome, ConsoleLab, LabOutcome};
 pub use listener::Listener;
 pub use outcome::Outcome;
 pub use partitions::{Offline, OfflinePartition};
 pub use quotas::{ClientQuotas, QuotaKind, Usage as QuotaUsage};
+pub use remake::RemadeTopic;
 pub use tokens::TokenConfig;
 pub use topic_config::{ConfigRefused, ValueRefused, check_topic_configs, topic_config_names};
 #[cfg(feature = "inspect")]

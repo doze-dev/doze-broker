@@ -16,7 +16,7 @@ impl MetaStore {
     /// name already here is left alone and `false` is returned.
     ///
     /// # Errors
-    /// [`MetaError::Collides`] when the name collides with another under the `.` and `_` rule, or a failed write.
+    /// [`MetaError::Collides`] when the name differs from another's in letter case alone, or a failed write.
     pub fn import_topic(&self, topic: Topic) -> Result<bool, MetaError> {
         let _one_at_a_time = lock(&self.write);
         {
@@ -27,6 +27,8 @@ impl MetaStore {
             if let Some(collision) = registry
                 .names
                 .collision(&topic.name, &std::collections::HashSet::new())
+                // Kafka makes `a.b` and `a_b` when one request asks for both, so both can have been there.
+                .filter(|c| c.case_only)
             {
                 return Err(MetaError::Collides(collision));
             }
@@ -38,6 +40,7 @@ impl MetaStore {
             txn.open_table(TOPICS)?
                 .insert(topic.name.as_str(), record.as_slice())?;
         }
+        super::topics::remove_progress(&txn, &topic.name)?;
         txn.commit()?;
         self.shared.write().insert(topic);
         Ok(true)
@@ -50,6 +53,7 @@ impl MetaStore {
     pub fn raise_producer_ids(&self, floor: i64) -> Result<(), MetaError> {
         let floor = u64::try_from(floor).unwrap_or(0);
         let _ids = lock(&self.ids);
+        let _one_at_a_time = lock(&self.write);
         let txn = self.begin()?;
         {
             let mut counters = txn.open_table(COUNTERS)?;

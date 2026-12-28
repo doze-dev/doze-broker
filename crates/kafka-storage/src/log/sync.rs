@@ -109,6 +109,12 @@ impl<F: Fs> PartitionLog<F> {
         }
     }
 
+    /// Whether something is not known to be on disk: [`Self::sync`] would flush it.
+    #[must_use]
+    pub fn unflushed(&self) -> bool {
+        self.synced_seq < self.append_seq || self.dir_dirty || self.active.is_dirty()
+    }
+
     /// Flushes what is not known to be on disk: the active segment's log, and the directory if its entries changed.
     /// When it returns Ok, every append before the call (and everything read back when the log was opened) is durable.
     /// Nothing dirty means no system call. The active segment's index is left to the roll and the close
@@ -119,7 +125,7 @@ impl<F: Fs> PartitionLog<F> {
     pub fn sync(&mut self) -> Result<(), StorageError> {
         self.check_online()?;
         let upto = self.append_seq;
-        if self.synced_seq >= upto && !self.dir_dirty && !self.active.is_dirty() {
+        if !self.unflushed() {
             return Ok(());
         }
         if let Err(e) = self.active.sync_log() {

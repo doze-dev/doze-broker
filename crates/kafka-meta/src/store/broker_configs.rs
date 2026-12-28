@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use redb::{ReadableDatabase, ReadableTable, TableError};
+use redb::{ReadableTable, TableError};
 
 use super::{BROKER_CONFIGS, MetaStore, lock};
 use crate::MetaError;
@@ -14,7 +14,7 @@ impl MetaStore {
     /// # Errors
     /// The database cannot be read.
     pub fn broker_configs(&self) -> Result<BTreeMap<(String, String), String>, MetaError> {
-        let table = match self.db.begin_read()?.open_table(BROKER_CONFIGS) {
+        let table = match self.begin_read()?.open_table(BROKER_CONFIGS) {
             Ok(table) => table,
             Err(TableError::TableDoesNotExist(_)) => return Ok(BTreeMap::new()),
             Err(e) => return Err(e.into()),

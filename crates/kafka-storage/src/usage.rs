@@ -7,6 +7,7 @@ use std::io;
 use std::path::Path;
 
 use crate::fs::Fs;
+use crate::own_files::is_foreign;
 use crate::segment::base_of_log;
 
 /// The most directory entries one walk looks at: a data directory of a few thousand partitions is well inside it.
@@ -97,8 +98,12 @@ pub fn walk_data_dir<F: Fs>(fs: &F, data: &Path) -> io::Result<DirUsage> {
                     segments: 0,
                     last_write_ms: None,
                 };
-                look_inside(fs, &path, &mut seen, &mut dir);
-                out.partitions.push(dir);
+                if look_inside(fs, &path, &mut seen, &mut dir) {
+                    out.partitions.push(dir);
+                } else {
+                    out.other_bytes += dir.bytes;
+                    out.other_files += dir.files;
+                }
             }
             (true, None) => {
                 let (bytes, files) = sum_tree(fs, &path, &mut seen);
@@ -129,14 +134,16 @@ pub fn dir_bytes<F: Fs>(fs: &F, dir: &Path) -> u64 {
     sum_tree(fs, dir, &mut seen).0
 }
 
-/// The files of one partition directory.
-fn look_inside<F: Fs>(fs: &F, dir: &Path, seen: &mut u64, into: &mut PartitionDir) {
+/// The files of one partition directory. `false`: it is only named like one, and holds a person's files and no segment.
+fn look_inside<F: Fs>(fs: &F, dir: &Path, seen: &mut u64, into: &mut PartitionDir) -> bool {
     let Ok(entries) = fs.list_dir(dir) else {
-        return;
+        return true;
     };
+    let mut others = false;
     for entry in entries {
         *seen += 1;
         let path = dir.join(&entry.name);
+        others |= is_foreign(&entry);
         if entry.is_dir {
             let (bytes, files) = sum_tree(fs, &path, seen);
             into.bytes += bytes;
@@ -152,6 +159,7 @@ fn look_inside<F: Fs>(fs: &F, dir: &Path, seen: &mut u64, into: &mut PartitionDi
             into.last_write_ms = into.last_write_ms.max(Some(stat.modified_ms));
         }
     }
+    into.segments > 0 || !others
 }
 
 /// The bytes and count of every file under `dir`, at any depth, within the walk's bound.

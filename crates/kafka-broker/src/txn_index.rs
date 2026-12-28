@@ -26,6 +26,9 @@ pub(crate) struct Open {
     pub(crate) producer: i64,
     pub(crate) epoch: i16,
     pub(crate) first: i64,
+    /// A batch of a newer epoch came after it and no marker between: the marker is lost, and what follows is another
+    /// transaction, which ends with the same marker as this one.
+    pub(crate) overtaken: bool,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -33,16 +36,20 @@ pub(crate) struct TxnIndex {
     open: BTreeMap<i64, Open>,
     /// By first offset.
     aborted: Vec<Aborted>,
+    /// Where an overtaken transaction began, and the marker that ended it with the one that overtook it.
+    joined: Vec<(i64, i64)>,
 }
 
 impl TxnIndex {
     /// A transactional batch from `producer` was written at `offset`: it opens the producer's transaction if none is.
     pub(crate) fn write(&mut self, producer: i64, epoch: i16, offset: i64) {
-        self.open.entry(producer).or_insert(Open {
+        let open = self.open.entry(producer).or_insert(Open {
             producer,
             epoch,
             first: offset,
+            overtaken: false,
         });
+        open.overtaken |= epoch > open.epoch;
     }
 
     /// A marker for `producer`'s transaction was written at `offset`. A marker for a producer with no open transaction
@@ -51,6 +58,9 @@ impl TxnIndex {
         let Some(open) = self.open.remove(&producer) else {
             return;
         };
+        if open.overtaken {
+            self.joined.push((open.first, offset));
+        }
         if kind == Marker::Abort {
             let at = self.aborted.partition_point(|a| a.first <= open.first);
             self.aborted.insert(
@@ -86,6 +96,12 @@ impl TxnIndex {
     /// The open transactions.
     pub(crate) fn open(&self) -> Vec<Open> {
         self.open.values().copied().collect()
+    }
+
+    /// The transactions that ended as a later one of their producer did, for want of a marker of their own: the first
+    /// offset, and the marker's.
+    pub(crate) fn joined(&self) -> &[(i64, i64)] {
+        &self.joined
     }
 
     /// The log's start moved up: aborted transactions that ended before it are not needed.

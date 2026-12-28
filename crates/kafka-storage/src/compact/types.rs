@@ -2,10 +2,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use kafka_wire::ids::Offset;
 
 use super::plan::{Params, Plan};
+use super::turn::Turn;
 use super::txn::AbortedTxn;
 use crate::fs::Fs;
 use crate::segment::{SegmentView, index_path, log_path};
@@ -14,7 +16,7 @@ use crate::segment::{SegmentView, index_path, log_path};
 /// it (`None`: not until it is written to).
 #[derive(Debug)]
 pub enum Planned<F: Fs> {
-    Due(CleanJob<F>),
+    Due(Box<CleanJob<F>>),
     NotDue { next_ms: Option<i64> },
 }
 
@@ -45,14 +47,17 @@ pub struct CleanJob<F: Fs> {
     pub(crate) index_interval: u64,
     pub(crate) aborted: Vec<AbortedTxn>,
     pub(crate) producers: HashMap<i64, LastOf>,
+    pub(crate) turn: Arc<Turn>,
+    /// How many mends there had been when the round was planned.
+    pub(crate) mends: u64,
 }
 
 /// A segment's new files, written beside the old ones.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Replacement {
     pub(crate) base: Offset,
-    /// The size of the segment this was made from: the writer puts it in place only if that is what it still has.
-    pub(crate) from_size: u64,
+    /// The generation of the segment this was made from: the writer puts it in place only if that is what it still has.
+    pub(crate) from: u64,
     /// The segment holds nothing the log needs (only an emptied batch that ended it, no producer's last): it is removed,
     /// not rewritten, and the offsets it covered become a gap like the ones inside a cleaned segment.
     pub(crate) vanish: bool,
@@ -98,13 +103,41 @@ impl Cleaned {
     }
 }
 
-/// The temporary files of a segment's replacement.
-pub(crate) fn temporary(dir: &Path, base: Offset) -> (PathBuf, PathBuf) {
-    let tmp = |mut p: PathBuf| {
-        p.as_mut_os_string().push(".tmp");
-        p
-    };
-    (tmp(log_path(dir, base)), tmp(index_path(dir, base)))
+/// The files of a segment written anew, beside the old ones until they are put in place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Beside {
+    pub(crate) log: PathBuf,
+    pub(crate) index: PathBuf,
+}
+
+impl Beside {
+    /// Those of a round of cleaning.
+    pub(crate) fn by_round(dir: &Path, base: Offset) -> Self {
+        Self::named(dir, base, ".tmp")
+    }
+
+    /// Those of a mend. They are not a round's: a round that went on could otherwise write in a file that a mend has put in
+    /// place (`own_files` knows both names).
+    pub(crate) fn by_mend(dir: &Path, base: Offset) -> Self {
+        Self::named(dir, base, ".mend.tmp")
+    }
+
+    fn named(dir: &Path, base: Offset, ending: &str) -> Self {
+        let named = |mut p: PathBuf| {
+            p.as_mut_os_string().push(ending);
+            p
+        };
+        Self {
+            log: named(log_path(dir, base)),
+            index: named(index_path(dir, base)),
+        }
+    }
+
+    /// Removes them, if they are there.
+    pub(crate) fn remove<F: Fs>(&self, fs: &F) {
+        fs.remove_file(&self.log).ok();
+        fs.remove_file(&self.index).ok();
+    }
 }
 
 impl<F: Fs> std::fmt::Debug for CleanJob<F> {
@@ -126,7 +159,7 @@ mod tests {
             replacements: (0..n)
                 .map(|i| Replacement {
                     base: Offset::new(i * 10).unwrap(),
-                    from_size: 1,
+                    from: 1,
                     vanish: false,
                 })
                 .collect(),
