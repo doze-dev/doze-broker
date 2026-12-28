@@ -20,9 +20,17 @@ const TXN: Open = Open {
     overtaken: false,
 };
 
+/// It and a later one of the producer, with no marker between.
+const OVERTAKEN: Open = Open {
+    overtaken: true,
+    ..TXN
+};
+
+const AT: (&str, i32) = ("t", 0);
+
 /// What is done with a transaction of producer 1000 at epoch 4, given what the coordinator has.
 fn judged(rec: TxnRecord) -> Option<End> {
-    outcome(&[rec], &TXN)
+    outcome(&[rec], &TXN, AT)
 }
 
 /// A reader acts on the marker as soon as the partition is open, so it is on disk by then.
@@ -63,7 +71,7 @@ fn a_transaction_the_coordinator_will_end_is_left_to_it() {
     }
 }
 
-/// The marker would end the later transaction too, whose records follow or are to follow in the log.
+/// The marker would end the later transaction too, whose records are in the log.
 #[test]
 fn an_older_one_of_a_producer_that_has_another_to_end_is_left_to_the_end_of_that() {
     for state in [
@@ -71,21 +79,46 @@ fn an_older_one_of_a_producer_that_has_another_to_end_is_left_to_the_end_of_that
         TxnState::PrepareCommit,
         TxnState::PrepareAbort,
     ] {
-        assert_eq!(judged(rec(state, 9)), None, "{state:?}");
-        let mut elsewhere = rec(state, 4);
-        elsewhere.partitions = vec![("t".into(), 1)];
-        assert_eq!(judged(elsewhere), None, "{state:?} in another partition");
+        let later = rec(state, 9);
+        assert_eq!(
+            outcome(std::slice::from_ref(&later), &OVERTAKEN, AT),
+            None,
+            "{state:?}"
+        );
+        // Nothing of the later one is in the log yet: a marker now comes before all of it.
+        assert_eq!(judged(later), Some(End::Unknown), "{state:?}");
     }
 }
 
+/// The end of a transaction in other partitions brings no marker to this one.
 #[test]
-fn one_that_a_later_one_follows_in_the_log_is_left_to_the_marker_of_that() {
-    let overtaken = Open {
-        overtaken: true,
-        ..TXN
-    };
-    for state in [TxnState::Empty, TxnState::CompleteCommit] {
-        assert_eq!(outcome(&[rec(state, 4)], &overtaken), None);
+fn one_whose_producer_has_another_to_end_elsewhere_is_ended() {
+    for state in [
+        TxnState::Ongoing,
+        TxnState::PrepareCommit,
+        TxnState::PrepareAbort,
+    ] {
+        let mut elsewhere = rec(state, 4);
+        elsewhere.partitions = vec![("t".into(), 1), ("u".into(), 0)];
+        assert_eq!(judged(elsewhere.clone()), Some(End::Unknown), "{state:?}");
+        let end = outcome(&[elsewhere], &OVERTAKEN, AT);
+        assert_eq!(end, Some(End::Unknown), "{state:?}");
+    }
+}
+
+/// Of two that the log holds without a marker between them, the outcome of the last says nothing about the first.
+#[test]
+fn overtaken_ones_with_nothing_to_come_are_aborted() {
+    let abort = Some(End::Unknown);
+    assert_eq!(outcome(&[], &OVERTAKEN, AT), abort, "nobody knows them");
+    for state in [
+        TxnState::Empty,
+        TxnState::CompleteAbort,
+        TxnState::CompleteCommit,
+    ] {
+        for epoch in [4, 5] {
+            assert_eq!(outcome(&[rec(state, epoch)], &OVERTAKEN, AT), abort);
+        }
     }
 }
 

@@ -76,7 +76,7 @@ is stored first: commit or abort, and which partitions. Then a marker is written
 offsets that belong to the transaction are applied, and then it is marked complete. After a crash the broker looks for
 decisions that were not carried out and finishes them. Each step may be done twice without harm. A transaction open in a log
 that has no decision to come (the metadata was lost, or its marker was damaged) is ended when the partition is opened
-(`kafka-broker/src/partitions/orphans.rs`).
+(`kafka-broker/src/partitions/orphans.rs`), unless a later one of its producer is still going there: one marker ends both.
 
 ## What is in memory
 

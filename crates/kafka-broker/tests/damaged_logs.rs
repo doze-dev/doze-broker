@@ -32,9 +32,10 @@ fn spoil(fs: &SimFs, pos: u64, bytes: &[u8]) {
 }
 
 /// The offsets of the records a consumer gets, reading from the start until it is at the end (`committed`: with
-/// `read_committed`). It panics if the consumer is given nothing before that.
+/// `read_committed`, skipping what it is told was aborted, up to the marker). It panics if the consumer is given nothing before that.
 async fn consume(r: &Rig, committed: bool) -> Vec<i64> {
     let (mut next, mut seen) = (0, Vec::new());
+    let mut skipping = std::collections::BTreeSet::new();
     let level = i8::from(committed);
     let end = r.list_offset_with("t", -1, level, -1).await.offset;
     while next < end {
@@ -44,6 +45,7 @@ async fn consume(r: &Rig, committed: bool) -> Vec<i64> {
             r.fetch_now(&[("t", 0, next, 1 << 20)]).await.remove(0)
         };
         assert_eq!(answer.error_code, 0, "at {next}");
+        let aborted = answer.aborted_transactions.unwrap_or_default();
         let bytes = answer.records.unwrap_or_default();
         assert!(
             !bytes.is_empty(),
@@ -52,7 +54,12 @@ async fn consume(r: &Rig, committed: bool) -> Vec<i64> {
         for batch in Batches::new(bytes) {
             let batch = batch.unwrap();
             let base = batch.base_offset().unwrap().get();
-            if !batch.attributes().is_control() {
+            let producer = batch.producer().map(|p| p.id.get());
+            let begun = aborted.iter().filter(|a| a.first_offset == base);
+            skipping.extend(begun.map(|a| a.producer_id.0));
+            if batch.attributes().is_control() {
+                skipping.remove(&producer.unwrap());
+            } else if !producer.is_some_and(|p| skipping.contains(&p)) {
                 batch
                     .each_record(1 << 20, |rec| seen.push(rec.offset))
                     .unwrap();
@@ -311,6 +318,82 @@ async fn a_transaction_that_is_aborted_for_want_of_its_outcome_is_named() {
     assert_eq!(said, [expected]);
     r.delete_by_name(&["t"]).await;
     assert_eq!(r.broker.data_notes().borrow().given_up, []);
+}
+
+/// Opens a broker on what a kill left of `r`, with these markers in partition 0 of `t` damaged.
+async fn without_markers(r: Rig, markers: &[u64]) -> Rig {
+    let fs = killed(r).await;
+    for marker in markers {
+        spoil(&fs, marker + 65, &[0xff]);
+    }
+    open_on(fs)
+}
+
+/// The last stable offset of `t` is its end: no `read_committed` reader waits.
+async fn nobody_waits(r: &Rig) {
+    let end = r.list_offset(7, "t", 0, -1).await.offset;
+    assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, end);
+}
+
+/// A producer whose transaction in `t` was ended, its marker the last batch there, and that has another going in `u` alone.
+async fn going_elsewhere(commit: bool) -> (Rig, Txn, u64) {
+    let r = rig();
+    r.create(vec![topic("t", 1), topic("u", 1)], false).await;
+    let (t, marker) = left_open(&r).await;
+    assert_eq!(r.end_txn(TX, t, commit).await, 0);
+    let later = r.init_txn(TX, 60_000).await.unwrap();
+    r.add_partitions(TX, later, "u", &[0]).await;
+    r.produce_txn(TX, later, ("u", 0), 0, 1).await;
+    (r, later, marker)
+}
+
+/// The end of the transaction elsewhere brings no marker to this partition.
+#[tokio::test]
+async fn a_reader_does_not_wait_for_the_end_of_a_transaction_in_another_topic() {
+    let (r, later, marker) = going_elsewhere(true).await;
+    let r = without_markers(r, &[marker]).await;
+    r.produce(-1, "t", 0, records(5)).await;
+    nobody_waits(&r).await;
+    assert_eq!(r.end_txn(TX, later, true).await, 0);
+    assert_eq!(consume(&r, true).await, [4, 5, 6, 7, 8]);
+    assert_eq!(r.broker.data_notes().borrow().given_up.len(), 1);
+}
+
+#[tokio::test]
+async fn aborted_records_do_not_come_back_with_a_transaction_that_reaches_the_partition_later() {
+    let (r, later, marker) = going_elsewhere(false).await;
+    let r = without_markers(r, &[marker]).await;
+    nobody_waits(&r).await;
+    r.add_partitions(TX, later, "t", &[0]).await;
+    r.produce_txn(TX, later, ("t", 0), 0, 2).await;
+    assert_eq!(r.end_txn(TX, later, true).await, 0);
+    assert_eq!(consume(&r, true).await, [4, 5]);
+}
+
+/// Two transactions of one producer without an end between them or after, and nobody who will bring one.
+#[tokio::test]
+async fn a_reader_does_not_wait_for_two_transactions_that_nobody_will_end() {
+    for metadata_lost in [true, false] {
+        let r = rig();
+        r.create(vec![topic("t", 1)], false).await;
+        let (t, first) = left_open(&r).await;
+        assert_eq!(r.end_txn(TX, t, true).await, 0);
+        let (t, second) = left_open(&r).await;
+        let r = if metadata_lost {
+            let r = without_markers(r, &[first]).await;
+            let fs = killed(r).await;
+            fs.remove_file(&at("meta.redb")).unwrap();
+            open_on(fs)
+        } else {
+            assert_eq!(r.end_txn(TX, t, true).await, 0);
+            r.produce(-1, "t", 0, records(1)).await;
+            without_markers(r, &[first, second]).await
+        };
+        r.produce(-1, "t", 0, records(5)).await;
+        nobody_waits(&r).await;
+        let own = if metadata_lost { 5 } else { 6 };
+        assert_eq!(consume(&r, true).await.len(), own, "{metadata_lost}");
+    }
 }
 
 /// A restart alone changes nothing about an open transaction: its producer goes on with it.

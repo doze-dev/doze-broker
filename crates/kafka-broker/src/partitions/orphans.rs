@@ -6,8 +6,9 @@
 //! everything after it with it. So when a log is opened, a transaction in it that the coordinator is not going to end is ended
 //! here: with the outcome the coordinator still has, or aborted, as one whose outcome nobody knows must be.
 //!
-//! A marker ends everything its producer has open in the log. So none is written while the producer has another transaction,
-//! that the coordinator is still to end or that follows in the log: that one's marker ends both.
+//! A marker ends everything its producer has open in the log. So if the marker of one transaction was lost and the producer's
+//! next one is still going in this partition, its records in the log, none is written: the end of that one ends both, and
+//! the first may come out other than it was decided.
 
 use kafka_meta::{MetaStore, TxnRecord, TxnState, TxnVersion};
 use kafka_storage::fs::Fs;
@@ -40,7 +41,7 @@ pub(super) fn end<F: Fs>(
     };
     let mut ended = false;
     for txn in open {
-        let Some(end) = outcome(&records, &txn) else {
+        let Some(end) = outcome(&records, &txn, at) else {
             continue;
         };
         let outcome = end.marker();
@@ -92,11 +93,15 @@ impl End {
 }
 
 /// How a transaction open in the log is to be ended; `None`: its producer's next marker will do it.
-fn outcome(records: &[TxnRecord], txn: &Open) -> Option<End> {
-    if txn.overtaken || records.iter().any(|r| has_one_to_end(r, txn.producer)) {
+fn outcome(records: &[TxnRecord], txn: &Open, at: (&str, i32)) -> Option<End> {
+    let raised = txn.epoch.saturating_add(1);
+    if records.iter().any(|r| is_to_end(r, txn, raised, at)) {
         return None;
     }
-    let raised = txn.epoch.saturating_add(1);
+    if txn.overtaken {
+        // The coordinator knows no more than the outcome of the last of them, and there is one marker for all.
+        return Some(End::Unknown);
+    }
     let decided = records.iter().find(|r| was_last(r, txn, raised));
     Some(match decided.map(|r| r.state) {
         Some(TxnState::CompleteCommit) => End::Decided(Marker::Commit),
@@ -105,10 +110,19 @@ fn outcome(records: &[TxnRecord], txn: &Open) -> Option<End> {
     })
 }
 
-/// Whether the coordinator is still to end a transaction of this producer, this one or a later one, here or elsewhere.
-fn has_one_to_end(rec: &TxnRecord, producer: i64) -> bool {
-    use TxnState::{Ongoing, PrepareAbort, PrepareCommit};
-    rec.producer_id == producer && matches!(rec.state, Ongoing | PrepareCommit | PrepareAbort)
+/// Whether the coordinator is still to end, in the partition `at`, the record's transaction, and that is this one or one that
+/// overtook it. A decision may have raised the epoch already.
+fn is_to_end(rec: &TxnRecord, txn: &Open, raised: i16, at: (&str, i32)) -> bool {
+    let this_one = match rec.state {
+        TxnState::Ongoing => rec.epoch == txn.epoch,
+        TxnState::PrepareCommit | TxnState::PrepareAbort => {
+            rec.epoch == txn.epoch || rec.epoch == raised
+        }
+        _ => return false,
+    };
+    (this_one || txn.overtaken)
+        && rec.producer_id == txn.producer
+        && rec.partitions.iter().any(|(t, p)| (t.as_str(), *p) == at)
 }
 
 /// Whether the transaction the record says is complete is this one: at its epoch, or at the one its end raised that to (the
