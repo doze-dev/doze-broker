@@ -7,6 +7,8 @@ import { type Build, type Recipe } from "./rules";
 
 const MODULE = "doze-module-kafka-aarch64-apple-darwin";
 const STANDALONE = "doze-broker-aarch64-apple-darwin";
+/** What each is signed as: fixed, so that macOS knows a program over its versions. */
+const IDENTIFIERS = { [MODULE]: "dev.doze.broker.module", [STANDALONE]: "dev.doze.broker" };
 const TESTS = "the module's tests, acceptance included";
 const SAYS = "both programs run, and say their version";
 const SMOKE = "the standalone broker starts, takes a connection, and serves no console or schema registry";
@@ -20,7 +22,7 @@ export const recipe: Recipe = {
   treeVersion: () => "0.0.0", // the version is the tag's alone
   files: () => [MODULE, STANDALONE],
   checks: [TESTS, SAYS, SMOKE],
-  programs: (dir) => [MODULE, STANDALONE].map((name) => ({ name, bytes: readFileSync(join(dir, name)), newestMacos: "11.0" })),
+  programs: (dir) => [MODULE, STANDALONE].map((name) => ({ name, bytes: readFileSync(join(dir, name)), newestMacos: "11.0", identifier: IDENTIFIERS[name] })),
   env: { RUSTFLAGS: "-D warnings", CARGO_INCREMENTAL: "0", DOZE_ACCEPTANCE: "1" },
   targets: [],
 
@@ -33,6 +35,7 @@ export const recipe: Recipe = {
     // The lean build, after the module's is copied away: they share target/release/doze-broker.
     await b.run(["cargo", "build", "--locked", "--release", "-p", "doze-broker", "--no-default-features"], version);
     copyFileSync(built, join(b.out, STANDALONE));
+    for (const f of [MODULE, STANDALONE]) b.sign(join(b.out, f), IDENTIFIERS[f]);
     await b.check(SAYS, () => {
       for (const f of [MODULE, STANDALONE]) {
         const said = b.read([join(b.out, f), "--version"]);

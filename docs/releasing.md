@@ -43,7 +43,7 @@ and then doze can install it. To have it at once: `gh workflow run publish.yml -
 
 ```sh
 gh workflow run modules-release --ref <branch> -f version=X.Y.Z -f dry_run=true   # Linux and Windows
-just release-mac --dry-run                                                        # macOS
+just release-mac --dry-run                                                        # macOS, signed ad hoc
 ```
 
 The label `modules-release-dry-run` on a pull request does the first for that pull request. `just release-mac` with a
@@ -63,16 +63,38 @@ Give it a passphrase: without one, any program running as you could sign a relea
 has none. Then merge the new line in `allowed-signers`. The workflow reads that file from `main`, so a key counts only
 once it is there, and taking the line out ends it at once. The same key serves doze, doze-cloud and doze-containers.
 
+## Signing with Apple
+
+macOS stops a program that a browser downloaded, unless a Developer ID signed it and Apple has looked it over
+("notarised" it). Ours are signed ad hoc and not notarised until `tools/release-mac/recipe.ts` names a team. The set-up,
+once per Mac, is in [doze-containers](https://github.com/doze-dev/doze-containers/blob/main/docs/releasing.md#signing-with-apple).
+This tries it on any clean commit, and uploads nothing:
+
+```sh
+just release-mac --dry-run --sign
+```
+
+Then a pull request adds `team: "<team id>"` to the recipe. From the next tag on, `--upload` signs and notarises, and the
+workflow refuses files that are not. `bun test ./tools/release-mac` names the pages that still tell users the program is
+not notarised; change them in the same pull request.
+
+In a release after that, macOS asks before `codesign` may use the key, once for each of the two programs. Choose **Allow**:
+**Always Allow** would let any program running as you sign as you. Then Apple is asked, which takes minutes as a rule. If
+you stop it there, the same command goes on from there. If Apple refuses, its log is printed and nothing is uploaded.
+Files built without `--sign` are built again: an ad hoc file never stands in for a signed one.
+
 ## What is checked
 
 **On the Mac**, `tools/release-mac` refuses to start unless the tree is clean and the commit is the tag's and on `main`.
 It builds in a fresh clone in a temporary folder with none of your shell's variables, and runs the module's tests. Then
 it checks that both programs say the right version, that the download starts, that neither needs a macOS newer than 11,
-and that no path from your home folder ended up inside. It writes down the commit, the tools, the checks and each file's
+that no path from your home folder ended up inside, and what each signature says: the team, a secure timestamp, the
+hardened runtime, a fixed identifier and no entitlement. It writes down the commit, the tools, the checks and each file's
 SHA-256 in `mac-build.json`, and signs that.
 
 **On GitHub**, `mac-files` checks the signature, the tag, the commit, the list of checks and every SHA-256, and the
-later jobs use the very files it checked. The archives are uploaded before the index that names them, so the registry
+later jobs use the very files it checked. Once `recipe.ts` names a team, it also refuses programs that this team did not
+sign or Apple did not accept. The archives are uploaded before the index that names them, so the registry
 never sees a version whose files are missing.
 
 GitHub did not see the macOS build. The signature is a maintainer's word that the files came from the tag, and the run's
