@@ -4,12 +4,13 @@
 mod support;
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use kafka_storage::fs::{Fs, FsFile};
 use kafka_storage::sim::SimFs;
 use kafka_wire::batch::Batches;
 
-use support::{Rig, Txn, open_on, records, rig, topic};
+use support::{Rig, Txn, compacted, keyed, open_on, records, rig, topic};
 
 const LOG0: &str = "t-0/00000000000000000000.log";
 
@@ -77,6 +78,14 @@ async fn a_consumer_gets_past_what_was_damaged_before_anything_new_is_written() 
     assert_eq!(consume(&r, false).await, whole);
     assert_eq!(consume(&r, true).await, whole);
     assert_eq!(r.list_offset(7, "t", 0, -1).await.offset, 20);
+}
+
+/// Waits until the broker has said that a partition was damaged.
+async fn told_of_damage(r: &Rig) {
+    let mut notes = r.broker.data_notes();
+    let told = notes.wait_for(|n| !n.damaged.is_empty());
+    let told = tokio::time::timeout(Duration::from_secs(10), told).await;
+    assert!(told.is_ok(), "no damage was said");
 }
 
 /// A batch of `n` records from an idempotent producer.
@@ -189,6 +198,55 @@ async fn a_hole_long_past_does_not_loosen_what_a_producer_is_held_to() {
     assert_eq!(sent(&r, 4..5).await[0].0, 45);
     assert_eq!(sent(&r, 12..13).await[0].0, 45);
     assert_eq!(sent(&r, 11..12).await, [(0, 11)]);
+}
+
+/// The disk is full when the damage is found, so that it cannot be kept in a file. It is mended once there is room, by a
+/// read half a minute later, and not by those before it.
+#[tokio::test(start_paused = true)]
+async fn a_segment_that_could_not_be_mended_is_tried_again_after_a_while() {
+    let r = damaged_where_nobody_looks().await;
+    let read = || async { r.fetch_now(&[("t", 0, 0, 1 << 20)]).await[0].error_code };
+    r.fs.set_capacity(Some(1));
+    assert_ne!(read().await, 0);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    r.fs.set_capacity(None);
+    assert_ne!(read().await, 0);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(r.broker.data_notes().borrow().damaged, [], "too soon");
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_ne!(read().await, 0);
+    told_of_damage(&r).await;
+    assert_eq!(consume(&r, false).await.len(), 1_900);
+}
+
+/// Damage inside a record, which no read notices. Compaction does: its round stops there, the writer mends the segment, and
+/// the next round goes through.
+#[tokio::test]
+async fn damage_that_compaction_finds_is_mended_for_the_next_round() {
+    let r = rig();
+    r.create(vec![compacted("compact")], false).await;
+    for i in 0..60 {
+        let one = keyed(&[(&format!("k{}", i % 5), Some("value"))]);
+        r.produce(-1, "c", 0, one).await;
+    }
+    let first = at("c-0/00000000000000000000.log");
+    let file = r.fs.open_existing(&first).unwrap();
+    file.write_all_at(&[0xff], file.size().unwrap() - 2)
+        .unwrap();
+    let read = r.fetch_now(&[("c", 0, 0, 1 << 20)]).await.remove(0);
+    assert_eq!(
+        read.error_code, 0,
+        "sent as it is, for the consumer to find"
+    );
+    r.broker.clean_logs().await;
+    told_of_damage(&r).await;
+    assert_eq!(support::consume(&r, 0, false).await.len(), 59);
+    r.broker.clean_logs().await;
+    let left = support::consume(&r, 0, false).await;
+    assert!(left.len() < 30, "{left:?}");
+    for key in 0..5 {
+        assert!(left.contains(&(55 + key, format!("k{key}"))), "{left:?}");
+    }
 }
 
 /// The transactional id a test's producer has.
@@ -313,6 +371,27 @@ async fn a_transaction_that_goes_on_is_not_ended_for_an_older_one_without_its_ma
     assert_eq!(consume(&r, true).await, [0, 1, 2, 4, 5, 6]);
     let aborted = r.fetch_committed("t", 0, 0).await.aborted_transactions;
     assert_eq!(aborted.unwrap_or_default(), [], "all of it is committed");
+}
+
+/// A log with transactions is read whole when it is opened. Damage that is met there does not keep the partition shut.
+#[tokio::test]
+async fn a_log_with_transactions_is_mended_while_it_is_opened() {
+    let r = rig();
+    r.create(vec![topic("t", 1)], false).await;
+    let (t, start) = left_open(&r).await;
+    assert_eq!(r.end_txn(TX, t, true).await, 0);
+    let from = r.fs.contents(&at(LOG0)).unwrap().len() as u64;
+    assert!(from > start);
+    for i in 0..20 {
+        r.produce(-1, "t", 0, from_producer(7, i * 100, 100)).await;
+    }
+    r.broker.shutdown().await.unwrap();
+    let fs = r.fs.process_restart();
+    spoil(&fs, from + 8, &[0xff; 8]);
+    let r = open_on(fs);
+    let whole: Vec<i64> = (0..3).chain(104..2_004).collect();
+    assert_eq!(consume(&r, true).await, whole);
+    assert_eq!(r.broker.data_notes().borrow().damaged.len(), 1);
 }
 
 /// The writer reads the log itself, to learn what its producers wrote: it mends what it finds.

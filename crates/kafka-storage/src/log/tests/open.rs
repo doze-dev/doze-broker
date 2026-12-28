@@ -10,8 +10,10 @@ fn leftovers_of_interrupted_operations_are_removed() {
     fs.open_or_create(&dir.join("log-start.tmp")).unwrap();
     fs.open_or_create(&dir.join("00000000000000000099.index"))
         .unwrap(); // an index with no log
+    // A person's own, which the broker did not write.
+    fs.open_or_create(&dir.join("notes.tmp")).unwrap();
     let _log = reopen(&fs, &dir);
-    assert_eq!(fs.names(&dir), vec![INDEX0, LOG0]);
+    assert_eq!(fs.names(&dir), vec![INDEX0, LOG0, "notes.tmp"]);
 }
 
 #[test]

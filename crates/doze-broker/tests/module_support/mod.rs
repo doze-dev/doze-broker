@@ -12,13 +12,15 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use bytes::{Buf, Bytes};
+use doze_module_host::{BoxFuture, Downloads, Notice, Running, Services};
 use doze_module_proto::msg::console::Resource;
+use doze_module_proto::msg::error::Error;
 use doze_module_proto::msg::instance::Address;
-use doze_module_proto::msg::run::WithToolchain;
+use doze_module_proto::msg::run::{Ensure, Ensured, WithToolchain};
 use doze_module_test::{Booted, Harness, Stops};
 use doze_os::tree::Stopped;
 use kafka_protocol::messages::describe_configs_request::DescribeConfigsResource;
@@ -79,6 +81,37 @@ pub(crate) fn harness() -> Harness {
         bin_dir: PathBuf::from("/unused"),
         full: "4".into(),
     }
+}
+
+/// Nothing is downloaded: the module under test brings its engine.
+struct NoDownloads;
+
+impl Downloads for NoDownloads {
+    fn resolve_major<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, Result<String, Error>> {
+        Box::pin(async { panic!("a version was asked for") })
+    }
+
+    fn ensure<'a>(&'a self, _: &'a Ensure) -> BoxFuture<'a, Result<Ensured, Error>> {
+        Box::pin(async { panic!("a build was asked for") })
+    }
+}
+
+/// The module started once more, and the warnings it gives doze to log.
+pub(crate) async fn warnings() -> (Running, Arc<Mutex<Vec<String>>>) {
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&said);
+    let services = Services {
+        downloads: Arc::new(NoDownloads),
+        backends: None,
+        notices: Some(Arc::new(move |_, notice| match notice {
+            Notice::Log(r) if r.level == 1 => sink.lock().unwrap().push(r.message),
+            _ => {}
+        })),
+    };
+    let module = doze_module_host::launch("kafka", &plugin(), services)
+        .await
+        .unwrap();
+    (module, said)
 }
 
 /// Whether the broker in this build serves a schema registry (whether `--help` names its flag).

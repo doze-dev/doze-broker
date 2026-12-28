@@ -1,3 +1,7 @@
+use std::path::Path;
+
+use kafka_storage::sim::{Cut, DataCut, NameCut, SimFs};
+
 use super::*;
 
 fn rec(state: TxnState, epoch: i16) -> TxnRecord {
@@ -19,6 +23,35 @@ const TXN: Open = Open {
 /// What is done with a transaction of producer 1000 at epoch 4, given what the coordinator has.
 fn judged(rec: TxnRecord) -> Option<End> {
     outcome(&[rec], &TXN)
+}
+
+/// A reader acts on the marker as soon as the partition is open, so it is on disk by then.
+#[test]
+fn the_marker_that_ends_one_is_flushed() {
+    let fs = SimFs::new();
+    let data = Path::new("/data");
+    kafka_storage::fs::create_dirs_durably(&fs, data).unwrap();
+    let meta = MetaStore::open(&fs, data).unwrap();
+    let config = kafka_storage::LogConfig::default();
+    let trust = kafka_storage::Trust::Vouched;
+    let mut log = PartitionLog::open(fs.clone(), data.join("t-0"), config, trust).unwrap();
+    let mut index = TxnIndex::default();
+    index.write(TXN.producer, TXN.epoch, 0);
+    let notes = DamageNotes {
+        notes: tokio::sync::watch::Sender::default(),
+        topic: "t".into(),
+        partition: 0,
+    };
+    end(&mut log, &mut index, &meta, &notes);
+    assert_eq!(index.open(), []);
+    assert_eq!(log.end_offset().get(), 1);
+    let cut = fs.power_cut(Cut {
+        data: DataCut::Drop,
+        names: NameCut::Durable,
+        seed: 1,
+    });
+    let first = data.join("t-0/00000000000000000000.log");
+    assert_eq!(cut.contents(&first), fs.contents(&first));
 }
 
 #[test]

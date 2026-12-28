@@ -28,7 +28,7 @@ use doze_module_proto::msg::instance::Address;
 use doze_module_test::hcl;
 use module_support::{
     ask_for, backend, boot_example, broker_configs, case_hcl, commit, find, graceful, harness,
-    node_id, resources, set_broker_configs, set_topic_configs, topic_configs, with,
+    node_id, resources, set_broker_configs, set_topic_configs, topic_configs, warnings, with,
 };
 
 #[tokio::test(flavor = "current_thread")]
@@ -384,7 +384,8 @@ async fn a_setting_taken_out_of_doze_hcl_is_taken_off_the_topic() {
     }
 }
 
-/// A store from before doze kept which settings it declared: nobody knows whose they are, so none is taken off.
+/// A store from before doze kept which settings it declared: nobody knows whose they are, so none is taken off, and those
+/// that delete records are said once, for every topic.
 #[tokio::test(flavor = "current_thread")]
 async fn settings_of_a_store_from_before_the_record_are_left_alone() {
     let text = KEEPING.replace("VERSION", "3");
@@ -396,9 +397,24 @@ async fn settings_of_a_store_from_before_the_record_are_left_alone() {
     w.instance.spec = hcl::parse_block(less, &b.module.manifest.schema)
         .unwrap()
         .spec;
-    b.module.converge(&w).await.unwrap();
+    let (module, said) = warnings().await;
+    module.converge(&w).await.unwrap();
     assert_eq!(topic_configs(&addr, "orders")["retention.ms"], "3600000");
     assert_eq!(topic_configs(&addr, "audit")["retention.bytes"], "1000000");
+    let warned = |said: &str| {
+        said.starts_with(
+            "topic audit: retention.bytes=1000000 deletes records and is not in doze.hcl",
+        )
+    };
+    let count = || said.lock().unwrap().iter().filter(|s| warned(s)).count();
+    // The answer may overtake the line.
+    for _ in 0..100 {
+        if count() > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(count(), 1, "{said:?}");
     // Killed before it has flushed, the broker would have to check every partition at the next start.
     let plan = b.module.plan(&w).await.unwrap();
     assert_eq!(plan.processes[0].stop_grace_ms, Some(60_000));

@@ -1,6 +1,7 @@
 //! Mending and a round of cleaning both write a segment anew. The writer mends while the round runs on another thread.
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -74,6 +75,8 @@ fn a_segment_mended_while_a_round_writes_it_anew_loses_nothing() {
     let (begun, has_begun) = mpsc::channel();
     let mended = Arc::new(AtomicBool::new(false));
     let done = Arc::clone(&mended);
+    let waited = Arc::new(AtomicBool::new(false));
+    let had_to = Arc::clone(&waited);
     let trip = Tripwire {
         disk: disk.clone(),
         writes_left: Arc::new(AtomicU64::new(0)),
@@ -84,6 +87,7 @@ fn a_segment_mended_while_a_round_writes_it_anew_loses_nothing() {
             while !done.load(Ordering::SeqCst) && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(1));
             }
+            had_to.store(!done.load(Ordering::SeqCst), Ordering::SeqCst);
         }),
     };
     let mut log = to_be_cleaned_and_mended(&trip, &dir);
@@ -99,10 +103,13 @@ fn a_segment_mended_while_a_round_writes_it_anew_loses_nothing() {
     let found = log.mend(offset(0)).unwrap();
     mended.store(true, Ordering::SeqCst);
     assert_eq!(found.len(), 1);
+    assert!(waited.load(Ordering::SeqCst), "both wrote at one time");
     let round = round.join().unwrap();
     let all_but = |gone: &[i64]| (0..90).filter(|o| !gone.contains(o)).collect::<Vec<_>>();
     assert_eq!(readable(&log), all_but(&[37]));
-    assert!(round.is_err(), "the round gave up: {round:?}");
+    // It did not go on until it met the damage.
+    let gave_up = matches!(&round, Err(crate::StorageError::Io { source, .. }) if source.kind() == ErrorKind::Interrupted);
+    assert!(gave_up, "{round:?}");
     no_temporary_files(&disk, &dir);
 
     // The next round finds the segment whole.

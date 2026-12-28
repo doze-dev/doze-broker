@@ -106,9 +106,13 @@ fn with_the_broker_stopped_it_says_everything_and_the_wide_actions_wait_for_yes(
             .contains("--yes was not given")
     );
     assert!(text.contains("Run it again with --yes"), "{text}");
+    let aside = dir.join("+set-aside");
+    let stays = format!("records that were set aside, in {}", aside.display());
+    assert!(text.contains(&stays), "{text}");
     let (done, text) = said(&args(&["erase", "--everything", "--yes"], &dir));
     done.unwrap();
     assert!(text.starts_with("Erased 0 topics"), "{text}");
+    assert!(text.contains(&stays), "{text}");
     let (done, _) = said(&args(&["empty", "--topic", "nope"], &dir));
     assert_eq!(
         done.unwrap_err().to_string(),

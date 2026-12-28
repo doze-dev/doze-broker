@@ -276,6 +276,12 @@ fn a_torn_tail_alone_is_cut_without_a_file() {
 /// ended, and is not a leftover.
 #[test]
 fn damage_at_the_end_of_a_sealed_segment_does_not_take_the_end_of_the_log_back() {
+    for trust in [Trust::Unvouched, Trust::Vouched] {
+        damaged_before_an_empty_segment(trust);
+    }
+}
+
+fn damaged_before_an_empty_segment(trust: Trust) {
     let (fs, dir) = written(6, NEVER);
     for ext in ["log", "index"] {
         fs.open_or_create(&dir.join(format!("{:020}.{ext}", 6)))
@@ -284,7 +290,7 @@ fn damage_at_the_end_of_a_sealed_segment_does_not_take_the_end_of_the_log_back()
     let file = fs.open_existing(&dir.join(LOG0)).unwrap();
     file.write_all_at(&[0xff; 8], 5 * one() + 8).unwrap();
     let last = fs.contents(&dir.join(LOG0)).unwrap();
-    let mut log = reopen(&fs, &dir);
+    let mut log = open(&fs, &dir, NEVER, trust);
     // What is left is read to the end, before anything is appended, and what was damaged is kept and said.
     assert_eq!(records(&log), (0..5).collect::<Vec<_>>());
     assert_eq!(read_from(&log, 5), (vec![(5, 0)], 6));

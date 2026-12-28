@@ -53,6 +53,9 @@ async fn the_market_page_is_largest_first_and_names_the_topic_that_keeps_everyth
             .unwrap()
             .starts_with("ACLs")
     );
+    let keeps = v["words"]["erase_keeps"].as_array().unwrap();
+    let aside = |w: &serde_json::Value| w.as_str().unwrap().contains("+set-aside folder");
+    assert!(keeps.iter().any(aside), "{keeps:?}");
 }
 
 #[tokio::test]
