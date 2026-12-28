@@ -259,9 +259,10 @@ jobs:
           echo "idle samples:$samples KB"
           rss=$(echo $samples | tr ' ' '\n' | sort -n | sed -n 2p)
           echo "binary $size B, $crates packages, idle $rss KB"
-          # Size: CI measured 7,096,312 B. Line: that plus 5%. Idle: one binary idled at medians of 7,104 to 7,832 KB over 35 runs; the
+          # Size: CI measured 7,283,664 B before the repairs that keep records (xtask/weight-limits.txt), which add at most the
+          # 371,160 B they added to the full build. Line: both, plus 1%. Idle: one binary idled at medians of 7,104 to 7,832 KB over 35 runs; the
           # line is the median plus 5% plus that spread.
-          [ "$size" -le 7451128 ] || { echo "lean binary over 7,451,128 B"; exit 1; }
+          [ "$size" -le 7731000 ] || { echo "lean binary over 7,731,000 B"; exit 1; }
           [ "$crates" -le 130 ] || { echo "more than 130 packages in the lean build"; exit 1; }
           [ "$rss" -le 8502 ] || { echo "idle resident memory over 8,502 KB in the lean build"; exit 1; }
           ! cargo tree -p doze-broker --no-default-features --prefix none --edges normal | grep -E "^(axum|hyper|tower|kafka-console) " || { echo "the lean build contains the console"; exit 1; }
