@@ -43,12 +43,8 @@ fn served(log: &PartitionLog<SimFs>) -> Vec<u8> {
             from = batch.next_offset().unwrap();
             any = true;
         }
-        // Batches behind damage are kept in a file, and empty ones take their offsets, unless there are too many of those.
-        let too_many = end.get() - from.get() > 64 * i64::from(i32::MAX);
-        assert!(any || too_many, "a hole before the end");
-        if !any {
-            break;
-        }
+        // Offsets that no batch in the log covers are passed over with one that is not in it: a consumer gets to the end.
+        assert!(any, "a hole before the end");
         out.extend_from_slice(&got);
     }
     out

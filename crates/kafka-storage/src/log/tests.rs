@@ -11,6 +11,7 @@ mod compaction_txn;
 mod damage;
 mod durability;
 mod history;
+mod hole;
 mod mend;
 mod mend_and_round;
 mod open;

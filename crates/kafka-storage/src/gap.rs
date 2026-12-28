@@ -10,7 +10,9 @@ use std::io;
 use kafka_wire::batch::{Batch, MOST_OFFSETS, gap};
 use kafka_wire::ids::{Offset, TimestampMs};
 
-/// The most batches written for one gap. No damage takes a log this far; a file name that says so is not believed.
+use crate::log::LEADER_EPOCH;
+
+/// The most batches written for one gap. A wider one is left, and a read takes its reader over it (`log/skip.rs`).
 const MOST: i64 = 64;
 
 /// The batches that cover the offsets from `from` up to `to`, each with the offset it goes at, dated `at`. `None`: there
@@ -32,4 +34,15 @@ pub(crate) fn fill(
         next += offsets;
     }
     Ok(Some(out))
+}
+
+/// [`fill`], as the batches are written; nothing if there are too many offsets.
+pub(crate) fn fill_bytes(from: Offset, to: Offset, at: TimestampMs) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    for (base, batch) in fill(from, to, at)?.unwrap_or_default() {
+        let stamped = batch.stamped(base, None).under_leader_epoch(LEADER_EPOCH);
+        out.extend_from_slice(stamped.header());
+        out.extend_from_slice(stamped.body());
+    }
+    Ok(out)
 }

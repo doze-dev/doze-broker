@@ -320,7 +320,7 @@ fn peek_at<F: Fs>(
 impl<F: Fs> LogReader<F> {
     /// Retention may have moved the start past `from` while the bytes were being read: then they are not
     /// the offset asked for any more, and the reader is told so rather than handed what follows.
-    fn still_held(&self, from: Offset, found: Bytes) -> Result<Bytes, StorageError> {
+    pub(super) fn still_held(&self, from: Offset, found: Bytes) -> Result<Bytes, StorageError> {
         let start = self.start_offset();
         if from < start {
             return Err(StorageError::OutOfRange {

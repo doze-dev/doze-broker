@@ -12,12 +12,12 @@ use std::sync::Arc;
 use kafka_wire::ids::{Offset, TimestampMs};
 use tokio::sync::watch;
 
-use super::{LEADER_EPOCH, LogReader, PartitionLog, Trust};
+use super::{LogReader, PartitionLog, Trust};
 use crate::compact::{Beside, Rewrite, whole_with_index};
 use crate::damage::{Damage, keep};
 use crate::error::{Doing, StorageError};
 use crate::fs::Fs;
-use crate::gap::fill;
+use crate::gap::fill_bytes;
 use crate::salvage::{Hole, holes};
 use crate::scan::{scan, scan_tail};
 use crate::segment::{SealedSegment, SegmentView, index_path};
@@ -199,11 +199,5 @@ impl<F: Fs> PartitionLog<F> {
 /// The batches that take the place of a hole, as they are written.
 fn filling(hole: &Hole) -> std::io::Result<Vec<u8>> {
     let at = hole.after_ms.unwrap_or(TimestampMs::from_wire(-1));
-    let mut out = Vec::new();
-    for (base, batch) in fill(hole.offset, hole.resumes_at, at)?.unwrap_or_default() {
-        let stamped = batch.stamped(base, None).under_leader_epoch(LEADER_EPOCH);
-        out.extend_from_slice(stamped.header());
-        out.extend_from_slice(stamped.body());
-    }
-    Ok(out)
+    fill_bytes(hole.offset, hole.resumes_at, at)
 }
