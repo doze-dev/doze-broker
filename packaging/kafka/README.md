@@ -15,10 +15,8 @@ https://github.com/doze-dev/doze-broker/blob/main/docs/README.md
 
 ## macOS
 
-The program is not notarised. If you downloaded the archive with a browser, macOS refuses to open it until you clear the
-quarantine flag:
-
-    xattr -d com.apple.quarantine ./doze-broker
+The program is signed with an Apple Developer ID and notarised by Apple. If you downloaded the archive with a browser,
+macOS asks Apple about it the first time you run it, so be online for that.
 
 ## Windows
 

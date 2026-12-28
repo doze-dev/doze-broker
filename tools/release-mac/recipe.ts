@@ -16,6 +16,7 @@ const SMOKE = "the standalone broker starts, takes a connection, and serves no c
 export const recipe: Recipe = {
   repository: "doze-dev/doze-broker",
   workflow: "modules-release.yml",
+  team: "Z9AK4CUVYU",
   module: "kafka",
   version: (tag) => /^module\/kafka\/v(\d+\.\d+\.\d+)$/.exec(tag)?.[1],
   tag: (v) => `module/kafka/v${v}`,

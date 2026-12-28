@@ -86,9 +86,8 @@ broker as the download. A program you compile yourself reports its version as `0
 
 ## The download on each system
 
-**macOS.** The program is not notarised. If you fetched the archive with a browser, macOS refuses to open it until you
-clear the quarantine flag: `xattr -d com.apple.quarantine ./doze-broker`. An archive fetched with `curl` has no such
-flag.
+**macOS.** The program is signed with an Apple Developer ID and notarised by Apple. If a browser fetched it, macOS asks
+Apple about it the first time you run it, so be online for that.
 
 **Windows.** Unzip and run `.\doze-broker.exe`. It is not code-signed, so SmartScreen may stop it the first time: choose
 **More info**, then **Run anyway**.
