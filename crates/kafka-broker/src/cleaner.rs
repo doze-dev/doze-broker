@@ -180,3 +180,6 @@ impl<F: Fs> Broker<F> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
