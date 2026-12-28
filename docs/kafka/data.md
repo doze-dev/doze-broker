@@ -54,8 +54,11 @@ record of it any more (`meta.redb` was lost), or the batch that ended it was dam
 `read_committed` consumer would wait there for ever. The broker then ends it when it opens the partition: as it was
 decided, if it still knows, else aborted. It knows how a producer's last transaction was decided, not the ones before. So
 a committed transaction can end up aborted: its records stay in the log, and `read_committed` consumers skip them. The log
-names the topic, the partition and the offsets, and doze shows them until the broker stops. If the producer's next
-transaction is still going in the same partition, the broker writes nothing: the end of that one ends both, the same way.
+names the topic, the partition and the offsets, and doze shows them until the broker stops.
+
+The reverse can happen too. If the end of a transaction was damaged and the same producer's next one in that partition
+follows it, both end as the second does. If that one is committed, records you aborted come back as committed. The log and
+doze name these as well.
 
 If `meta.redb` is gone but the partition folders are there, the broker makes the topics again from the folders, with all
 their records. What only `meta.redb` knew is lost: the topics' settings, committed offsets, ACLs, users and schemas. The

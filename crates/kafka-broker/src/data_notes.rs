@@ -27,7 +27,10 @@ pub struct DataNotes {
     /// again at each later start for as long as a file of it is kept.
     pub damaged: Vec<DamagedPartition>,
     /// The transactions this run aborted because nothing says how they ended.
-    pub given_up: Vec<GivenUp>,
+    pub given_up: Vec<LostEnd>,
+    /// The transactions that end, or ended, as a later one of their producer does: said again whenever their partition is
+    /// opened, as long as they are in the log.
+    pub joined: Vec<LostEnd>,
     /// Why the metadata database takes no writes, although it was opened again; `None` once it does.
     pub metadata_refused: Option<String>,
 }
@@ -46,13 +49,12 @@ pub struct DamagedPartition {
     pub kept: Option<String>,
 }
 
-/// A transaction in a partition's log that had lost its end, and was aborted because the broker had no outcome for it
-/// either. It may have been committed: `read_committed` readers no longer get its records.
+/// A transaction in a partition's log that had lost its end, so that it may have come out other than it was decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GivenUp {
+pub struct LostEnd {
     pub topic: String,
     pub partition: i32,
-    /// Its first offset, and the last before the marker that ends it: other producers' records between are not concerned.
+    /// Its first offset, and the last before the marker that ends it (or the end of the log): other producers' records between are not concerned.
     pub first: i64,
     pub last: i64,
 }
@@ -72,14 +74,40 @@ impl DamageNotes {
     /// Says, in the notes, that the transaction that began at `first` was aborted by the marker at `marker` for want of its
     /// outcome.
     pub(crate) fn given_up(&self, first: i64, marker: i64) {
-        self.notes.send_modify(|n| {
-            n.given_up.push(GivenUp {
-                topic: self.topic.clone(),
-                partition: self.partition,
+        let lost = self.lost_end(first, marker);
+        self.notes.send_modify(|n| n.given_up.push(lost));
+    }
+
+    /// Says, in the log and the notes, that the transaction that began at `first` ends as a later one of its producer: by
+    /// the marker at `end`, or by one to come after it.
+    pub(crate) fn joined(&self, first: i64, end: i64) {
+        let lost = self.lost_end(first, end);
+        self.notes.send_if_modified(|n| {
+            let known = |j: &LostEnd| {
+                (&j.topic, j.partition, j.first) == (&lost.topic, lost.partition, first)
+            };
+            if n.joined.iter().any(known) {
+                return false;
+            }
+            tracing::warn!(
+                topic = lost.topic,
+                partition = lost.partition,
                 first,
-                last: marker - 1,
-            });
+                last = lost.last,
+                "a transaction in the log has lost its end; it ends as the next one of its producer does"
+            );
+            n.joined.push(lost.clone());
+            true
         });
+    }
+
+    fn lost_end(&self, first: i64, end: i64) -> LostEnd {
+        LostEnd {
+            topic: self.topic.clone(),
+            partition: self.partition,
+            first,
+            last: end - 1,
+        }
     }
 
     /// Says, in the log and the notes, what left the partition's log because it was damaged.
@@ -182,10 +210,12 @@ impl<F: Fs> Broker<F> {
     /// Forgets what was said of a topic's partitions, which went with it.
     pub(crate) fn forget_damage(&self, topic: &str) {
         self.data_notes.send_if_modified(|n| {
-            let before = (n.damaged.len(), n.given_up.len());
+            let count = |n: &DataNotes| n.damaged.len() + n.given_up.len() + n.joined.len();
+            let before = count(n);
             n.damaged.retain(|d| d.topic != topic);
             n.given_up.retain(|t| t.topic != topic);
-            (n.damaged.len(), n.given_up.len()) != before
+            n.joined.retain(|t| t.topic != topic);
+            count(n) != before
         });
     }
 

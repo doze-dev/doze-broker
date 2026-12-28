@@ -309,7 +309,7 @@ async fn a_transaction_that_is_aborted_for_want_of_its_outcome_is_named() {
     let r = open_on(fs);
     assert_eq!(r.list_offset_with("t", -1, 1, -1).await.offset, 6);
     let said = r.broker.data_notes().borrow().given_up.clone();
-    let expected = kafka_broker::GivenUp {
+    let expected = kafka_broker::LostEnd {
         topic: "t".to_owned(),
         partition: 0,
         first: 0,
@@ -434,7 +434,8 @@ async fn a_transaction_whose_marker_was_damaged_is_ended_as_it_was() {
     }
 }
 
-/// The marker of a transaction was damaged, and its producer's next one is still going: that one is not ended with it.
+/// The marker of a transaction was damaged, and its producer's next one is still going: that one is not ended with it. The
+/// first comes out as the second does, and a person is told, now and after another start.
 #[tokio::test]
 async fn a_transaction_that_goes_on_is_not_ended_for_an_older_one_without_its_marker() {
     let r = rig();
@@ -454,6 +455,24 @@ async fn a_transaction_that_goes_on_is_not_ended_for_an_older_one_without_its_ma
     assert_eq!(consume(&r, true).await, [0, 1, 2, 4, 5, 6]);
     let aborted = r.fetch_committed("t", 0, 0).await.aborted_transactions;
     assert_eq!(aborted.unwrap_or_default(), [], "all of it is committed");
+    let joined = |last| {
+        [kafka_broker::LostEnd {
+            topic: "t".to_owned(),
+            partition: 0,
+            first: 0,
+            last,
+        }]
+    };
+    let notes = r.broker.data_notes().borrow().clone();
+    assert_eq!(
+        (&notes.joined[..], &notes.given_up[..]),
+        (&joined(6)[..], &[][..])
+    );
+    let r = open_on(killed(r).await);
+    nobody_waits(&r).await;
+    assert_eq!(r.broker.data_notes().borrow().joined, joined(6));
+    r.delete_by_name(&["t"]).await;
+    assert_eq!(r.broker.data_notes().borrow().joined, []);
 }
 
 /// A log with transactions is read whole when it is opened. Damage that is met there does not keep the partition shut.

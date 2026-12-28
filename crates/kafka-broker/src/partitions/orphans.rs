@@ -8,7 +8,7 @@
 //!
 //! A marker ends everything its producer has open in the log. So if the marker of one transaction was lost and the producer's
 //! next one is still going in this partition, its records in the log, none is written: the end of that one ends both, and
-//! the first may come out other than it was decided.
+//! the first may come out other than it was decided. A person is told.
 
 use kafka_meta::{MetaStore, TxnRecord, TxnState, TxnVersion};
 use kafka_storage::fs::Fs;
@@ -27,6 +27,9 @@ pub(super) fn end<F: Fs>(
     notes: &DamageNotes,
 ) {
     let at = (notes.topic.as_str(), notes.partition);
+    for (first, marker) in index.joined() {
+        notes.joined(*first, *marker);
+    }
     let open = index.open();
     if open.is_empty() {
         return;
@@ -42,6 +45,9 @@ pub(super) fn end<F: Fs>(
     let mut ended = false;
     for txn in open {
         let Some(end) = outcome(&records, &txn, at) else {
+            if txn.overtaken {
+                notes.joined(txn.first, log.end_offset().get());
+            }
             continue;
         };
         let outcome = end.marker();

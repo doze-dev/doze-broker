@@ -25,8 +25,11 @@ fn a_transaction_with_a_batch_of_a_newer_epoch_after_it_is_overtaken() {
     assert!(open.overtaken);
     assert_eq!((open.epoch, open.first), (3, 4));
     t.marker(7, 7, Marker::Commit);
+    assert_eq!(t.joined(), [(4, 7)]);
     t.write(7, 5, 8);
     assert!(!t.open()[0].overtaken, "the marker came between");
+    t.marker(7, 9, Marker::Commit);
+    assert_eq!(t.joined(), [(4, 7)]);
 }
 
 #[test]

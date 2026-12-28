@@ -3,7 +3,7 @@
 //! The exception is metadata that takes no writes, which a restart opens afresh.
 
 use doze_module::health::{Condition, Fix};
-use kafka_broker::{DamagedPartition, DataNotes, GivenUp};
+use kafka_broker::{DamagedPartition, DataNotes, LostEnd};
 
 use super::DOC;
 
@@ -15,18 +15,21 @@ pub(crate) const TOPICS_MADE_AGAIN: &str = "topics_made_again";
 pub(crate) const RECORDS_DAMAGED: &str = "records_damaged";
 /// Transactions were aborted because nothing says how they ended.
 pub(crate) const TRANSACTIONS_GIVEN_UP: &str = "transactions_given_up";
+/// Transactions end as a later one of their producer does.
+pub(crate) const TRANSACTIONS_JOINED: &str = "transactions_joined";
 /// The metadata database takes no writes.
 pub(crate) const METADATA_OFFLINE: &str = "metadata_offline";
 /// The most names in a detail; the rest are counted.
 const NAMED: usize = 5;
 
 /// Each condition about the data by its id, and what it says now (`None`: nothing is wrong).
-pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 5] {
+pub(crate) fn conditions(notes: &DataNotes) -> [(&'static str, Option<Condition>); 6] {
     [
         (RECORDS_SET_ASIDE, set_aside(notes)),
         (TOPICS_MADE_AGAIN, made_again(notes)),
         (RECORDS_DAMAGED, damaged(notes)),
         (TRANSACTIONS_GIVEN_UP, given_up(notes)),
+        (TRANSACTIONS_JOINED, joined(notes)),
         (METADATA_OFFLINE, metadata(notes)),
     ]
 }
@@ -145,15 +148,9 @@ fn given_up(notes: &DataNotes) -> Option<Condition> {
     if notes.given_up.is_empty() {
         return None;
     }
-    let place = |t: &GivenUp| {
-        format!(
-            "{}-{} offsets {} to {}",
-            t.topic, t.partition, t.first, t.last
-        )
-    };
     let detail = format!(
         "{}: the end of a transaction there was lost, to damage or with the metadata, so it counts as aborted, even if it was committed. The records are still in the log, but read_committed consumers skip them. The broker's log says this too.",
-        some(notes.given_up.iter().map(place).collect())
+        some(notes.given_up.iter().map(offsets).collect())
     );
     Some(
         Condition::warn(
@@ -162,6 +159,31 @@ fn given_up(notes: &DataNotes) -> Option<Condition> {
         )
         .detail(detail)
         .doc(DOC),
+    )
+}
+
+fn joined(notes: &DataNotes) -> Option<Condition> {
+    if notes.joined.is_empty() {
+        return None;
+    }
+    let detail = format!(
+        "{}: the end of a transaction there was damaged, and its producer's next one followed. Both end as the second does: records that were aborted can count as committed, or the other way round. The broker's log says this too.",
+        some(notes.joined.iter().map(offsets).collect())
+    );
+    Some(
+        Condition::warn(
+            TRANSACTIONS_JOINED,
+            "A transaction ends as the one after it, as its own end was lost",
+        )
+        .detail(detail)
+        .doc(DOC),
+    )
+}
+
+fn offsets(t: &LostEnd) -> String {
+    format!(
+        "{}-{} offsets {} to {}",
+        t.topic, t.partition, t.first, t.last
     )
 }
 

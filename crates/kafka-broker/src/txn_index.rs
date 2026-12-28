@@ -36,6 +36,8 @@ pub(crate) struct TxnIndex {
     open: BTreeMap<i64, Open>,
     /// By first offset.
     aborted: Vec<Aborted>,
+    /// Where an overtaken transaction began, and the marker that ended it with the one that overtook it.
+    joined: Vec<(i64, i64)>,
 }
 
 impl TxnIndex {
@@ -56,6 +58,9 @@ impl TxnIndex {
         let Some(open) = self.open.remove(&producer) else {
             return;
         };
+        if open.overtaken {
+            self.joined.push((open.first, offset));
+        }
         if kind == Marker::Abort {
             let at = self.aborted.partition_point(|a| a.first <= open.first);
             self.aborted.insert(
@@ -91,6 +96,12 @@ impl TxnIndex {
     /// The open transactions.
     pub(crate) fn open(&self) -> Vec<Open> {
         self.open.values().copied().collect()
+    }
+
+    /// The transactions that ended as a later one of their producer did, for want of a marker of their own: the first
+    /// offset, and the marker's.
+    pub(crate) fn joined(&self) -> &[(i64, i64)] {
+        &self.joined
     }
 
     /// The log's start moved up: aborted transactions that ended before it are not needed.
