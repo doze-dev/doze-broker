@@ -34,7 +34,7 @@ impl<F: Fs> PartitionLog<F> {
     ) -> Result<Option<CleanJob<F>>, StorageError> {
         Ok(
             match self.plan_clean(params, last_stable, aborted, producers)? {
-                Planned::Due(job) => Some(job),
+                Planned::Due(job) => Some(*job),
                 Planned::NotDue { .. } => None,
             },
         )
@@ -111,7 +111,7 @@ impl<F: Fs> PartitionLog<F> {
                 view: s.view(),
             });
         }
-        Ok(Planned::Due(CleanJob {
+        Ok(Planned::Due(Box::new(CleanJob {
             fs: self.fs.clone(),
             dir: self.dir.clone(),
             segments,
@@ -122,7 +122,7 @@ impl<F: Fs> PartitionLog<F> {
             producers,
             turn: Arc::clone(&self.turn),
             mends: self.turn.mends(),
-        }))
+        })))
     }
 
     /// Puts a round's new segments in place, one at a time, and records how far cleaning got. A segment that is no

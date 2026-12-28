@@ -16,7 +16,7 @@ use crate::segment::{SegmentView, index_path, log_path};
 /// it (`None`: not until it is written to).
 #[derive(Debug)]
 pub enum Planned<F: Fs> {
-    Due(CleanJob<F>),
+    Due(Box<CleanJob<F>>),
     NotDue { next_ms: Option<i64> },
 }
 
